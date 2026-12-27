@@ -19,7 +19,7 @@ dependency: you bring your own copy).
 | Id | Name (working name) | What it is | Status |
 | --- | --- | --- | --- |
 | `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a bubble canopy with two gull-wing cabin doors, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, every outside light, a lit cabin, pitot heat and de-ice. Three levels of detail. | Ready (0.1.0) |
-| `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet |
+| `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
 
 ### Planned models
 
