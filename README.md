@@ -283,7 +283,9 @@ with the burner, lets it cool on its own and faster with the vent open, turns he
 it. `sightseeing(sim, target, t)` returns the inputs for a slow sightseeing flight: short burner blasts by the
 envelope's heat to climb at about 1 m/s and hold within a few meters of `target`, a very slow turn so the view goes
 round, and a gentle 0.3 m/s descent to touchdown when `target` is 0. `flightPhase(sim, target, wasAirborne)` names it
-(`ground`, `climbing`, `cruising`, `descending`, `landed`). In the demo: **Take off / Land** (or G) flies it up to
+from the real vertical speed (`ground`, `climbing`, `cruising`, `level`, `descending`, `landed`).
+`pilotBalloon(sim, { auto, target, t }, keys)` decides who flies: the autopilot until a burner or vent input, then the
+keys (it returns `{ input, auto, manual }`). In the demo: **Take off / Land** (or G) flies it up to
 60 m and back, and the camera rises with it.
 
 **Liveries.** Skein wears AvioWeave Fleet balloon designs (`type: 'balloon'`): the gore picture once on every gore
@@ -984,10 +986,21 @@ hang glider runs and launches or flares and lands), ↑ pushes the bar out (clim
 (the bar moves the other way), Z X steer the nose wheel, Space starts the engine (trike), 1 wingtip lights, 3 strobe;
 the ROLL L .. ROLL R bar shows the bar's roll. #tatting in the address opens it.
 
-Skein's groups: Look; Paint; View and camera; Burner and flight; Basket; Lights. **Space blasts the burner while held**,
-H the pilot lights, **G (or Take off / Land) flies the sightseeing autopilot up to 60 m or down to land** (the readout
-shows the phase and height), ↓ opens the parachute vent, ← → the turning vents (the TURN L .. TURN R bar), C the
-number of passengers, D standing or seated, 3 strobe, 6 instrument light. #skein opens it.
+Skein's groups: Look; Paint; View and camera; Burner and flight; Basket; Lights. #skein opens it.
+
+| Group | Key | What it does |
+|---|---|---|
+| **Burner and flight** | Space (hold) | Burner: heats the envelope air, so the balloon climbs (or stops sinking) |
+| | ↓ (hold) | Parachute vent: the crown vent opens and spills hot air, so the balloon sinks faster |
+| | G | Sightseeing autopilot: take off and cruise at 60 m, or land (also the Take off / Land button) |
+| | H | Pilot lights |
+| | ← → | Turning vents: the balloon turns slowly (the TURN L .. TURN R bar) |
+| **Basket** | C, D | Number of passengers; standing or seated |
+| **Lights** | 3, 6 | Strobe; instrument light |
+
+Space or ↓ while the autopilot flies hands control back to you at once, as a real pilot simply takes over (the
+autopilot no longer fights your vent with the burner). The readout shows who flies (`auto` or `manual`), the phase,
+the height and the vertical speed in m/s (`manual · climbing 46 m ↑5.0`); press G again to give it back to the autopilot.
 
 With the mouse: drag to turn, right-drag or Shift-drag to pan, scroll to zoom (zoom out to watch the level of
 detail switch). Three color pickers set the base, primary and accent colors by hand. The side panel shows each

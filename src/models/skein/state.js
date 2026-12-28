@@ -73,9 +73,37 @@ export function sightseeing(sim, target = 120, t = 0) {
   return { burner, vent, turn: 0.15 + 0.05 * Math.sin(t * 0.05) };
 }
 
-/** The balloon's phase for a readout (0.7.0): 'ground' | 'climbing' | 'cruising' | 'descending' | 'landed'. */
-export function flightPhase(sim, target, wasAirborne = false) {
+/**
+ * Who flies the balloon this frame (0.8.2). The sightseeing autopilot (G: take off / land) flies until the pilot
+ * touches the burner or the parachute vent: then it hands back manual control at once, the way a real pilot simply
+ * takes over (before 0.8.2 the autopilot kept running and burned against the vent, so pulling the vent fired the
+ * burner and a burner blast could not stop a G descent). The turning vents only yaw and keep the autopilot on.
+ *   pilotBalloon(sim, { auto, target, t }, { burner, vent, turn }) -> { input, auto, manual }
+ * input goes to stepFlight; auto is the autopilot's new on/off; manual says the keys took over this frame.
+ */
+export function pilotBalloon(sim, { auto = false, target = 0, t = 0 } = {}, keys = {}) {
+  const kb = clamp(num(keys.burner, 0)), kv = clamp(num(keys.vent, 0)), kt = clamp(num(keys.turn, 0), -1, 1);
+  const manual = kb > 0 || kv > 0;
+  const on = !!auto && !manual;
+  const a = on ? sightseeing(sim, target, t) : { burner: 0, vent: 0, turn: 0 };
+  if (on && target <= FLIGHT.ground && sim.altitude < 0.3) a.burner = 0;   // landing: no burn at touchdown
+  return { input: { burner: on ? a.burner : kb, vent: on ? a.vent : kv, turn: kt || (on && target > FLIGHT.ground ? a.turn : 0) }, auto: on, manual: !!auto && manual };
+}
+
+/**
+ * The balloon's phase for a readout: 'ground' | 'climbing' | 'cruising' | 'level' | 'descending' | 'landed'.
+ * (0.8.2) From the real vertical speed, not the target: before, a burner climb during a G descent still read
+ * 'descending'. 'cruising' = holding within the autopilot's band; 'level' = holding anywhere else. With auto = true
+ * (the autopilot flies) it names the autopilot's intent instead, as before.
+ */
+export function flightPhase(sim, target, wasAirborne = false, auto = false) {
   if (sim.altitude <= FLIGHT.ground + 0.05 && Math.abs(sim.vs) < 0.05) return wasAirborne ? 'landed' : 'ground';
-  if (target > FLIGHT.ground && Math.abs(target - sim.altitude) < 10) return 'cruising';   // (within the autopilot's hold band)
-  return target > sim.altitude ? 'climbing' : 'descending';
+  if (auto) {   // the autopilot's intent (its short burns wobble the climb rate): going to the target, or holding there
+    if (target > FLIGHT.ground && Math.abs(target - sim.altitude) < 10) return 'cruising';
+    return target > sim.altitude ? 'climbing' : 'descending';
+  }
+  if (target > FLIGHT.ground && Math.abs(target - sim.altitude) < 10 && Math.abs(sim.vs) < 0.6) return 'cruising';
+  if (sim.vs > 0.1) return 'climbing';
+  if (sim.vs < -0.1) return 'descending';
+  return 'level';
 }

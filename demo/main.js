@@ -6,7 +6,7 @@
 // Test hooks: window.demo = { plane, model, setModel(id), state, render(dt), stop(), start(), camera, orbit, target,
 // setDistance(m), setView(name), stats() }.
 import * as THREE from 'three';
-import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isValidRegistration, VERSION, parseColorText, colorHex, schemeOf, schemeToString, parseScheme, schemeToParam, schemeFromUrl, restFlight, stepFlight, sightseeing, flightPhase, restBlimpFlight, stepBlimpFlight, cruise, blimpPhase } from '../src/index.js';
+import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isValidRegistration, VERSION, parseColorText, colorHex, schemeOf, schemeToString, parseScheme, schemeToParam, schemeFromUrl, restFlight, stepFlight, pilotBalloon, flightPhase, restBlimpFlight, stepBlimpFlight, cruise, blimpPhase } from '../src/index.js';
 import { initLiveries } from './liveries.js';
 import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, LOOK_HINTS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, barControlsFrom, balloonControlsFrom, blimpControlsFrom, walkInputFrom, TATTING_VARIANTS, VARIANT_LABELS, FLAP_NOTCHES } from './keys.js';
 
@@ -155,6 +155,9 @@ function placeCamera() {
 function setView(name) {
   const v = spots()[name] || spots().quarter;
   target.set(...v.target); Object.assign(orbit, { az: v.az, el: v.el, dist: v.dist });
+  // (0.8.2) views are spots on the model: aloft, add where it flies now (before, Shift+digit in flight aimed at the
+  // ground, and the follow camera then sank under the floor on the way down)
+  if (!state.lineup && (modelId === 'skein' || modelId === 'darner') && plane?.group) target.add(plane.group.position);
   if (state.lineup && name === 'quarter') orbit.dist = spacing() * 3.2;
   lastView = spots()[name] ? name : 'quarter'; placeCamera();
 }
@@ -212,12 +215,11 @@ function simulate(dt) {
     sim.rotor = approach(sim.rotor, state.engine ? 1 : 0, state.engine ? dt / 8 : dt / 20);
   } else if (modelId === 'skein') {
     // the sightseeing autopilot (state.js sightseeing) flies it up to the cruise height and turns slowly round, or
-    // down to land; the held keys add to it (Space burns, down opens the vent, arrows turn)
+    // down to land; Space (burner) or down (parachute vent) hands back manual control at once (0.8.2, pilotBalloon)
     sim.t += dt;
-    const target = state.ground ? 0 : CRUISE, auto = state.auto ? sightseeing(sim.flight, target, sim.t) : { burner: 0, vent: 0, turn: 0 };
-    if (state.auto && state.ground && sim.flight.altitude < 0.3) auto.burner = 0;
-    const k = balloonControlsFrom(state.held);
-    sim.input = { burner: Math.max(auto.burner, k.burner), vent: Math.max(auto.vent, k.vent), turn: k.turn || (state.auto && !state.ground ? auto.turn : 0) };
+    const p = pilotBalloon(sim.flight, { auto: state.auto, target: state.ground ? 0 : CRUISE, t: sim.t }, balloonControlsFrom(state.held));
+    state.auto = p.auto;
+    sim.input = p.input;
     sim.flight = stepFlight(sim.flight, sim.input, dt);
     if (sim.flight.altitude > 1) sim.airborne = true;
   } else if (modelId === 'darner') {
@@ -546,7 +548,7 @@ function statusOf(a) {
       case 'turn': return [v.turn ? (v.turn > 0 ? 'right' : 'left') : '', !!v.turn];
       case 'crew': return [`${state.crew} + pilot`, state.crew > 0];
       case 'pose': return [state.pose, state.pose === 'seated'];
-      case 'ground': return [`${balloonPhase()} ${Math.round(sim.flight.altitude)} m`, !!state.auto];
+      case 'ground': return [state.auto ? (state.ground ? 'landing' : 'cruise') : 'manual', !!state.auto];
       default: return ['', false];
     }
   }
@@ -632,7 +634,10 @@ function panels() {
     : `${now} · ${orbit.dist.toFixed(0)} m · this frame ${frameInfo.triangles.toLocaleString('en-US')} tris, ${frameInfo.calls} calls`;
 }
 // Bobbin's takeoff / landing row (0.6.8)
-const balloonPhase = () => flightPhase(sim.flight, state.ground ? 0 : CRUISE, sim.airborne);
+const balloonPhase = () => flightPhase(sim.flight, state.ground ? 0 : CRUISE, sim.airborne, state.auto);
+// (0.8.2) who flies (auto = the G autopilot, manual = your Space / down keys), the phase, height and vertical speed
+const balloonReadout = () => { const vs = sim.flight.vs, ph = balloonPhase(), air = ph !== 'ground' && ph !== 'landed';
+  return `${state.auto ? 'auto' : 'manual'} · ${ph} ${Math.round(sim.flight.altitude)} m${air ? ` ${vs >= 0 ? '↑' : '↓'}${Math.abs(vs).toFixed(1)}` : ''}`; };
 const darnerPhase = () => blimpPhase(sim.blimp, state.ground ? 0 : BLIMP_CRUISE, sim.airborne);
 function flightRow() {
   const row = $('flight'); row.hidden = !(modelId === 'bobbin' || modelId === 'skein' || modelId === 'darner' || (modelId === 'tatting' && plane.view.launch));
@@ -649,7 +654,7 @@ function flightRow() {
   }
   if (modelId === 'skein') {
     $('launchBtn').textContent = state.ground ? 'Take off' : 'Land';
-    $('launchPhase').textContent = `${balloonPhase()} ${Math.round(sim.flight.altitude)} m`;
+    $('launchPhase').textContent = balloonReadout();
     $('launchFill').style.width = `${Math.round(Math.min(1, sim.flight.altitude / CRUISE) * 100)}%`;
     $('showPilot').checked = state.pilot !== false;
     return;

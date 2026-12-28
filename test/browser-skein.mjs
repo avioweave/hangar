@@ -51,15 +51,31 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
   // Take off: the autopilot climbs gently to cruise and the camera follows; Land: down and landed
   await page.evaluate(() => { for (let i = 0; i < 60; i++) demo.step(1 / 30); demo.setView('quarter'); demo.render(0); });
   await page.click('#launchBtn');
-  const up = await page.evaluate(() => { const seen = [], vs = []; for (let i = 0; i < 300; i++) { for (let k = 0; k < 4; k++) demo.step(0.25); demo.render(0); const t = document.getElementById('launchPhase').textContent; const p = t.split(' ')[0]; if (seen[seen.length - 1] !== p) seen.push(p); } return { seen, y: demo.plane.group.position.y, ink: ink(frame()), btn: document.getElementById('launchBtn').textContent, text: document.getElementById('launchPhase').textContent }; });
+  const up = await page.evaluate(() => { const seen = [], vs = []; for (let i = 0; i < 300; i++) { for (let k = 0; k < 4; k++) demo.step(0.25); demo.render(0); const t = document.getElementById('launchPhase').textContent; const p = t.split(' · ').pop().split(' ')[0]; if (seen[seen.length - 1] !== p) seen.push(p); } return { seen, y: demo.plane.group.position.y, ink: ink(frame()), btn: document.getElementById('launchBtn').textContent, text: document.getElementById('launchPhase').textContent }; });
   check('Take off: climbing -> cruising at about 60 m; the camera follows (still in view); the button turns to Land', up.seen.includes('climbing') && up.seen[up.seen.length - 1] === 'cruising' && Math.abs(up.y - 60) < 9 && up.ink > 2000 && up.btn === 'Land', JSON.stringify(up));
   await page.locator('#scene').screenshot({ path: `${out}/cruising.png` });
-  // the vent and turning vents
-  await page.keyboard.down('ArrowDown'); const v = await page.evaluate(() => { for (let i = 0; i < 30; i++) demo.step(1 / 30); return demo.plane.view.vent; }); await page.keyboard.up('ArrowDown');
+  // the vent and turning vents. (0.8.2) ↓ during the autopilot cruise: manual, the burner never fires, it sinks
+  await page.keyboard.down('ArrowDown');
+  const v0 = await page.evaluate(() => { let flame = 0; for (let i = 0; i < 300; i++) { demo.step(1 / 30); flame = Math.max(flame, demo.plane.view.flame); } demo.render(0); demo.setView('burner'); demo.render(0); return { vent: demo.plane.view.vent, flame, vs: demo.sim.flight.vs, text: document.getElementById('launchPhase').textContent }; });
+  await page.locator('#scene').screenshot({ path: `${out}/vent-in-cruise-burner-view.png` });
+  await page.locator('#flight').screenshot({ path: `${out}/vent-in-cruise-readout.png` });
+  await page.keyboard.up('ArrowDown');
+  const v = v0.vent;
+  check('(0.8.2) ↓ held 10 s in cruise: vent open, the burner never fires, sinking faster than 2 m/s, the readout says manual descending', v0.vent > 0.9 && v0.flame < 0.02 && v0.vs < -2 && /^manual · descending/.test(v0.text), JSON.stringify(v0));
+  await page.evaluate(() => { demo.setView('quarter'); demo.render(0); });
   await page.keyboard.down('ArrowLeft'); const t = await page.evaluate(() => { for (let i = 0; i < 30; i++) demo.step(1 / 30); demo.render(0); return { turn: demo.plane.view.turn, bar: document.getElementById('trim').dataset.trim }; }); await page.keyboard.up('ArrowLeft');
   check('↓ opens the parachute vent; ← opens the left turning vent and the TURN bar shows it', v > 0.9 && t.turn < -0.9 && +t.bar < -0.9, JSON.stringify({ v, t }));
-  await page.click('#launchBtn');
-  const down = await page.evaluate(() => { const seen = []; for (let i = 0; i < 400; i++) { for (let k = 0; k < 4; k++) demo.step(0.25); demo.render(0); const p = document.getElementById('launchPhase').textContent.split(' ')[0]; if (seen[seen.length - 1] !== p) seen.push(p); if (p === 'landed') break; } demo.render(0); return { seen, y: demo.plane.group.position.y, ink: ink(frame()) }; });
+  // (0.8.2) G (Land) descends on the autopilot; holding Space arrests the descent and climbs, and the readout shows it
+  await page.keyboard.press('g');
+  const gd = await page.evaluate(() => { for (let i = 0; i < 300; i++) demo.step(1 / 30); demo.render(0); return { vs: demo.sim.flight.vs, alt: demo.sim.flight.altitude, text: document.getElementById('launchPhase').textContent }; });
+  await page.keyboard.down(' ');
+  const gb = await page.evaluate(() => { for (let i = 0; i < 300; i++) demo.step(1 / 30); demo.render(0); return { vs: demo.sim.flight.vs, text: document.getElementById('launchPhase').textContent, flame: demo.plane.view.flame }; });
+  await page.locator('#flight').screenshot({ path: `${out}/burner-in-descent-readout.png` });
+  await page.keyboard.up(' ');
+  check('(0.8.2) G descent, then Space held 10 s: the sink stops and it climbs; the readout says manual climbing', /^auto · descending/.test(gd.text) && gd.vs < -0.3 && gb.vs > 1 && gb.flame > 0.9 && /^manual · climbing/.test(gb.text), JSON.stringify({ gd, gb }));
+  await page.click('#launchBtn'); await page.click('#launchBtn');   // (back to the autopilot, landing)
+  const down = await page.evaluate(() => { const seen = []; for (let i = 0; i < 400; i++) { for (let k = 0; k < 4; k++) demo.step(0.25); demo.render(0); const p = document.getElementById('launchPhase').textContent.split(' · ').pop().split(' ')[0]; if (seen[seen.length - 1] !== p) seen.push(p); if (p === 'landed') break; } demo.render(0); return { seen, y: demo.plane.group.position.y, ink: ink(frame()), cam: demo.camera.position.toArray().map(Math.round), tgt: demo.target.toArray().map(Math.round) }; });
+  await page.locator('#scene').screenshot({ path: `${out}/landed.png` });
   check('Land: descending -> landed on the floor, still in view', down.seen.includes('descending') && down.seen[down.seen.length - 1] === 'landed' && down.y === 0 && down.ink > 2000, JSON.stringify(down));
   // passengers and pose
   await page.keyboard.press('c');

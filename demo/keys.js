@@ -122,8 +122,8 @@ export const BINDINGS_BY_MODEL = {
   skein: [
     { keys: [' '], action: 'burner', hold: true },     // the burner blasts while held (0.7.0)
     { keys: ['h'], action: 'pilotLight' },
-    { keys: ['g'], action: 'ground' },                 // sightseeing: take off and cruise, or land
-    { keys: ['arrowdown'], shift: false, action: 'vent', hold: true },
+    { keys: ['g'], action: 'ground' },                 // sightseeing autopilot: take off and cruise, or land
+    { keys: ['arrowdown'], shift: false, action: 'vent', hold: true },   // the parachute vent spills heat: sink (0.8.2: Space or ↓ takes over from G)
     { keys: ['arrowleft', 'arrowright'], shift: false, action: 'turn', hold: true },
     { keys: ['c'], action: 'crew' },
     { keys: ['d'], action: 'pose' },
@@ -217,7 +217,7 @@ export const LEGEND_GROUPS = {
     { ...LOOK, hint: 'Show systems: the envelope glows a little even with the burner off, so you can see where the heat goes.' },
     { id: 'paint', title: 'Paint', open: true, rows: [['P', 'Envelope paint', 'pattern'], ['W', 'Crown', 'wingPattern'], ['K L', 'Colors', 'palette'], ['Y', 'Scheme', 'preset'], ['R', 'Registration', 'registration']] },
     { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
-    { id: 'engine', title: 'Burner and flight', open: true, rows: [['Space', 'Burner (hold)', 'burner'], ['H', 'Pilot light', 'pilotLight'], ['G', 'Take off / land', 'ground'], ['↓', 'Parachute vent', 'vent'], ['← →', 'Turning vents', 'turn']] },
+    { id: 'engine', title: 'Burner and flight', open: true, rows: [['Space', 'Burner: climb', 'burner'], ['↓', 'Vent: sink', 'vent'], ['G', 'Autopilot', 'ground'], ['H', 'Pilot light', 'pilotLight'], ['← →', 'Turning vents', 'turn']] },
     { id: 'crew', title: 'Basket', open: true, rows: [['C', 'Passengers', 'crew'], ['D', 'Standing / seated', 'pose']] },
     { id: 'lights', title: 'Lights', open: true, rows: [['3', 'Strobe', 'light:strobe'], ['6', 'Instrument light', 'light:panel']] },
   ],
@@ -344,7 +344,8 @@ export function barControlsFrom(held = {}) {
   return { bar: { pitch: v('arrowdown', 'arrowup'), roll: v('arrowleft', 'arrowright') }, steer: v('z', 'x') };
 }
 
-/** Balloon controls from the held keys (0.7.0): burner (Space), parachute vent (down), turning vents (left / right). */
+/** Balloon controls from the held keys (0.7.0): burner (Space), parachute vent (down), turning vents (left / right).
+ * (0.8.2) Space or down while the G autopilot flies hands back manual control (state.js pilotBalloon). */
 export function balloonControlsFrom(held = {}) {
   return { burner: held[' '] ? 1 : 0, vent: held.arrowdown ? 1 : 0, turn: (held.arrowright ? 1 : 0) - (held.arrowleft ? 1 : 0) };
 }
