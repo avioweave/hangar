@@ -21,7 +21,7 @@ await page.waitForFunction(() => window.demo && demo.plane);
 await page.evaluate(() => {
   demo.state.night = false; Object.assign(demo.state.lights, { nav: false, beacon: false, strobe: false, landing: false, taxi: false, panel: false });
   window.cam = (t, az, el, dist) => { demo.target.set(...t); Object.assign(demo.orbit, { az, el, dist }); demo.placeCamera(); };
-  window.eye = (p, look) => { demo.camera.position.set(...p); demo.camera.up.set(0, 1, 0); demo.camera.lookAt(...look); demo.camera.updateMatrixWorld(); };
+  window.eye = (p, look) => { demo.camera.near = 0.02; demo.camera.updateProjectionMatrix(); demo.camera.position.set(...p); demo.camera.up.set(0, 1, 0); demo.camera.lookAt(...look); demo.camera.updateMatrixWorld(); };
   // mean rendered color in a small square around each model-frame point (sRGB 0..255)
   window.sample = (points, r = 2) => {
     const R = demo.renderer, gl = R.getContext(), size = R.getDrawingBufferSize(new demo.target.constructor());
@@ -277,6 +277,174 @@ const seenRear = await night('rear', "cam([0, 1.4, 0], 0.0001, 0.08, 24);");
 check('night rear: white tail seen, red and green not', seenRear.tail > 0.5 && !(seenRear.navLeft > 0.5) && !(seenRear.navRight > 0.5), JSON.stringify(seenRear));
 
 console.log('LOD table (preset, wings, worst region difference):'); for (const r of lodTable) console.log('  ', r.join(' | '));
+// ---- 6. nose, cowl and gear paint (0.6.2): debug liveries served from test/fixtures/debug, Fleet designs from
+// test/fixtures/fleet. Points are model-frame; colors are rendered pixels (sRGB) under the day lights.
+const FIX = new URL('test/fixtures/', url).href;
+const design = (p) => page.evaluate(async (u) => { await demo.plane.applyDesign(u); demo.state.night = false; demo.plane.setLevel('high'); demo.state.jacks = false; demo.plane.setJacks(false); }, FIX + p + '/livery.json');
+const gearTo = (down) => page.evaluate((down) => { demo.state.gearDown = down; for (let i = 0; i < 120; i++) demo.step(0.05); }, down);
+// 6a. the nose asset really paints the cowl: red | white | blue forward -> aft on the upper half, the reverse below
+await design('debug/nose-bands'); await gearTo(true);
+const bands = await page.evaluate(async () => {
+  const S = await import('./src/models/needle/shape.js'), U = await import('./src/models/needle/livery-uv.js');
+  const out = {};
+  for (const side of [-1, 1]) {
+    cam([side * 0.2, 1.2, -3.05], side < 0 ? -Math.PI / 2 : Math.PI / 2, 0.02, 2.2);
+    const pts = [], keys = [];
+    for (const vv of [0.3, 0.82]) for (const k of [0.16, 0.5, 0.84]) {   // (the lower row passes under the air inlets)
+      // u (arc length) -> z: invert noseU
+      let lo = S.Z0, hi = U.NOSE_END; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (U.noseU(m) < k) lo = m; else hi = m; }
+      const z = (lo + hi) / 2, q = S.section(z), y = q.top - vv * (q.top - q.bot);
+      pts.push([side * (S.sideX(z, y) + 0.004), y, z]); keys.push(`${vv < 0.5 ? 'upper' : 'lower'}${k}`);
+    }
+    const c = sample(pts, 2);
+    out[side < 0 ? 'left' : 'right'] = Object.fromEntries(keys.map((k, i) => [k, c[i]]));
+  }
+  return out;
+});
+const hueOf = ([r, g, b]) => (Math.max(r, g, b) < 40 ? 'dark' : r > 1.4 * b && r > 1.6 * g ? 'red' : b > 1.4 * r && b > 1.2 * g ? 'blue' : Math.min(r, g, b) > 0.75 * Math.max(r, g, b) ? 'white' : '?');
+for (const side of ['left', 'right']) {
+  const got = Object.values(bands[side]).map(hueOf);
+  check(`nose asset on the ${side} cowl: upper red | white | blue, lower blue | white | red, forward -> aft (no single smeared column)`, got.join() === 'red,white,blue,blue,white,red', JSON.stringify({ got, rgb: bands[side] }));
+}
+await page.evaluate(() => { cam([-0.3, 1.15, -3.0], -2.3, 0.12, 2.9); }); await shot('nose-bands-quarter');
+await page.evaluate(() => { cam([0, 1.18, -3.3], Math.PI - 0.0001, 0.06, 2.8); }); await shot('nose-bands-front');
+
+// 6b. no seam where the nose and body islands meet: a continuous gradient design, 3 cm either side of NOSE_END,
+// against the same 6 cm step in the middle of the body (the gradient's own change)
+await design('debug/gradient');
+const seam = await page.evaluate(async () => {
+  const S = await import('./src/models/needle/shape.js'), U = await import('./src/models/needle/livery-uv.js');
+  cam([-0.2, 1.2, -2.6], -Math.PI / 2, 0.02, 2.4);
+  const at = (z, vv) => { const q = S.section(z), y = q.top - vv * (q.top - q.bot); return [-(S.sideX(z, y) + 0.004), y, z]; };
+  const rows = [0.35, 0.5, 0.65], d = (a, b) => Math.max(...a.map((x, i) => Math.abs(x - b[i])));
+  const seamD = [], bodyD = [];
+  for (const vv of rows) {
+    const [a, b, c, e] = sample([at(U.NOSE_END - 0.03, vv), at(U.NOSE_END + 0.03, vv), at(-2.33, vv), at(-2.27, vv)], 1);
+    seamD.push(d(a, b)); bodyD.push(d(c, e));
+  }
+  return { seam: seamD, body: bodyD };
+});
+check(`nose / body seam on a continuous design: max channel step across NOSE_END <= 12 (the gradient itself changes ${Math.max(...seam.body)} over the same 6 cm)`, Math.max(...seam.seam) <= 12, JSON.stringify(seam));
+await page.evaluate(() => { cam([-0.2, 1.2, -2.75], -Math.PI / 2, 0.02, 1.6); }); await shot('seam-gradient-side');
+
+// 6c. gear up: every closed door wears the skin round it (centre of the door vs 4 cm outside its edge, from below)
+const doorCheck = async (label) => page.evaluate(async () => {
+  const W = await import('./src/models/needle/wells.js'), S = await import('./src/models/needle/shape.js');
+  demo.scene.traverse((o) => { if (o.name === 'floor') o.visible = false; });
+  // the underside is in shadow under the hangar lights: a soft light from below for the measurement only
+  const THREE = await import('three'), below = new THREE.HemisphereLight(0xffffff, 0xffffff, 2.5); demo.scene.add(below);
+  demo.camera.position.set(0, -7, -1.6); demo.camera.up.set(0, 0, -1); demo.camera.lookAt(0, 1, -1.6); demo.camera.updateMatrixWorld();
+  const bay = W.MAIN_WELL.bay, nw = W.NOSE_WELL, pts = [], names = [];
+  const lower = (s, z) => W.mainWellSpan(s, z).lo - 0.006;
+  for (const side of [-1, 1]) {
+    const s = (bay.x0 + bay.x1) / 2, zm = (bay.za + bay.zb) / 2;
+    pts.push([side * s, lower(s, zm), zm], [side * s, S.wingSurfaceY(s, (bay.zb + 0.05 - S.wingLE(s)) / S.wingChord(s), false) - 0.004, bay.zb + 0.05]); names.push(`main-${side}`);
+    const zn = (nw.za + nw.zb) / 2, q = S.section(zn);
+    pts.push([side * nw.hx * 0.5, q.bot - 0.008, zn], [side * (nw.hx + 0.05), S.section(zn).bot + 0.002, zn]); names.push(`nose-${side}`);
+  }
+  const R = demo.renderer, gl = R.getContext(), size = R.getDrawingBufferSize(new demo.target.constructor());
+  R.render(demo.scene, demo.camera);
+  const px = pts.map(([x, y, z]) => {
+    const p = demo.target.clone().set(x, y, z); demo.plane.group.localToWorld(p); p.project(demo.camera);
+    const sx = Math.round((p.x + 1) / 2 * size.x), sy = Math.round((p.y + 1) / 2 * size.y), b = new Uint8Array(9 * 4); gl.readPixels(sx - 1, sy - 1, 3, 3, gl.RGBA, gl.UNSIGNED_BYTE, b);
+    const c = [0, 0, 0]; for (let i = 0; i < 9; i++) for (let k = 0; k < 3; k++) c[k] += b[i * 4 + k] / 9; return c.map(Math.round);
+  });
+  demo.scene.remove(below);
+  demo.camera.up.set(0, 1, 0); demo.scene.traverse((o) => { if (o.name === 'floor') o.visible = true; });
+  return names.map((n, i) => ({ n, door: px[2 * i], skin: px[2 * i + 1], d: Math.max(...px[2 * i].map((v, k) => Math.abs(v - px[2 * i + 1][k]))) }));
+});
+await gearTo(false);
+for (const [label, setup] of [['gradient design', null], ['procedural two-tone', "demo.plane.setDesign(null); demo.plane.setLivery({ ...demo.plane.livery, pattern: 'two-tone', colors: { base: 0xf5f7fa, primary: 0xb3261e, accent: 0x14295e } });"]]) {
+  if (setup) await page.evaluate((c) => { (new Function(c))(); demo.plane.setJacks(false); for (let i = 0; i < 4; i++) demo.step(0.05); }, setup);
+  const r = await doorCheck(label);
+  check(`gear up, ${label}: each closed door matches the skin 4 cm past its edge (max channel difference <= 22)`, r.every((x) => x.d <= 22), JSON.stringify(r));
+  await shotNoRender(`gear-up-underside-${label.replace(/ /g, '-')}`);
+}
+await gearTo(true);
+await design('debug/gradient');
+
+// 6d. fairings: one scheme color by the documented rule (auto = dominant lower-body color near the gear), the same
+// at every level; and the spinner keeps the pattern's choice unless set
+const fair = await page.evaluate(async () => {
+  const W = await import('./src/models/needle/wells.js'), S = await import('./src/models/needle/shape.js');
+  const res = {};
+  for (const [name, set] of [['auto', () => demo.plane.setFairing('auto')], ['accent', () => demo.plane.setFairing('accent')], ['#C9A227', () => demo.plane.setFairing('#C9A227')]]) {
+    set(); res[name] = { color: demo.plane.view.livery.fairingColor.toString(16) };
+  }
+  demo.plane.setFairing('auto'); res.expectAccent = demo.plane.view.design.colors.accent.toString(16);
+  const pz = W.MAIN_PZ, py = S.wingSurfaceY(W.MAIN_S, W.MAIN_X, false) + 0.035 - W.MAIN_LEG;
+  const pts = [[-W.MAIN_S + 0.055 - 0.07, py + 0.12, pz - 0.06], [-0.1, 1.25, -3.3]];
+  cam([-1.2, 0.8, -2.0], -2.35, 0.12, 9);
+  for (const level of ['high', 'medium', 'low']) { demo.plane.setLevel(level); res[level] = sample(pts, 1); }
+  demo.plane.setLevel('high');
+  return res;
+});
+const lodD = (k) => Math.max(...['medium', 'low'].map((l) => Math.max(...fair.high[k].map((v, i) => Math.abs(v - fair[l][k][i])))));
+check(`fairing setting: auto / accent / #C9A227 give ${fair.auto.color} / ${fair.accent.color} / ${fair['#C9A227'].color}`, fair.accent.color === fair.expectAccent && fair['#C9A227'].color === 'c9a227', JSON.stringify(fair));
+check(`fairing and nose colors match across high / medium / low at 9 m (max channel difference fairing ${lodD(0)}, nose ${lodD(1)} <= 24)`, lodD(0) <= 24 && lodD(1) <= 24, JSON.stringify({ high: fair.high, medium: fair.medium, low: fair.low }));
+
+// 6e. review screenshots: four liveries, nose and gear close-ups, gear down and up
+for (const [name, p] of [['monarch', 'fleet/O37-Monarch'], ['greek-key', 'fleet/O12-Greek-Key'], ['tailored-tip', 'fleet/C09-Tailored-Tip'], ['nose-bands', 'debug/nose-bands']]) {
+  await design(p); await gearTo(true);
+  const auto = await page.evaluate(() => demo.plane.view.livery.fairingColor.toString(16));
+  console.log(`     ${name}: fairings auto -> #${auto}`);
+  await page.evaluate(() => { cam([-0.3, 1.15, -3.0], -2.3, 0.12, 2.9); }); await shot(`livery-${name}-nose`);
+  await page.evaluate(() => { cam([-1.6, 0.6, -1.4], -2.1, 0.05, 3.4); }); await shot(`livery-${name}-gear-down`);
+  await gearTo(false);
+  await page.evaluate(() => { demo.scene.traverse((o) => { if (o.name === 'floor') o.visible = false; }); demo.camera.position.set(-1.2, -6, -1.6); demo.camera.up.set(0, 0, -1); demo.camera.lookAt(-0.4, 1, -1.6); demo.camera.updateMatrixWorld(); demo.renderer.render(demo.scene, demo.camera); });
+  await shotNoRender(`livery-${name}-gear-up-below`);
+  await page.evaluate(() => { demo.camera.up.set(0, 1, 0); demo.scene.traverse((o) => { if (o.name === 'floor') o.visible = true; }); });
+  await gearTo(true);
+}
+await page.evaluate(() => { demo.plane.setDesign(null); demo.state.jacks = true; demo.plane.setJacks(true); });
+
+// ---- 7. the tail number from the liveries' registration slot (interface v1), real registration formats, and the
+// nose / spinner painted from the design (the yellow O46 Rickrack, colorful palette)
+await page.evaluate(async (u) => {
+  const D = await import('./src/common/livery-design.js');
+  const d = D.designFromJson(await (await fetch(u)).json(), u, { palette: 'colorful', type: 'airplane' });
+  demo.plane.setDesign(d, await D.loadLiveryAtlas(d)); demo.plane.setLevel('high'); demo.state.night = false;
+  demo.plane.setRegistration('N47AW');
+}, FIX + 'fleet/O46-Rickrack/livery.json');
+const rr = await page.evaluate(async () => {
+  const S = await import('./src/models/needle/shape.js'), r = demo.plane.view.registration;
+  const out = { reg: r, livery: demo.plane.view.livery.registration, spinner: demo.plane.view.livery.spinnerColor?.toString(16), base: demo.plane.view.design.colors.base.toString(16) };
+  // rendered: the spinner and the cowl flap from the front quarter, the paint just outside the letters
+  cam([-0.3, 1.1, -3.0], -2.3, 0.12, 3.2);
+  const fp = S.bodyPoint(-2.98, 230 * Math.PI / 180, 0.014);
+  const [spin, flap] = sample([[-0.13, S.THRUST_Y + 0.06, S.SPINNER.z - 0.1], [fp.x, fp.y, fp.z]], 1);
+  out.spinnerPx = spin; out.flapPx = flap;
+  return out;
+});
+const yellowish = ([r, g, b]) => r > 1.6 * b && g > 1.4 * b;
+check(`real N-number N47AW accepted and painted (was refused for NAVIO)`, rr.livery === 'N47AW' && rr.reg.text === 'N47AW', JSON.stringify(rr.reg));
+check(`Rickrack colorful, backing auto: ${rr.reg.backing === 'panel' ? 'the red bolt under the letters keeps #111111 under 4.5:1, so a tight base-color panel' : 'letters on the paint'} (${rr.reg.textColor}, ${rr.reg.contrast}:1 >= 4.5)`, rr.reg.contrast >= 4.5 && (rr.reg.backing === 'panel' ? rr.reg.panelColor === '#' + rr.base.toUpperCase().padStart(6, '0') : true), JSON.stringify(rr.reg));
+check(`Rickrack: the spinner takes the design's nose color (#${rr.spinner} = base #${rr.base}) and renders yellow; the cowl flap too`, rr.spinner === rr.base && yellowish(rr.spinnerPx) && yellowish(rr.flapPx), JSON.stringify({ spin: rr.spinnerPx, flap: rr.flapPx }));
+await page.evaluate(() => { cam([-0.4, 1.1, -2.6], -2.3, 0.12, 3.4); }); await shot('rickrack-nose-spinner');
+for (const side of ['left', 'right']) { await page.evaluate((side) => { const p = demo.plane.view.registration.place; cam([0, 1.35, (p.za + p.zb) / 2], side === 'left' ? -Math.PI / 2 : Math.PI / 2, 0.04, 3.2); }, side); await shot(`rickrack-registration-${side}`); }
+// backing modes: panel hugs the text (not the slot); none never draws one; auto on a low-contrast scheme draws one
+const modes = await page.evaluate(() => {
+  const res = {};
+  for (const backing of ['panel', 'none', 'auto']) { demo.plane.setRegistrationStyle({ backing }); res[backing] = { ...demo.plane.view.registration }; }
+  demo.plane.setDesignColors({ primary: '#777777', accent: '#7A7A7A', base: '#787878' }, 'custom'); demo.plane.setRegistrationStyle({ backing: 'auto' });
+  res.gray = { ...demo.plane.view.registration };
+  demo.plane.setRegistrationStyle({ textColor: '#C9A227' }); res.override = { ...demo.plane.view.registration };
+  demo.plane.setRegistrationStyle({ backing: 'default', textColor: 'auto' });
+  return res;
+});
+const slotLen = (r) => r.slot[2] - r.slot[0], placeLen = (r) => r.place.zb - r.place.za;
+check(`backing 'panel': a base-color panel hugging the letters (${modes.panel.place.za.toFixed(2)}..${modes.panel.place.zb.toFixed(2)} m, inside the slot), text chosen against the base`, modes.panel.backing === 'panel' && modes.panel.panelColor && modes.panel.contrast >= 4.5, JSON.stringify(modes.panel));
+check(`backing 'none': never a panel`, modes.none.backing === 'none', JSON.stringify(modes.none));
+check(`backing 'auto' on a mid-gray scheme: a panel (no candidate reaches 4.5:1 on the paint)`, modes.gray.backing === 'panel', JSON.stringify(modes.gray));
+check('text color override is used as is', modes.override.textColor === '#C9A227', JSON.stringify(modes.override));
+await page.evaluate(() => { demo.plane.setRegistrationStyle({ backing: 'panel' }); const p = demo.plane.view.registration.place; cam([0, 1.35, (p.za + p.zb) / 2], -Math.PI / 2, 0.04, 3.2); }); await shot('registration-panel-gray');
+// a US mark the old rule refused, typed into the demo's tail number box
+await page.evaluate(() => { demo.plane.setDesign(null); demo.plane.setRegistrationStyle({ backing: 'default' }); });
+await page.fill('#reg', 'G-ABCD'); await page.press('#reg', 'Enter');
+check('the tail number box takes G-ABCD', await page.evaluate(() => demo.plane.view.livery.registration === 'G-ABCD'), await page.evaluate(() => demo.plane.view.livery.registration + ' / ' + document.getElementById('regNote').textContent));
+await page.fill('#reg', 'N1ABC'); await page.press('#reg', 'Enter');
+check('N1ABC (three letters after the digits) is refused with a reason', await page.evaluate(() => demo.plane.view.livery.registration === 'G-ABCD' && /N-number/.test(document.getElementById('regNote').textContent)), await page.evaluate(() => document.getElementById('regNote').textContent));
+
 check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 console.log(`${pass} passed, ${fail} failed`);
 await browser.close();

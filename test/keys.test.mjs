@@ -31,7 +31,7 @@ test('camera keys: Shift+1..6 views, Shift+arrows pan (arrows alone fly), = and 
 });
 
 const groupOf = (a) => (a.startsWith('view:') ? 'view' : a.startsWith('pan:') ? 'pan' : a.startsWith('zoom:') ? 'zoom' : a === 'trimCenter' ? 'trim'
-  : a === 'lodAuto' ? 'lod' : a === 'preset' ? 'palette' : a);
+  : a === 'lodAuto' ? 'lod' : a.startsWith('palette:') ? 'palette' : a.startsWith('preset:') ? 'preset' : a);
 test('the legend names every action group that has a key, for every model; no key is bound twice in a model', () => {
   assert.deepEqual(MODEL_IDS.filter((id) => MODELS[id]), Object.keys(MODELS), 'every registered model has keys');
   for (const id of MODEL_IDS) {
@@ -63,9 +63,9 @@ test('Whorl keys: rotor, both kinds of doors, cyclic and pedals, searchlight aim
   s = press(s, 't'); assert.deepEqual([s.aimPan, s.aimTilt], [0, 0.35]);
   assert.equal(actionFor('g', false, '', 'whorl'), null, 'no gear on skids');
   s = press(s, 'ArrowRight'); assert.deepEqual(controlsFrom(s.held), { aileron: 1, elevator: 0, rudder: 0 });
-  const C = { patterns: 7, second: 4, palettes: 14, presets: 6 };
+  const C = { patterns: 7, second: 4, palettes: 16, presets: 6 };
   for (let i = 0; i < 7; i++) s = press(s, 'p', false, '', C); assert.equal(s.pattern, 0);
-  s = press(s, 'l', false, '', C); assert.equal(s.preset, 0); s = press(s, 'k', false, '', C); assert.equal(s.preset, -1, 'a color set leaves the scheme');
+  s = press(s, 'y', false, '', C); assert.equal(s.preset, 0); const pat = s.pattern; s = press(s, 'k', false, '', C); assert.equal(s.preset, -1, 'a color set leaves the scheme'); assert.equal(s.pattern, pat, 'and keeps the pattern');
 });
 
 test('Bobbin keys: brakes and speed bar are held, E takes the paramotor off (and stops the engine)', () => {
@@ -106,8 +106,16 @@ test('paint and level of detail cycle; held keys give stick positions', () => {
   let s = initialState();
   s = press(s, 'p'); assert.equal(s.pattern, 1);
   s = press(s, 'w'); assert.equal(s.wingPattern, 1);
-  for (let i = 0; i < 14; i++) s = press(s, 'k');   // all fourteen color sets, back to the first
+  for (let i = 0; i < 16; i++) s = press(s, 'l');   // all sixteen color sets, back to the first
   assert.equal(s.palette, 0);
+  // K then L comes back to the same colors, and neither touches the pattern
+  const before = { ...s }; s = press(s, 'k'); assert.equal(s.palette, 15); assert.equal(s.pattern, before.pattern);
+  s = press(s, 'l'); assert.equal(s.palette, before.palette); assert.equal(s.pattern, before.pattern); assert.equal(s.wingPattern, before.wingPattern);
+  // Y steps the named schemes (pattern and colors together); Shift+Y goes back; a color key then leaves the scheme
+  // from the scheme's own color set
+  let y = press(initialState(), 'y'); assert.equal(y.preset, 0); y = press(y, 'y'); assert.equal(y.preset, 1);
+  y = press(y, 'y', true); assert.equal(y.preset, 0);
+  y = press(y, 'l', false, '', { presetPalette: () => 15 }); assert.equal(y.preset, -1); assert.equal(y.palette, 0);
   assert.deepEqual(LOD_CHOICES, ['auto', 'high', 'medium', 'low']);
   s = press(s, 'v'); assert.equal(s.lod, 'high'); s = press(s, 'v'); s = press(s, 'v'); assert.equal(s.lod, 'low');
   s = press(s, '0'); assert.equal(s.lod, 'auto');

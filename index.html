@@ -63,14 +63,15 @@
     <section class="paint">
       <h2>Paint</h2>
       <div class="pickers">
-        <label>Base <input type="color" id="cBase"></label>
-        <label>Primary <input type="color" id="cPrimary"></label>
-        <label>Accent <input type="color" id="cAccent"></label>
+        <div class="pick" data-role="base"><small>Base</small><input type="color" id="cBase" aria-label="Base color"><input class="hex" id="hBase" spellcheck="false" aria-label="Base color, as text"><button type="button" class="mini" data-copy="base" title="Copy the base color">⧉</button><button type="button" class="mini" data-paste="base" title="Paste a color">⎘</button></div>
+        <div class="pick" data-role="primary"><small>Primary</small><input type="color" id="cPrimary" aria-label="Primary color"><input class="hex" id="hPrimary" spellcheck="false" aria-label="Primary color, as text"><button type="button" class="mini" data-copy="primary" title="Copy the primary color">⧉</button><button type="button" class="mini" data-paste="primary" title="Paste a color">⎘</button></div>
+        <div class="pick" data-role="accent"><small>Accent</small><input type="color" id="cAccent" aria-label="Accent color"><input class="hex" id="hAccent" spellcheck="false" aria-label="Accent color, as text"><button type="button" class="mini" data-copy="accent" title="Copy the accent color">⧉</button><button type="button" class="mini" data-paste="accent" title="Paste a color">⎘</button></div>
       </div>
+      <div class="schemerow"><span>Scheme</span><button type="button" id="copyScheme" title="Copy the pattern, colors and tail number as text">Copy</button><button type="button" id="pasteScheme" title="Paste a scheme (text or JSON)">Paste</button><button type="button" id="copyLink" title="Copy a link that opens this exact look">Link</button><span id="schemeNote" class="note" role="status"></span><input id="clipBox" class="clipbox" hidden spellcheck="false" aria-label="Clipboard text"></div>
       <p class="line"><span id="patternName"></span> · <span id="wingName"></span> · <span id="paletteName"></span></p>
       <form id="regForm" class="reg" autocomplete="off">
         <label>Tail number <input id="reg" maxlength="8" spellcheck="false"></label>
-        <span id="regNote" class="note" role="status">N, then a letter or 0 (never a real US number)</span>
+        <span id="regNote" class="note" role="status">e.g. N47AW, G-ABCD, NAVIO</span>
       </form>
     </section>
     <section class="lodbox">
