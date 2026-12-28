@@ -94,6 +94,28 @@ Whorl 0.6.2 (Lewis's review, each item measured in test/whorl-062.test.mjs and t
 - **Tail number** on the boom's flat sides (6 mm off the skin), text color and backing by the liveries' contrast rule.
 - **Charcoal & Gold** (#2E3135 / #B9BEC4 / #C9A227, belly band) is one of the named schemes.
 
+Whorl 0.8.3 surface detail (Lewis's review: 'could benefit from PBR with seams, rivets, metal bits, gas cap, exhaust
+areas'), on the shared layer (`src/models/whorl/surface-detail.js` over `src/common/surface-detail.js`), switched by
+the demo's Surface detail box (`buildWhorl({ surfaceDetail })`, `heli.setSurfaceDetail(bool)`, default on):
+
+- **Seams and panels.** Skin joints at 1.24 m ahead of the doors, the aft cabin bulkhead, the tail cone, the boom's
+  attach ring and joints; a lower and a side lap joint; a baggage door with a flush latch and an avionics panel under
+  the nose; an access door each side of the engine cowling held by bare-metal quarter-turn fasteners. No seam crosses
+  a door (the doors' own edges are real gaps). A joint reads 8 % darker than skin 8 cm away at high, 3 % at medium.
+- **Rivets.** Flush rows along the cabin's aft joints and the side lap (barely visible, as on the real thing); raised
+  rows each side of the boom splices; longitudinal rows down the boom every 4 cm.
+- **Fuel filler caps.** One each side (main and auxiliary tanks) on the upper aft fuselage: a raised cap with a bare
+  metal rim and a placard plate beside it (no text).
+- **Exhaust.** The stack is heat-tinted (blue-violet at the root, bronze and straw up the wall, steel at the lip) with
+  a sooty inside, and a faint, well-kept stain streaks aft of it on the cowling's right side only (5 % darker on a
+  real GPU, the left side unchanged; `heli.setStain(false)` shows a fresh cowling).
+- **Metal and paint.** Rotor head, grips, mast, pitch links and tail hub are machined steel; the swashplate and its
+  sleeve steel; door hinges (two barrels on each pilot door's turning axis, so the door turns round them) steel;
+  door handles polished; skids lacquered aluminum; the intake mesh dull metal; blades satin; the paint is gloss with
+  a clear coat.
+- **Levels.** High gets every map; medium a faint cavity only (no normal, roughness or soot maps); low the flat
+  finish values. Tests: test/whorl-082.test.mjs, test/browser-whorl-082.mjs (real GPU).
+
 `view` adds `rotor`, `mainRpm`, `tailRpm`, `mainAngle`, `tailAngle`, `mainDisc` and `tailDisc` (0..1 blur),
 `coneDeg`, `discTiltDeg`, `pedalDeg`, `shownTiltDeg`, `doors`, `pilotDoors`, `doorsOpen`, `pilotDoorsOpen` and
 `searchlight` (`{ pan, tilt, panDeg, tiltDeg, on }`). Demo mode draws the rotor's tip-path plane and the tail rotor's
@@ -838,8 +860,8 @@ files.
   - Seams are 9-32 levels darker than skin 6 cm away (vs at most 10 without the layer).
   - The gloss highlight peak rises from 191 to 255.
   - No extra draw calls; about 0.2 ms a frame on the GPU (see the release notes).
-- Whorl and Bobbin get the same layer when they are next touched (their own panel layout in their own uv space);
-  until then the switch is Needle's only (the demo box does nothing on them).
+- Whorl has its own layout on the same layer since 0.8.3 (see its section). The other models get theirs when they
+  are next touched; until then the demo box does nothing on them.
 
 ### Bobbin fixes (0.6.3)
 
@@ -1029,6 +1051,7 @@ NODE_PATH=/path/to/node_modules node test/browser-liveries.mjs [liveries folder]
 NODE_PATH=/path/to/node_modules node test/browser-needle.mjs http://127.0.0.1:8080/ shots/    # Needle 0.6.1 review checks
 NODE_PATH=/path/to/node_modules node test/browser-darner.mjs http://127.0.0.1:18761/ shots/   # Darner: walking inside, the door, riding along
 NODE_PATH=/path/to/node_modules node test/browser-needle-081.mjs http://127.0.0.1:18761/ shots/   # Needle exhaust stain and stacks (real GPU: Vulkan)
+NODE_PATH=/path/to/node_modules node test/browser-whorl-082.mjs http://127.0.0.1:18761/ shots/    # Whorl surface detail (real GPU: Vulkan)
 ```
 
 test/browser-liveries.mjs runs its own server that mimics `lewismoten.github.io`: this repo at `/avioweave-hangar/`

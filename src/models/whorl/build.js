@@ -14,6 +14,8 @@ import {
   COWL, MAST, HUB, TAIL_ROTOR, STAB, ENDPLATE, FIN, SKID, GROUND_Y, ROTOR_HEAD, TAIL_HEAD, CABIN_ZONE, openings,
 } from './shape.js';
 import { ROTOR } from './state.js';
+import { applySurfaceLayer, heatColor, sharedDetail } from '../../common/surface-detail.js';
+import { whorlDetailMaps, WHORL_FINISH } from './surface-detail.js';
 
 const DEG = Math.PI / 180;
 export const INNER = 0.03;
@@ -70,7 +72,7 @@ const paintUV = (g) => {
   return uv;
 };
 
-export function buildWhorlLevel(D) {
+export function buildWhorlLevel(D, { detailShared = sharedDetail() } = {}) {
   const group = new THREE.Group(); group.name = 'whorl-' + D.name;
   const anchors = {}, LAMP = {};
   const anchor = (name, x, y, z, parent = group) => { const o = new THREE.Object3D(); o.name = name; o.position.set(x, y, z); parent.add(o); anchors[name] = o; return o; };
@@ -94,7 +96,10 @@ export function buildWhorlLevel(D) {
     skid: std(0x3b4046, { roughness: 0.45, metalness: 0.3 }), grille: std(0x24272c, { roughness: 0.9, side: THREE.DoubleSide }),
     blade: std(0xffffff, { vertexColors: true, roughness: 0.45, metalness: 0.15, transparent: true }),
     rubber: std(0x1d1f22, { roughness: 0.9 }),
-    exhaust: std(0xffffff, { vertexColors: true, roughness: 0.6, metalness: 0.5 }),
+    exhaust: std(0xffffff, { vertexColors: true, roughness: 0.5, metalness: 0.3 }),   // heat-tinted (0.8.3)
+    cowl: role(std(0xffffff, { roughness: 0.4 }), 'base'),          // the cowling: base paint, its own uv for the surface layer (0.8.3)
+    steel: std(0x8a9098, { roughness: 0.35, metalness: 0.45 }),       // swashplate, sleeve, hinges (0.8.3)
+    chrome: std(0xd2d6db, { roughness: 0.2, metalness: 0.5 }),        // door handles (0.8.3)
   };
   // the body's windows show through a cut-out map; the door windows are their own small meshes (no map)
   M.glass = M._glass; delete M._glass;
@@ -125,8 +130,13 @@ export function buildWhorlLevel(D) {
   {
     const n = D.simple ? 3 : D.interior ? 18 : 8, ring = D.simple ? 6 : D.interior ? 24 : 12;
     const rings = [];
-    for (let i = 0; i <= n; i++) rings.push(Array.from({ length: ring }, (_, j) => cowlPoint(i / n, j / ring * Math.PI * 2)));
-    mesh(loft(rings, { capStart: true, capEnd: true }), M.base, group, 'cowling');
+    // rings start at the bottom (0.8.3), so the uv's wrap seam lies on the roof, out of sight
+    for (let i = 0; i <= n; i++) rings.push(Array.from({ length: ring }, (_, j) => cowlPoint(i / n, j / ring * Math.PI * 2 - Math.PI / 2)));
+    const cg = loft(rings, { capStart: true, capEnd: true }), cuv = new Float32Array(cg.attributes.position.count * 2);
+    for (let k = 0; k < (n + 1) * ring; k++) { cuv[k * 2] = Math.floor(k / ring) / n; cuv[k * 2 + 1] = (k % ring) / ring; }
+    for (let k = (n + 1) * ring; k < cg.attributes.position.count; k++) cuv[k * 2] = cg.attributes.position.getZ(k) < (COWL.z0 + COWL.z1) / 2 ? 0 : 1;
+    cg.setAttribute('uv', new THREE.Float32BufferAttribute(cuv, 2));
+    mesh(cg, M.cowl, group, 'cowling');
     if (!D.simple) for (const side of [-1, 1]) {
       // engine air intakes: a dark screen lying on the cowling's side (2 mm off it), slats across it 6 mm off
       const t0 = 0.2, t1 = 0.33, th0 = side > 0 ? 0.42 : Math.PI - 0.42, th1 = side > 0 ? 0.95 : Math.PI - 0.95;
@@ -140,13 +150,20 @@ export function buildWhorlLevel(D) {
     // the exhaust: a short stack rising from the back of the cowling, tilted aft: wall, rolled lip, sooty inside,
     // closed at its root (one closed lathe; the inside is darker by vertex color)
     const R0 = 0.085, R1 = 0.07, H = 0.26, W = 0.008, prof = [
-      [0, -0.06], [R0, -0.06], [R0, 0], [R1, H], [R1 + 0.006, H + 0.006], [R1 - W, H + 0.004], [R1 - W, 0.02], [0, 0.02],
+      [0, -0.06], [R0, -0.06], [R0, 0], ...(D.simple ? [0.55] : [0.25, 0.45, 0.6, 0.75, 0.9]).map((f) => [lerp(R0, R1, f), H * f]),   // rings up the wall for the heat tint
+      [R1, H], [R1 + 0.006, H + 0.006], [R1 - W, H + 0.004], [R1 - W, 0.02], [0, 0.02],
     ].map(([x, y]) => new THREE.Vector2(x, y));
     const ex = new THREE.LatheGeometry(prof, D.simple ? 6 : D.interior ? 20 : 10);
     const ep = ex.attributes.position, ec = new Float32Array(ep.count * 3);
-    for (let i = 0; i < ep.count; i++) { const r = Math.hypot(ep.getX(i), ep.getZ(i)), y = ep.getY(i), insideWall = r < R1 - W / 2 && y > 0.015; const c = insideWall ? 0.06 : 0.3; ec.set([c, c * 1.02, c * 1.05], i * 3); }
+    // heat tint (0.8.3): blue-violet at the root where it runs hottest, bronze and straw up the stack, steel at the lip;
+    // the inside sooty
+    const hc = new THREE.Color();
+    for (let i = 0; i < ep.count; i++) {
+      const r = Math.hypot(ep.getX(i), ep.getZ(i)), y = ep.getY(i), insideWall = r < R1 - W / 2 && y > 0.015;
+      if (insideWall) ec.set([0.07, 0.065, 0.06], i * 3); else { heatColor(clamp(y / (H + 0.006)), hc); ec.set([hc.r, hc.g, hc.b], i * 3); }
+    }
     ex.setAttribute('color', new THREE.Float32BufferAttribute(ec, 3));
-    ex.rotateX(0.55); const exAt = cowlPoint(0.8, Math.PI / 2 - 0.5, -0.02); ex.translate(exAt.x, exAt.y, exAt.z);
+    ex.rotateX(0.55); const exAt = cowlPoint(0.8, Math.PI / 2 - 0.5, -0.02); ex.translate(exAt.x, exAt.y, exAt.z);   // = COWL_PANEL.exhaust (surface-detail.js)
     mesh(ex, M.exhaust, group, 'exhaust');
     const mast = new THREE.CylinderGeometry(MAST.r, MAST.r * 1.25, MAST.y1 - MAST.y0, D.simple ? 6 : 16); mast.translate(0, (MAST.y0 + MAST.y1) / 2, MAST.z);
     mesh(mast, M.metal, group, 'mast');
@@ -201,7 +218,12 @@ export function buildWhorlLevel(D) {
       const wm = mesh(wg, M.doorGlass, pivot, `${kind}-door-window`); wm.renderOrder = 4;
       if (!D.simple) {   // a dark handle
         const h = new THREE.BoxGeometry(0.02, 0.025, 0.12); const hp = skinPoint(side, Dd.z1 - 0.12, 0.5, out + 0.012);
-        h.translate(hp.x - (kind === 'pilot' ? front.x : 0), hp.y, hp.z - (kind === 'pilot' ? front.z : 0)); mesh(h, M.dark, pivot, 'door-handle');
+        h.translate(hp.x - (kind === 'pilot' ? front.x : 0), hp.y, hp.z - (kind === 'pilot' ? front.z : 0)); mesh(h, M.chrome, pivot, 'door-handle');
+      }
+      // the hinged door's two hinge barrels on its turning axis (fixed to the body; the door turns round them)
+      if (kind === 'pilot' && !D.simple) for (const v of [0.3, 0.76]) {
+        const hp = skinPoint(side, Dd.z0, v, out), hg = new THREE.CylinderGeometry(0.011, 0.011, 0.07, D.interior ? 12 : 6);
+        hg.translate(front.x, hp.y, front.z); mesh(hg, M.steel, group, 'door-hinge');
       }
       doors[`${kind}-${key}`] = { pivot, side, kind, ride: kind === 'cabin' ? rideOnSkin(pivot, side) : null };
     }
@@ -376,7 +398,7 @@ export function buildWhorlLevel(D) {
   }
   // swashplate: a sleeve on the mast (fixed), the tilting plate on it, the rotating ring with the rotor
   const swashY = H_.swashY, sleeveG = new THREE.CylinderGeometry(H_.sleeveR, H_.sleeveR, 0.1, segR); sleeveG.translate(0, HUB.y + swashY, HUB.z);
-  if (!D.simple) mesh(sleeveG, M.dark, group, 'swash-sleeve');
+  if (!D.simple) mesh(sleeveG, M.steel, group, 'swash-sleeve');
   // the swashplate tilts about its own center on the sleeve (by the same angles as the disc)
   const swash = new THREE.Group(); swash.name = 'swashplate'; swash.position.set(0, HUB.y + swashY, HUB.z); group.add(swash);
   const linkMat = M.metal, links = [];
@@ -384,7 +406,7 @@ export function buildWhorlLevel(D) {
     // the plates: rings whose inner edge sits on the sleeve (0.5 mm), stationary below, rotating above
     const plate = (y, rOut, name, parent) => { const g = new THREE.CylinderGeometry(rOut, rOut, 0.022, segR, 1, false); const hole = H_.sleeveR + 0.0005;
       const lathe = new THREE.LatheGeometry([[hole, -0.011], [rOut, -0.011], [rOut, 0.011], [hole, 0.011], [hole, -0.011]].map(([x, yy]) => new THREE.Vector2(x, yy)), segR);
-      g.dispose(); lathe.translate(0, y, 0); return mesh(lathe, M.dark, parent, name); };
+      g.dispose(); lathe.translate(0, y, 0); return mesh(lathe, M.steel, parent, name); };
     plate(0, H_.swashR, 'swash-stationary', swash);
     const rotating = new THREE.Group(); rotating.name = 'swash-rotating'; swash.add(rotating);
     plate(0.026, H_.swashR * 0.92, 'swash-rotating-ring', rotating);
@@ -501,6 +523,19 @@ export function buildWhorlLevel(D) {
   landSpot.name = 'landing-spot'; landSpot.visible = false; landSpot.userData.keep = true; landSpot.userData.surface = 'effect'; group.add(landSpot);
   LAMP.landing.spot = landSpot;
 
+  // ---- the surface layer (0.8.3, surface-detail.js): seams, rivets, panels, fuel caps, the exhaust stain, and the
+  // finish of every metal part; full at high, a faint cavity at medium, flat finish values at low
+  const maps = whorlDetailMaps();
+  const surfaceDetail = applySurfaceLayer(group, {
+    shared: detailShared, level: D.name,
+    painted: [{ materials: [M.skin, M.door], set: maps.body }, { materials: [M.cowl], set: maps.cowl }, { materials: [M.base, M.stripe, M.accent], set: null }],
+    parts: [{ materials: [M.metal], finish: WHORL_FINISH.rotor }, { materials: [M.steel], finish: WHORL_FINISH.swash }, { materials: [M.skid], finish: WHORL_FINISH.skid },
+      { materials: [M.chrome], finish: WHORL_FINISH.chrome }, { materials: [M.exhaust], finish: WHORL_FINISH.exhaust }, { materials: [M.blade], finish: WHORL_FINISH.blade },
+      { materials: [M.grille], finish: WHORL_FINISH.grille }],
+    rubber: [M.rubber],
+    coat: [M.skin, M.door, M.cowl, M.base, M.stripe, M.accent],
+  });
+
   // the parts that never move become one mesh per material (medium and low)
   if (D.merge) mergeStill(group);
 
@@ -512,7 +547,7 @@ export function buildWhorlLevel(D) {
     M.doorLining.alphaMap = doorMask; M.doorLining.needsUpdate = true;
     M.glass.alphaMap = glassMask; M.glass.needsUpdate = true;
     if (D.interior) { M.liner.alphaMap = mask.cut; M.liner.needsUpdate = true; }   // the inner skin is cut out like the skin
-    M.base.color.setHex(c.base); M.stripe.color.setHex(c.primary); M.accent.color.setHex(c.accent);
+    M.base.color.setHex(c.base); M.cowl.color.setHex(c.base); M.stripe.color.setHex(c.primary); M.accent.color.setHex(c.accent);
     for (const m of marks) { m.material.map = marksTex; m.material.needsUpdate = true; }
     // blade colors: dark gray, with the tip bands (outermost first)
     const dark = new THREE.Color(0x2b2e33), cols = tips.map((h) => new THREE.Color(h));
@@ -527,6 +562,7 @@ export function buildWhorlLevel(D) {
     }
     discMat.map = discTex; discMat.needsUpdate = true;
     tdiscMat.map = tailDiscTex; tdiscMat.needsUpdate = true;
+    surfaceDetail.refresh();   // last: the clear-coat twins take the new paint
   }
 
   // ---- pose: everything the shared animation (whorl.js) says
@@ -610,7 +646,7 @@ export function buildWhorlLevel(D) {
   }
 
   return {
-    group, anchors, lamps: LAMP, groundY: GROUND_Y, pose, setLivery, materials: M,
+    group, anchors, lamps: LAMP, groundY: GROUND_Y, pose, setLivery, materials: M, surfaceDetail,
     view, parts: { rotor, rotorTilt, disc, tail, tdisc, doors, swash, links, feathers, horns, panelLight, domeLight, landSpot, searchlight: { mount: slMount, pan: slPan, tilt: slTilt, beam, spot, aimLine, lens }, bladeGeo, tbGeo, marks },
     beam: BEAM,
   };

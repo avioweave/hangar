@@ -17,6 +17,7 @@ import { registrationMarksTexture } from '../needle/textures.js';
 import { chooseRegistrationStyle, paintShares } from '../../common/registration.js';
 import { WHORL_PAINT, TIP_COLORS } from './paint.js';
 import { buildWhorlLevel, WHORL_DETAIL, REG } from './build.js';
+import { sharedDetail } from '../../common/surface-detail.js';
 import { openings, Z0, Z1, paintU, CABIN_ZONE } from './shape.js';
 import {
   normWhorlState, restWhorl, stepWhorl, rotorRpm, coning, discTilt, bladeCyclic, searchlightAngles, rotorBlur, flashOn, normMode, ROTOR,
@@ -78,8 +79,9 @@ const whorlSilhouette = () => [
   ...[0, 1, 2].map((k) => { const a = k * 2 * Math.PI / 3; return { size: [4.6, 0.04, 0.3], rotY: -a, at: [Math.cos(a) * 2.6, 2.72, -0.05 - Math.sin(a) * 2.6] }; }),
 ];
 
-export function buildWhorl({ pilot = false, registration, pattern, second, wingPattern, colors, mode = 'sim', level = 'auto', levels, lodDistances = {} } = {}) {
-  const lodm = makeLod('whorl', (lv) => buildWhorlLevel(WHORL_DETAIL[lv]), { levels, distances: lodDistances, far: { silhouette: whorlSilhouette } });
+export function buildWhorl({ pilot = false, registration, pattern, second, wingPattern, colors, mode = 'sim', level = 'auto', levels, lodDistances = {}, surfaceDetail = true } = {}) {
+  const detailShared = sharedDetail();   // surface detail on / off for every level (0.8.3, surface-detail.js)
+  const lodm = makeLod('whorl', (lv) => buildWhorlLevel(WHORL_DETAIL[lv], { detailShared }), { levels, distances: lodDistances, far: { silhouette: whorlSilhouette } });
   const { lod, L, built } = lodm;
   const main = L[built[0]];
 
@@ -151,7 +153,20 @@ export function buildWhorl({ pilot = false, registration, pattern, second, wingP
   }
   function setMode(m) { visualMode = normMode(m); update({ ...last, instant: false }, 0); return visualMode; }
 
+  // ---- surface detail (0.8.3): seams, rivets, panels, fuel caps, exhaust stain, metal finishes, clear coat
+  let detailOn = false;
+  function setSurfaceDetail(on = true) {
+    detailOn = !!on; detailShared.detailOn.value = detailOn ? 1 : 0;
+    for (const k of built) L[k].surfaceDetail?.set(detailOn);
+    view.surfaceDetail = detailOn;
+    return detailOn;
+  }
+  let stainOn = true;
+  /** The exhaust stain (part of surface detail): false = a factory-fresh cowling. */
+  function setStain(on = true) { stainOn = !!on; detailShared.detailSootScale.value = stainOn ? 1 : 0; view.stain = stainOn; return stainOn; }
+
   setLivery({ registration, pattern, second: second ?? wingPattern, colors });
+  setSurfaceDetail(surfaceDetail);
   lodm.setLevel(level);
   update({ instant: true }, 0);
   // the pilot's seat (right front: helicopters are flown from the right): cushion top 0.39 m over the cabin floor
@@ -162,6 +177,7 @@ export function buildWhorl({ pilot = false, registration, pattern, second, wingP
     ...noLiveryApi('Whorl', 'helicopter'),   // Fleet helicopter designs need UV islands on Whorl first
     model: 'whorl', group: lod, lod, levels: L, builtLevels: built.slice(), anchors: main.anchors, lamps: main.lamps, groundY: main.groundY, floorY: main.groundY,
     update, setLivery, view, setLevel: lodm.setLevel, lodStats: lodm.stats, setMode, setJacks() {},
+    setSurfaceDetail, get surfaceDetail() { return detailOn; }, setStain, get stain() { return stainOn; },
     paint: WHORL_PAINT,
     /** Which parts take which paint role, read from the built meshes: { base: [names], stripe: [...], accent: [...] }. */
     paintParts: () => paintParts(L[built[0]].group),
