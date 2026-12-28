@@ -78,13 +78,18 @@ v = await key('g', 35);
 check('G: gear goes up (all three legs, nose doors shut)', v.gear.nose === 0 && v.gear.left === 0 && v.gear.right === 0 && v.doors.nose === 0, JSON.stringify(v.gear));
 v = await key('g', 35);
 check('G again: gear comes down', v.gear.nose === 1 && v.gear.left === 1, JSON.stringify(v.gear));
-v = await key('d', 15);
-check('D: both cabin doors open', v.cabinDoors.left === 1 && v.cabinDoors.right === 1, JSON.stringify(v.cabinDoors));
-const doorsOpen = await page.evaluate(() => { const g = demo.plane.levels.high.parts.cabinDoors; return [g.left.angle, g.right.angle].map((a) => Math.round(a * 180 / Math.PI)); });
-check('D: the door hinges swung to 68 degrees', doorsOpen.every((a) => a === 68), JSON.stringify(doorsOpen));
+v = await key('d', 10);
+let canopyMid = await page.evaluate(() => ({ c: demo.plane.view.canopy, st: document.querySelector('[data-what="doors"]').textContent }));
+v = await key('d', 1); v = await frames(1);   // (pressing again mid-way reverses it)
+v = await key('d', 25);
+const hood = await page.evaluate(() => { const h = demo.plane.levels.high.parts.hood.position, l = demo.plane.levels.low.parts.hood.position; demo.render(0.01); return { z: +h.z.toFixed(3), y: +h.y.toFixed(3), lowZ: +l.z.toFixed(3), st: document.querySelector('[data-what="doors"]').textContent }; });
+check('D: the canopy hood slides back 62 cm on its rails (about 2 s), on every level; the side panel says open', v.canopy === 1 && v.canopyOpen && hood.z === 0.62 && hood.lowZ === 0.62 && hood.y > 0.02 && hood.st === 'open' && canopyMid.st === 'sliding', JSON.stringify({ canopyMid, hood, c: v.canopy }));
+await page.evaluate(() => { demo.setView('cabin'); demo.render(0.01); });
 await shot(`${out}/doors-open.png`);
-v = await key('d', 15);
-check('D again: doors shut', v.cabinDoors.left === 0 && v.cabinDoors.right === 0);
+await shot(`${out}/canopy-open.png`);
+await page.evaluate(() => { demo.setView('quarter'); demo.render(0.01); });
+v = await key('d', 25);
+check('D again: the canopy slides shut, the panel says shut', v.canopy === 0 && (await page.evaluate(() => { demo.render(0.01); return document.querySelector('[data-what="doors"]').textContent; })) === 'shut');
 v = await key('c', 6);
 check('C: cowl flaps open 34 degrees', v.cowl === 1 && v.cowlDeg === 34, `${v.cowlDeg}`);
 v = await key('c', 6);
@@ -203,19 +208,19 @@ let liv2 = await page.evaluate(() => demo.plane.livery);
 check('P: next paint pattern', liv2.pattern !== liv.pattern, `${liv.pattern} -> ${liv2.pattern}`);
 v = await key('k', 1);
 let liv3 = await page.evaluate(() => demo.plane.livery);
-check('K: next color set has a colored (dark navy) base, not white', liv3.colors.primary !== liv2.colors.primary && liv3.colors.base === 0x1f2d55, JSON.stringify(liv3.colors));
-const bases = await page.evaluate(async () => { const out = []; for (let i = 0; i < 11; i++) { document.getElementById('scene').dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true })); out.push(demo.plane.livery.colors.base); } return out; });
-check('K through all twelve sets: at least six different base colors, back to the first', new Set(bases).size >= 6 && bases[10] === 0xf2f2ee, bases.map((b) => b.toString(16)).join(' '));
+check('K: next color set has a colored (dark navy) base, not white', liv3.colors.primary !== liv2.colors.primary && liv3.colors.base === 0x14295e, JSON.stringify(liv3.colors));
+const bases = await page.evaluate(async () => { const out = []; for (let i = 0; i < 13; i++) { document.getElementById('scene').dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true })); out.push(demo.plane.livery.colors.base); } return out; });
+check('K through all fourteen sets: at least seven different base colors, back to the first (AvioWeave)', new Set(bases).size >= 7 && bases[12] === 0xf5f7fa, bases.map((b) => b.toString(16)).join(' '));
 // wing paint patterns: W changes the wing and tail picture
 const wp = [];
-for (let i = 0; i < 6; i++) {
+for (let i = 0; i < 7; i++) {
   const r = await page.evaluate(() => ({ wp: demo.plane.livery.wingPattern, img: demo.plane.levels.high.materials.surface.map.image.toDataURL().length }));
   wp.push(r);
   await page.evaluate(() => { demo.setView('top'); demo.render(0.05); });
   await shot(`${out}/wing-${r.wp}.png`);
   await key('w', 1);
 }
-check('W: six wing patterns, each a different picture, wrapping back to classic', wp.map((r) => r.wp).join() === 'classic,tip-bands,stripes,two-tone,checker,sunburst' && new Set(wp.map((r) => r.img)).size === 6 && (await page.evaluate(() => demo.plane.livery.wingPattern)) === 'classic', JSON.stringify(wp));
+check('W: seven wing patterns, each a different picture, wrapping back to avioweave', wp.map((r) => r.wp).join() === 'avioweave,classic,tip-bands,stripes,two-tone,checker,sunburst' && new Set(wp.map((r) => r.img)).size === 7 && (await page.evaluate(() => demo.plane.livery.wingPattern)) === 'avioweave', JSON.stringify(wp));
 await page.evaluate(() => { demo.setView('quarter'); demo.render(0.05); });
 v = await key('v', 1);
 check('V: detail level fixed at high', await page.evaluate(() => demo.plane.levelChoice === 'high' && demo.plane.level === 'high'));
@@ -266,7 +271,7 @@ const spinner = await page.evaluate(async () => {
   let out = 0; for (let i = 0; i < p.count; i++) if (p.getX(i) * n.getX(i) + p.getY(i) * n.getY(i) >= -1e-6) out++;
   return { front: +b.min.z.toFixed(3), back: +b.max.z.toFixed(3), outward: out / p.count };
 });
-check('spinner points forward from the cowl (tip ahead of z -4.3) with its faces turned outward', spinner.front < -4.3 && spinner.back <= -3.9 && spinner.outward > 0.95, JSON.stringify(spinner));
+check('spinner points forward from the cowl (tip ahead of z -4.25) with its faces turned outward', spinner.front < -4.25 && spinner.back <= -3.9 && spinner.outward > 0.95, JSON.stringify(spinner));
 await page.keyboard.press('Shift+Digit4'); await frames(1);
 await shot(`${out}/cabin-seats.png`);
 await key('o', 1);

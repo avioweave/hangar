@@ -86,3 +86,17 @@ test('modes: sim shows real angles; demo swings the trim tab and control surface
   assert.equal(demo.tab, 20 * DEMO_SWING); assert.equal(demo.aileron, 18 * DEMO_SWING); assert.equal(demo.flaps, 30);
   assert.equal(surfaceAngles({ ...m, elevator: 1 }, 'sim').elevator, 22);   // never past full travel
 });
+
+test('canopy: 0 shut .. 1 open, slides in about 2 s; the old doors field still opens it', () => {
+  assert.equal(normState({}).canopy, 0);
+  assert.equal(normState({ canopy: 1 }).canopy, 1);
+  assert.equal(normState({ canopy: 7 }).canopy, 1);
+  assert.equal(normState({ doors: 1 }).canopy, 1);
+  assert.equal(normState({ doors: { left: 0.3, right: 0.6 } }).canopy, 0.6);
+  let m = restMotion();
+  m = stepMotion(m, normState({ canopy: 1 }), 1);
+  assert.equal(m.canopy, 0.5);
+  m = stepMotion(m, normState({ canopy: 1 }), 1.5);
+  assert.equal(m.canopy, 1);
+  assert.equal(RATES.canopy, 0.5);
+});

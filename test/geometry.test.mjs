@@ -62,3 +62,16 @@ test('wing paint uv stays inside its quarter of the picture', () => {
   const uv = g.attributes.uv;
   for (let i = 0; i < uv.count; i++) { const u = uv.getX(i), v = uv.getY(i); assert.ok(u >= 0 && u <= 1 && v >= 0 && v <= 0.5, `${u},${v}`); }
 });
+
+import { CANOPY_FRONT, CANOPY_SPLIT, CANOPY_REAR, CANOPY_SLIDE, canopyHalfWidth, glassPoint } from '../src/models/needle/canopy.js';
+import { topY } from '../src/models/needle/shape.js';
+
+test('sliding canopy: windscreen in front of the hood; the open hood rides above the body all along its edges', () => {
+  assert.ok(CANOPY_FRONT < CANOPY_SPLIT && CANOPY_SPLIT < CANOPY_REAR);
+  assert.ok(canopyHalfWidth(-1) > 0.4 && canopyHalfWidth(CANOPY_FRONT - 0.1) === 0);
+  for (let i = 1; i < 20; i++) for (const v of [0.001, 0.25, 0.5, 0.75, 0.999]) {
+    const p = glassPoint(i / 20, v, CANOPY_SPLIT, CANOPY_REAR);
+    const z = p.z + CANOPY_SLIDE.back, y = p.y + CANOPY_SLIDE.lift;
+    assert.ok(y >= topY(p.x, z) - 1e-3, `open hood dips into the body at z ${z.toFixed(2)}, x ${p.x.toFixed(2)}`);
+  }
+});

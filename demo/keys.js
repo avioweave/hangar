@@ -57,7 +57,7 @@ export const BINDINGS = [
 /** What the side panel's key list shows, two columns. status = which state the row's right-hand text shows. */
 export const LEGEND = [
   ['Space', 'Engine', 'engine'], ['G', 'Gear', 'gear'],
-  ['D', 'Cabin doors', 'doors'], ['C', 'Cowl flaps', 'cowl'],
+  ['D', 'Canopy', 'doors'], ['C', 'Cowl flaps', 'cowl'],
   ['F ⇧F', 'Flaps', 'flaps'], ['[ ] T', 'Trim', 'trim'],
   ['← →', 'Ailerons', 'aileron'], ['↑ ↓', 'Elevator', 'elevator'],
   ['Z X', 'Rudder', 'rudder'], ['M', 'Sim / Demo', 'mode'],

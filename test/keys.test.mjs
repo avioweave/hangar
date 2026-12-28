@@ -62,7 +62,7 @@ test('paint and level of detail cycle; held keys give stick positions', () => {
   let s = initialState();
   s = press(s, 'p'); assert.equal(s.pattern, 1);
   s = press(s, 'w'); assert.equal(s.wingPattern, 1);
-  for (let i = 0; i < 12; i++) s = press(s, 'k');
+  for (let i = 0; i < 14; i++) s = press(s, 'k');   // all fourteen color sets, back to the first
   assert.equal(s.palette, 0);
   assert.deepEqual(LOD_CHOICES, ['auto', 'high', 'medium', 'low']);
   s = press(s, 'v'); assert.equal(s.lod, 'high'); s = press(s, 'v'); s = press(s, 'v'); assert.equal(s.lod, 'low');

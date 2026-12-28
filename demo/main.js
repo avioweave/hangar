@@ -143,7 +143,7 @@ function planeState() {
     gear: { nose: sim.gear, left: sim.gear, right: sim.gear }, rpm: sim.rpm, lights: { ...state.lights }, blink: true,
     avionics: state.avionics, pitotHeat: state.pitotHeat, deIce: state.deIce, propHeat: state.propHeat, cowlOpen: state.cowl ? 1 : 0,
     cabinBright: state.night ? 1 : 2.2, controls: controlsFrom(state.held), flaps: state.flapNotch / FLAP_NOTCHES, trim: state.trim,
-    doors: state.doors ? 1 : 0,
+    canopy: state.doors ? 1 : 0,                 // D slides the canopy hood back / forward
   };
 }
 
@@ -240,7 +240,7 @@ function statusOf(a) {
   switch (a) {
     case 'engine': return [sim.rpm > 0 ? `${Math.round(sim.rpm)} rpm` : 'off', state.engine];
     case 'gear': return [sim.gear === 1 ? 'down' : sim.gear === 0 ? 'up' : 'moving', sim.gear === 1];
-    case 'doors': return [state.doors ? 'open' : 'shut', state.doors];
+    case 'doors': { const c = plane.view.canopy; return [c > 0.98 ? 'open' : c < 0.02 ? 'shut' : 'sliding', c > 0.02]; }
     case 'cowl': return [state.cowl ? 'open' : 'shut', state.cowl];
     case 'flaps': return [`${state.flapNotch * 10}°`, state.flapNotch > 0];
     case 'trim': return [state.trim === 0 ? '0' : (state.trim > 0 ? '+' : '') + state.trim.toFixed(1), state.trim !== 0];
