@@ -94,6 +94,7 @@ export const BINDINGS_BY_MODEL = {
   bobbin: [
     { keys: [' '], action: 'engine' },
     { keys: ['e'], action: 'paramotor' },
+    { keys: ['g'], action: 'ground' },   // land / take off on foot (0.6.7)
     { keys: ['arrowleft'], shift: false, action: 'brakeLeft', hold: true },
     { keys: ['arrowright'], shift: false, action: 'brakeRight', hold: true },
     { keys: ['arrowdown'], shift: false, action: 'flare', hold: true },
@@ -152,7 +153,7 @@ export const LEGEND_GROUPS = {
     { id: 'paint', title: 'Paint', open: true, rows: [['P', 'Canopy paint', 'pattern'], ['W', 'Underside', 'wingPattern'], ['K L', 'Colors', 'palette'], ['Y', 'Scheme', 'preset'], ['R', 'Tail number', 'registration']] },
     { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
     { id: 'engine', title: 'Engine', open: true, rows: [['Space', 'Engine', 'engine'], ['E', 'Paramotor', 'paramotor']] },
-    { id: 'controls', title: 'Flight controls', open: true, rows: [['←', 'Left brake', 'brakeLeft'], ['→', 'Right brake', 'brakeRight'], ['↓', 'Both brakes', 'flare'], ['↑', 'Speed bar', 'speedbar']] },
+    { id: 'controls', title: 'Flight controls', open: true, rows: [['G', 'Land / take off', 'ground'], ['←', 'Left brake', 'brakeLeft'], ['→', 'Right brake', 'brakeRight'], ['↓', 'Both brakes', 'flare'], ['↑', 'Speed bar', 'speedbar']] },
     { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Nav lights', 'light:nav'], ['3', 'Strobe', 'light:strobe']] },
   ],
 };
@@ -176,7 +177,7 @@ export function initialState(model = 'needle') {
     return { ...common, engine: false, doors: false, pilotDoors: false, aimPan: 0, aimTilt: 0.35,
       lights: { nav: true, beacon: true, strobe: false, searchlight: false, landing: false, panel: false }, avionics: false, avionicsBus1: false, avionicsBus2: false };
   }
-  if (model === 'bobbin') return { ...common, engine: false, paramotor: true, lights: { nav: false, strobe: true } };
+  if (model === 'bobbin') return { ...common, engine: false, paramotor: true, ground: false, lights: { nav: false, strobe: true } };
   return {
     ...common, engine: false, gearDown: true, doors: false, cowl: false, flapNotch: 0, trim: 0,
     lights: { nav: true, beacon: true, strobe: false, taxi: false, landing: false, panel: false },
@@ -205,6 +206,7 @@ export function press(s, key, shift = false, code = '', counts = {}) {
     case 'pilotDoors': n.pilotDoors = !n.pilotDoors; break;
     case 'cowl': n.cowl = !n.cowl; break;
     case 'paramotor': n.paramotor = !n.paramotor; if (!n.paramotor) n.engine = false; break;
+    case 'ground': n.ground = !n.ground; break;
     case 'flaps': n.flapNotch = Math.max(0, Math.min(FLAP_NOTCHES, n.flapNotch + (shift ? -1 : 1))); break;
     case 'aileron': case 'elevator': case 'rudder': case 'brakeLeft': case 'brakeRight': case 'flare': case 'speedbar': n.held[k] = true; break;
     case 'trim': n.trim = Math.max(-1, Math.min(1, r1(n.trim + (k === ']' || k === '}' ? TRIM_STEP : -TRIM_STEP)))); break;

@@ -16,6 +16,7 @@ import { BOBBIN_PAINT, CELLS, canopyPaintAt } from './paint.js';
 import { buildBobbinLevel, BOBBIN_DETAIL } from './build.js';
 import { MOUTH, ARC, HANG } from './shape.js';
 import { normBobbinState, restBobbin, stepBobbin, attitude, brakeDrop, propBlur, flashOn, normMode } from './state.js';
+import { stepLaunch, launchPose, gaitRate } from '../../common/ultralight/launch.js';
 
 export const BOBBIN_LOD_DISTANCES = { medium: 40, low: 110, far: 260, dot: 900 };
 const TEX_W = 1024, TEX_H = 512;
@@ -65,6 +66,7 @@ export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = 
   }
 
   let motion = restBobbin(), propAngle = 0, time = 0, last = {}, visualMode = normMode(mode), fitted = !!paramotor;
+  let launch = { progress: 1, direction: 0 }, gait = 0.175;   // flying; gait phase starts with one foot mid-stance
   const view = { model: 'bobbin', brakes: { left: 0, right: 0 }, speedbar: 0, mode: visualMode, level: 'high', livery: null };
   function update(s = {}, dt = 0) {
     dt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
@@ -78,7 +80,12 @@ export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = 
     const strobe = n.lights.strobe && flashOn('strobe', time, n.blink);
     const lit = { navLeft: n.lights.nav, navRight: n.lights.nav, strobe };
     const att = attitude(motion, visualMode), real = attitude(motion, 'sim'), blur = propBlur(rpm);
-    const p = { motion, attitude: att, paramotor: fitted, rpm, propAngle, propBlur: blur, lit, mode: visualMode, time };
+    // the foot-launch cycle (src/common/ultralight/launch.js): progress 0 standing .. 1 flying
+    launch = stepLaunch(launch.progress, n.onGround, dt, undefined, n.instant);
+    const LP = launchPose(launch.progress, launch.direction);
+    if (launch.progress <= 0.12) gait = 0.175;   // standing: feet square, ready to step off
+    else gait = (gait + gaitRate(LP.speed) * dt) % 1;
+    const p = { motion, attitude: att, paramotor: fitted, rpm, propAngle, propBlur: blur, lit, mode: visualMode, time, launch: { ...LP, gait } };
     for (const k of built) L[k].pose(p);
     Object.assign(view, {
       brakes: { left: motion.left, right: motion.right }, speedbar: motion.speedbar,
@@ -88,6 +95,8 @@ export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = 
       lights: { ...n.lights, blink: n.blink }, lit: { ...lit }, mode: visualMode,
       highlights: { lineColors: visualMode === 'demo', propArc: visualMode === 'demo' && fitted && rpm > 0 },
       level: lodm.stage(),
+      // the launch for apps and games: phase, progress, and the root motion to move the model by (m/s forward)
+      launch: { phase: LP.phase, progress: +LP.progress.toFixed(4), direction: launch.direction, onGround: n.onGround, speed: +LP.speed.toFixed(3), airborne: +LP.airborne.toFixed(3), flare: +LP.flare.toFixed(3), sit: +LP.sit.toFixed(3), gait: +gait.toFixed(4) },
     });
     return view;
   }

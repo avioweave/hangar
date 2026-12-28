@@ -191,7 +191,7 @@ function planeState() {
       doors: state.doors ? 1 : 0, pilotDoors: state.pilotDoors ? 1 : 0, searchlight: { pan: state.aimPan, tilt: state.aimTilt } };
   }
   if (modelId === 'bobbin') {
-    return { ...wingControlsFrom(state.held), rpm: sim.rpm, paramotor: state.paramotor, lights: { ...state.lights }, blink: true };
+    return { ...wingControlsFrom(state.held), rpm: sim.rpm, paramotor: state.paramotor, lights: { ...state.lights }, blink: true, onGround: !!state.ground };
   }
   return {
     gear: { nose: sim.gear, left: sim.gear, right: sim.gear }, rpm: sim.rpm, lights: { ...state.lights }, blink: true,
@@ -445,6 +445,7 @@ function statusOf(a) {
       case 'brakeRight': return [w.brakes.right ? 'pulled' : 'up', !!w.brakes.right];
       case 'flare': return [w.brakes.left && w.brakes.right ? 'flare' : '', !!(w.brakes.left && w.brakes.right)];
       case 'speedbar': return [w.speedbar ? 'pushed' : 'off', !!w.speedbar];
+      case 'ground': { const l = plane.view.launch || {}; return [l.phase === 'fly' ? 'flying' : l.phase === 'stand' ? 'standing' : `${l.phase} ${Math.round((l.phase === 'landing' ? 1 - l.progress : l.progress) * 100)}%`, l.phase !== 'fly']; }
       default: return ['', false];
     }
   }
@@ -512,10 +513,18 @@ $('model').addEventListener('change', (e) => { setModel(e.target.value); canvas.
 
 // ---- frame loop
 let last = performance.now(), raf = 0, frames = 0, panelClock = 1;
+// ground marks for the foot launch (0.6.7): two dashed lines that slide back at the run speed (the model stays put;
+// a game moves it forward by view.launch.speed instead)
+const marks = new THREE.Group(); marks.name = 'ground-marks'; scene.add(marks);
+{ const mm = new THREE.MeshBasicMaterial({ color: 0xd8dde3, transparent: true, opacity: 0.5 }), g = new THREE.PlaneGeometry(0.12, 0.8); g.rotateX(-Math.PI / 2);
+  for (let z = -40; z <= 40; z += 2) for (const x of [-1.6, 1.6]) { const d = new THREE.Mesh(g, mm); d.position.set(x, 0.004, z); marks.add(d); } }
+let travel = 0;
 function step(dt) {
   simulate(dt);
   const st = planeState();
   if (state.lineup) for (const p of lineup) p.update(st, dt); else plane.update(st, dt);
+  marks.visible = modelId === 'bobbin' && !state.lineup;
+  if (marks.visible) { travel = (travel + (plane.view.launch?.speed || 0) * dt) % 2; marks.position.set(0, (plane.floorY ?? 0), travel); }
 }
 function tick(dt) {
   step(dt);

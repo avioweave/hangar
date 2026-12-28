@@ -120,7 +120,7 @@ test('built: Sim (default) lines are dark with orange brakes; Demo colors each l
   assert.equal(new Set([demo.A, demo.B, demo.C, demo.D, demo.brake]).size, 5);
   b.setMode('sim');
   const parts = b.paintParts();
-  assert.ok(parts.stripe.some((n) => n.startsWith('harness')) && parts.accent.includes('cage-hoop') && parts.base.includes('canopy'), JSON.stringify(parts));
+  assert.ok(parts.stripe.some((n) => n.startsWith('harness')) && parts.accent.some((n) => n.startsWith('cage-hoop')) && parts.base.includes('canopy'), JSON.stringify(parts));
   assert.equal(H.materials.harness.color.getHex(), 0x445566); assert.equal(H.materials.cage.color.getHex(), 0x778899); assert.equal(H.materials.helmet.color.getHex(), 0x112233);
   assert.equal(b.livery.registration, null);
 });
