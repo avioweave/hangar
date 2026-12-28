@@ -47,7 +47,7 @@ function livery() {
     colors: { base: custom.base ?? base.base, primary: custom.primary ?? base.primary, accent: custom.accent ?? base.accent },
   };
 }
-const buildOne = (extra = {}) => MODELS[modelId].build({ ...livery(), level: 'auto', mode: state.mode, ...extra });
+const buildOne = (extra = {}) => MODELS[modelId].build({ ...livery(), level: 'auto', mode: state.mode, pilot: state?.pilot !== false, ...extra });
 let plane = buildOne();
 scene.add(plane.group);
 let lineup = null;   // one copy per stage at a fixed level, side by side (built the first time S is pressed)
@@ -191,7 +191,7 @@ function planeState() {
       doors: state.doors ? 1 : 0, pilotDoors: state.pilotDoors ? 1 : 0, searchlight: { pan: state.aimPan, tilt: state.aimTilt } };
   }
   if (modelId === 'bobbin') {
-    return { ...wingControlsFrom(state.held), rpm: sim.rpm, paramotor: state.paramotor, lights: { ...state.lights }, blink: true };
+    return { ...wingControlsFrom(state.held), rpm: sim.rpm, paramotor: state.paramotor, lights: { ...state.lights }, blink: true, onGround: !!state.ground };
   }
   return {
     gear: { nose: sim.gear, left: sim.gear, right: sim.gear }, rpm: sim.rpm, lights: { ...state.lights }, blink: true,
@@ -445,6 +445,7 @@ function statusOf(a) {
       case 'brakeRight': return [w.brakes.right ? 'pulled' : 'up', !!w.brakes.right];
       case 'flare': return [w.brakes.left && w.brakes.right ? 'flare' : '', !!(w.brakes.left && w.brakes.right)];
       case 'speedbar': return [w.speedbar ? 'pushed' : 'off', !!w.speedbar];
+      case 'ground': { const l = plane.view.launch || {}; return [['flying', 'ground', 'landed'].includes(l.phase) ? l.phase : `${l.phase} ${Math.round((l.cycle ?? 0) * 100)}%`, l.phase !== 'flying']; }
       default: return ['', false];
     }
   }
@@ -475,6 +476,7 @@ function panels() {
   $('trim').dataset.trim = String(Math.round(bv * 100) / 100);
   $('trimMark').style.left = `${50 + bv * 50}%`;
   $('trimVal').textContent = bv === 0 ? '0' : (bv > 0 ? '+' : '') + bv.toFixed(1);
+  flightRow();
   const stats = plane.lodStats(), now = state.lineup ? null : plane.level;
   // one column per stage (0.6.6: five stages; rows keep the side column from scrolling at 1280 x 700)
   const st = (plane.stages || LOD_LEVELS).filter((l) => stats[l]), cls = (l) => (l === now ? ' class="now"' : '');
@@ -485,6 +487,18 @@ function panels() {
   $('lodNow').textContent = state.lineup ? `Side by side: ${(plane.stages || LOD_LEVELS).join(', ')} · this frame ${frameInfo.triangles.toLocaleString('en-US')} triangles, ${frameInfo.calls} draw calls`
     : `${now} · ${orbit.dist.toFixed(0)} m · this frame ${frameInfo.triangles.toLocaleString('en-US')} tris, ${frameInfo.calls} calls`;
 }
+// Bobbin's takeoff / landing row (0.6.8)
+function flightRow() {
+  const row = $('flight'); row.hidden = modelId !== 'bobbin';
+  if (row.hidden) return;
+  const l = plane.view.launch || {};
+  $('launchBtn').textContent = state.ground ? 'Take off' : 'Land';
+  $('launchPhase').textContent = l.phase === 'flying' || l.phase === 'ground' || l.phase === 'landed' ? l.phase : `${l.phase} ${Math.round((l.cycle ?? 0) * 100)}%`;
+  $('launchFill').style.width = `${Math.round((l.direction ? l.cycle : (l.progress >= 1 || l.phase === 'landed' ? 1 : 0)) * 100)}%`;
+  $('showPilot').checked = state.pilot !== false;
+}
+$('launchBtn').addEventListener('click', () => { state.ground = !state.ground; step(0); flightRow(); canvas.focus(); });
+$('showPilot').addEventListener('change', (e) => { state.pilot = e.target.checked; for (const p of planes()) p.setPilot?.(state.pilot); flightRow(); canvas.focus(); });
 function applyBar() {
   const [lo, hi, title] = BAR[modelId];
   $('barLo').textContent = lo; $('barHi').textContent = hi; $('trim').title = title;
@@ -512,10 +526,18 @@ $('model').addEventListener('change', (e) => { setModel(e.target.value); canvas.
 
 // ---- frame loop
 let last = performance.now(), raf = 0, frames = 0, panelClock = 1;
+// ground marks for the foot launch (0.6.8): two dashed lines that slide back at the run speed (the model stays put;
+// a game moves it forward by view.launch.speed instead)
+const marks = new THREE.Group(); marks.name = 'ground-marks'; scene.add(marks);
+{ const mm = new THREE.MeshBasicMaterial({ color: 0xd8dde3, transparent: true, opacity: 0.5 }), g = new THREE.PlaneGeometry(0.12, 0.8); g.rotateX(-Math.PI / 2);
+  for (let z = -40; z <= 40; z += 2) for (const x of [-1.6, 1.6]) { const d = new THREE.Mesh(g, mm); d.position.set(x, 0.004, z); marks.add(d); } }
+let travel = 0;
 function step(dt) {
   simulate(dt);
   const st = planeState();
   if (state.lineup) for (const p of lineup) p.update(st, dt); else plane.update(st, dt);
+  marks.visible = modelId === 'bobbin' && !state.lineup;
+  if (marks.visible) { travel = (travel + (plane.view.launch?.speed || 0) * dt) % 2; marks.position.set(0, (plane.floorY ?? 0), travel); }
 }
 function tick(dt) {
   step(dt);

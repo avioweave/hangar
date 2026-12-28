@@ -111,3 +111,12 @@ kbd { font: 10.5px/12px ui-monospace, monospace; background: #1d242c; border: 1p
 .schemerow .note.bad { color: #ffb27a; } .schemerow .note.ok { color: #7ee2a8; }
 .clipbox { flex: 1; min-width: 0; font: 11px ui-monospace, monospace; background: #161c23; color: inherit; border: 1px solid #ff8a4a; border-radius: 3px; padding: 1px 3px; }
 .reg .note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+
+/* Bobbin's takeoff / landing row (0.6.8): button, phase, progress, Show pilot */
+.flight { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
+.flight[hidden] { display: none; }
+.flight button { min-width: 64px; }
+.flight .phase { min-width: 92px; font-variant-numeric: tabular-nums; }
+.flight .bar { flex: 1; height: 6px; border-radius: 3px; background: rgba(127, 127, 127, 0.25); overflow: hidden; }
+.flight .fill { display: block; height: 100%; width: 0; background: #4da3ff; }
+.flight label { white-space: nowrap; }

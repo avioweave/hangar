@@ -80,7 +80,8 @@ test('speed bar sweep: bone lengths constant, no joint pops (knee and ankle move
       if (prev) assert.ok(knee.distanceTo(prev[side].knee) <= 0.035 && ankle.distanceTo(prev[side].ankle) <= 0.035, `no pop at ${sb}: ${(knee.distanceTo(prev[side].knee) * 100).toFixed(1)} cm`);
       // thigh and shin (capsules) never sink into the seat board
       if (seat) {
-        const inv = new THREE.Matrix4().copy(seat.matrix).invert(), half = new THREE.Vector3(0.22, 0.025, 0.23);
+        seat.updateWorldMatrix(true, false); const rig = L.parts.rig; rig.updateWorldMatrix(true, false);
+        const inv = new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(rig.matrixWorld).invert(), seat.matrixWorld).invert(), half = new THREE.Vector3(0.22, 0.025, 0.23);   // (0.6.7: the seat hangs on a hinge: its matrix in the rig's frame)
         for (const [a, c, r] of [[hip, knee, 0.075], [knee, ankle, 0.06]]) for (let t = 0.15; t <= 1; t += 0.05) {
           const q = a.clone().lerp(c, t).applyMatrix4(inv), inside = Math.abs(q.x) < half.x && Math.abs(q.y) < half.y + r - 0.012 && Math.abs(q.z) < half.z;
           assert.ok(!inside, `leg into the seat at sb ${sb}`);
