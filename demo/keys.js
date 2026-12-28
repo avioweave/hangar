@@ -21,8 +21,10 @@ const COMMON = (model) => [
   { keys: ['m'], action: 'mode' },
   { keys: ['p'], action: 'pattern' },
   { keys: ['w'], action: 'wingPattern' },
-  { keys: ['k'], action: 'palette' },
-  { keys: ['l'], action: 'preset' },
+  { keys: ['k'], action: 'palette:prev' },
+  { keys: ['l'], action: 'palette:next' },
+  { keys: ['y'], shift: false, action: 'preset:next' },
+  { keys: ['y'], shift: true, action: 'preset:prev' },
   { keys: ['r'], action: 'registration' },
   { keys: ['v'], action: 'lod' },
   { keys: ['0'], shift: false, action: 'lodAuto' },
@@ -108,6 +110,12 @@ export const BINDINGS = BINDINGS_BY_MODEL.needle;
  * Realistic / Show systems switch (key M).
  */
 const LOOK = { id: 'look', title: 'Look', open: true, rows: [['M', 'Look', 'mode']], hint: 'Show systems: heaters glow and control surfaces move farther so you can see them.' };
+// what Show systems does on each model (the Look group's hint)
+export const LOOK_HINTS = {
+  needle: LOOK.hint,
+  whorl: 'Show systems: the rotor disc tilts twice as far and the searchlight shows its aim. Light helicopters have no rotor de-ice, so nothing glows.',
+  bobbin: 'Show systems: each line group gets its own color so you can follow it from the canopy to the risers.',
+};
 const VIEW_ROWS = [['V 0', 'Detail level', 'lod'], ['S', 'Side by side', 'lineup'], ['N', 'Day / dim', 'night'], ['O', 'Reset camera', 'camera'], ['⇧1-6', 'Views', 'view'], ['= −', 'Zoom', 'zoom'], ['⇧ arrows', 'Pan camera', 'pan']];
 export const ICE_NOTE = 'Visible in Show systems; realistic look shows nothing, like a real plane.';
 export const LEGEND_GROUPS = {
@@ -122,25 +130,25 @@ export const LEGEND_GROUPS = {
       ['9', 'De-ice boots', 'deIce', 'inflates rubber boots on wings and tail'],
     ] },
     { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Nav lights', 'light:nav'], ['3', 'Strobes', 'light:strobe'], ['2 B', 'Beacon', 'light:beacon'], ['5', 'Landing light', 'light:landing'], ['4', 'Taxi light', 'light:taxi'], ['6', 'Panel light', 'light:panel']] },
-    { id: 'paint', title: 'Paint', open: false, rows: [['P', 'Body paint', 'pattern'], ['W', 'Wing paint', 'wingPattern'], ['K L', 'Colors', 'palette'], ['R', 'Tail number', 'registration']] },
+    { id: 'paint', title: 'Paint', open: false, rows: [['P', 'Body paint', 'pattern'], ['W', 'Wing paint', 'wingPattern'], ['K L', 'Colors', 'palette'], ['Y', 'Scheme', 'preset'], ['R', 'Tail number', 'registration']] },
     { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
   ],
   whorl: [
-    LOOK,
+    { ...LOOK, hint: 'Show systems: the rotor disc tilts twice as far and the searchlight shows its aim. Light helicopters have no rotor de-ice, so nothing glows.' },
     { id: 'engine', title: 'Engine', open: true, rows: [['Space', 'Engine, rotor', 'engine'], ['7', 'Avionics', 'avionics']] },
     { id: 'gear', title: 'Doors', open: true, rows: [['D', 'Cabin doors', 'doors'], ['⇧D', 'Pilot doors', 'pilotDoors']] },
     { id: 'controls', title: 'Flight controls', open: true, rows: [['← →', 'Cyclic roll', 'aileron'], ['↑ ↓', 'Cyclic pitch', 'elevator'], ['Z X', 'Pedals', 'rudder']] },
     { id: 'searchlight', title: 'Searchlight', open: true, rows: [['4', 'Searchlight', 'light:searchlight'], ['[ ]', 'Light: turn', 'aim:pan'], ['{ }', 'Light: tilt', 'aim:tilt'], ['T', 'Light: center', 'aimCenter']] },
     { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Nav lights', 'light:nav'], ['3', 'Strobes', 'light:strobe'], ['2 B', 'Beacons', 'light:beacon'], ['5', 'Landing light', 'light:landing'], ['6', 'Cabin light', 'light:panel']] },
-    { id: 'paint', title: 'Paint', open: true, rows: [['P', 'Body paint', 'pattern'], ['W', 'Blade tips', 'wingPattern'], ['K L', 'Colors', 'palette'], ['R', 'Tail number', 'registration']] },
+    { id: 'paint', title: 'Paint', open: true, rows: [['P', 'Body paint', 'pattern'], ['W', 'Blade tips', 'wingPattern'], ['K L', 'Colors', 'palette'], ['Y', 'Scheme', 'preset'], ['R', 'Tail number', 'registration']] },
     { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
   ],
   bobbin: [
-    LOOK,
+    { ...LOOK, hint: 'Show systems: each line group gets its own color so you can follow it from the canopy to the risers.' },
     { id: 'engine', title: 'Engine', open: true, rows: [['Space', 'Engine', 'engine'], ['E', 'Paramotor', 'paramotor']] },
     { id: 'controls', title: 'Flight controls', open: true, rows: [['←', 'Left brake', 'brakeLeft'], ['→', 'Right brake', 'brakeRight'], ['↓', 'Both brakes', 'flare'], ['↑', 'Speed bar', 'speedbar']] },
     { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Nav lights', 'light:nav'], ['3', 'Strobe', 'light:strobe']] },
-    { id: 'paint', title: 'Paint', open: true, rows: [['P', 'Canopy paint', 'pattern'], ['W', 'Underside', 'wingPattern'], ['K L', 'Colors', 'palette'], ['R', 'Tail number', 'registration']] },
+    { id: 'paint', title: 'Paint', open: true, rows: [['P', 'Canopy paint', 'pattern'], ['W', 'Underside', 'wingPattern'], ['K L', 'Colors', 'palette'], ['Y', 'Scheme', 'preset'], ['R', 'Tail number', 'registration']] },
     { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
   ],
 };
@@ -174,7 +182,7 @@ export function initialState(model = 'needle') {
 
 const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100;
 // how many of each list the model has (Needle's counts unless the page says otherwise)
-const NEEDLE_COUNTS = { patterns: LIVERY_PATTERNS.length, second: WING_PATTERNS.length, palettes: LIVERY_PALETTES.length, presets: 2 };
+const NEEDLE_COUNTS = { patterns: LIVERY_PATTERNS.length, second: WING_PATTERNS.length, palettes: LIVERY_PALETTES.length, presets: 3 };
 
 /**
  * The state after pressing a key. Returns a new object; unknown keys (and page-only actions) change nothing.
@@ -204,8 +212,15 @@ export function press(s, key, shift = false, code = '', counts = {}) {
     case 'mode': n.mode = n.mode === 'demo' ? 'sim' : 'demo'; break;
     case 'pattern': n.pattern = (n.pattern + 1) % C.patterns; n.preset = -1; break;
     case 'wingPattern': n.wingPattern = (n.wingPattern + 1) % C.second; n.preset = -1; break;
-    case 'palette': n.palette = (n.palette + 1) % C.palettes; n.preset = -1; break;
-    case 'preset': n.preset = (n.preset + 1) % C.presets; break;
+    // K / L: previous / next color set, colors only (the pattern stays: the page keeps a scheme's pattern as the
+    // current pattern when a color key leaves it). Y / Shift+Y: next / previous named scheme (pattern and colors).
+    case 'palette:next': case 'palette:prev': {
+      const d = a === 'palette:next' ? 1 : -1;
+      n.palette = ((n.preset >= 0 && C.presetPalette != null ? C.presetPalette(n.preset) ?? n.palette : n.palette) + d + C.palettes) % C.palettes;
+      n.preset = -1; break;
+    }
+    case 'preset:next': n.preset = (n.preset + 1) % C.presets; break;
+    case 'preset:prev': n.preset = ((n.preset < 0 ? 0 : n.preset) - 1 + C.presets) % C.presets; break;
     case 'lod': n.lod = LOD_CHOICES[(LOD_CHOICES.indexOf(n.lod) + 1) % LOD_CHOICES.length]; break;
     case 'lodAuto': n.lod = 'auto'; break;
     default: break;   // registration, camera views, pan and zoom are handled by the page

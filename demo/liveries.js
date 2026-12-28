@@ -110,8 +110,8 @@ export function initLiveries(ctx) {
     }
     return p;
   }
-  const colorsFor = (entry, t) => designFromRecord(entry, S.catalog.url, { type: t, palette: S.palette, colors: S.custom });
-  async function select(id, { palette, colors, registration, source = 'api' } = {}) {
+  const colorsFor = (entry, t) => designFromRecord(entry, S.catalog.url, { type: t, palette: S.palette, colors: S.custom, body: S.body || 'clean' });
+  async function select(id, { palette, colors, registration, backing, textColor, body, source = 'api' } = {}) {
     if (!S.catalog) throw new Error('liveries not available');
     const t = type();
     const entry = findDesign(S.catalog.designs, id);
@@ -121,13 +121,14 @@ export function initLiveries(ctx) {
     if (palette) S.palette = palette;
     if (colors) S.custom = { ...colors };
     if (S.palette === 'custom' && !S.custom) S.custom = ctx.pickerColors();
+    if (body) S.body = body;
     const design = colorsFor(entry, t), token = ++S.token;
     status(`Loading ${entry.id} ${entry.name}…`);
     let atlas;
     try { atlas = await atlasFor(design); }
     catch (err) { if (token === S.token) { log(`${entry.id}: masks failed (${err.message})`); render(); } throw err; }
     if (token !== S.token || type() !== t) return null;   // something newer was picked, or the model changed
-    for (const p of ctx.planes()) p.setDesign?.(design, atlas);
+    for (const p of ctx.planes()) { p.setDesign?.(design, atlas); if (backing || textColor) p.setRegistrationStyle?.({ backing: backing || 'default', textColor: textColor || 'auto' }); }
     S.active = { entry, design };
     if (registration) {
       const ok = ctx.setRegistration(registration);
@@ -201,7 +202,7 @@ export function initLiveries(ctx) {
       ctx.setModel(target);
       log(`switched to ${MODELS[target].name} for the ${wanted} livery`);
     }
-    select(sel.id, { palette: sel.palette, colors: sel.colors, registration: sel.registration, source }).catch(() => {});
+    select(sel.id, { palette: sel.palette, colors: sel.colors, registration: sel.registration, backing: sel.backing, textColor: sel.textColor, body: sel.body, source }).catch(() => {});
   }
   try {
     const ch = new BroadcastChannel(LIVERY_CHANNEL);

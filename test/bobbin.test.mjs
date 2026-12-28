@@ -46,7 +46,7 @@ test('canopy paint: every pattern uses all three roles; alternating alternates; 
   assert.equal(canopyPaintAt('alternating', 11, 0.5, false, 'reversed'), 'base');
   assert.equal(canopyPaintAt('alternating', 10, 0.5, false, 'reversed'), 'primary');
   assert.equal(canopyPaintAt('tips', 0, 0.5), 'primary'); assert.equal(canopyPaintAt('tips', 24, 0.5), 'base');
-  assert.deepEqual(BOBBIN_PRESETS.map((p) => p.name), ['AvioWeave', 'sunrise', 'high-vis', 'cross-country', 'forest']);
+  assert.deepEqual(BOBBIN_PRESETS.map((p) => p.name), ['AvioWeave', 'sunrise', 'high-vis', 'cross-country', 'forest', 'Charcoal & Gold']);
   assert.deepEqual(paintProblems(BOBBIN_PAINT), []);
   assert.equal(BOBBIN_PAINT.registration, false);
   assert.ok(BOBBIN_PAINT.roles.stripe.includes('harness') && BOBBIN_PAINT.roles.accent.includes('paramotor cage'));

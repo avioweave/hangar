@@ -35,7 +35,8 @@ test('normModelLivery: unknown patterns fall back to the model default; second m
   assert.equal(l.colors.base, PALETTES[0].base, 'a CSS name needs a page; in node it falls back');
   const noReg = normModelLivery({ ...WHORL_PAINT, registration: false }, { registration: 'N0AB' });
   assert.equal(noReg.registration, null);
-  assert.equal(normModelLivery(WHORL_PAINT, { registration: 'N123' }).registration, 'NAVIO', 'never a real US mark');
+  assert.equal(normModelLivery(WHORL_PAINT, { registration: 'N1ABC' }).registration, 'NAVIO', 'not a registration format (two letters at most after the digits)');
+  assert.equal(normModelLivery(WHORL_PAINT, { registration: 'N123' }).registration, 'N123', 'a real N-number format is accepted (0.6.2)');
   assert.equal(stepList(['a', 'b', 'c'], 'c'), 'a'); assert.equal(stepList(['a', 'b', 'c'], 'a', -1), 'c'); assert.equal(stepList(['a', 'b'], 'zz'), 'a');
 });
 
@@ -53,8 +54,8 @@ test('side patterns: Needle\'s six plus checker-band and belly-band; each paints
   assert.deepEqual(row, ['primary', 'accent', 'primary', 'accent', 'primary', 'accent']);
 });
 
-test('Whorl schemes are generic: AvioWeave, rescue, medical, police, news, private; no words painted on', () => {
-  assert.deepEqual(WHORL_PRESETS.map((p) => p.name), ['AvioWeave', 'rescue', 'medical', 'police', 'news', 'private']);
+test('Whorl schemes are generic: AvioWeave, rescue, medical, police, news, Charcoal & Gold; no words painted on', () => {
+  assert.deepEqual(WHORL_PRESETS.map((p) => p.name), ['AvioWeave', 'rescue', 'medical', 'police', 'news', 'Charcoal & Gold']);
   for (const p of WHORL_PRESETS) assert.deepEqual(Object.keys(p).sort(), ['colors', 'name', 'pattern', 'second'], p.name);
   assert.deepEqual(Object.keys(TIP_COLORS), WHORL_PAINT.second.patterns);
   // distinct looks: no two schemes share both pattern and base color

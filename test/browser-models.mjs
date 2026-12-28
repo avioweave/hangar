@@ -61,7 +61,7 @@ async function paintChecks(id, prefix) {
   check(`${id} W: steps through all ${decl.second.length} second patterns`, seenW.join() === decl.second.join(), seenW.join());
   const k0 = await page.evaluate(() => demo.plane.livery.colors); await key('k', 1);
   const k1 = await page.evaluate(() => demo.plane.livery.colors);
-  check(`${id} K: next shared color set (the navy-based one)`, k1.base === 0x14295e && k0.base !== k1.base, JSON.stringify(k1));
+  check(`${id} K: previous shared color set (from the first it wraps to the last, Charcoal & Gold)`, k1.base === 0x2e3135 && k0.base !== k1.base, JSON.stringify(k1));
   const roles = await page.evaluate(() => {
     const L = demo.plane.levels.high, out = {}, c = demo.plane.livery.colors, want = { base: c.base, stripe: c.primary, accent: c.accent };
     const parts = demo.plane.paintParts();
@@ -71,13 +71,13 @@ async function paintChecks(id, prefix) {
   check(`${id}: every part declared for a role wears that role's color`, Object.keys(roles.wrong).length === 0 && ['base', 'stripe', 'accent'].every((r) => roles.parts[r].length > 0), JSON.stringify(roles));
   const presets = [];
   for (let i = 0; i < decl.presets.length; i++) {
-    await key('l', 1);
+    await key('y', 1);
     const r = await page.evaluate(() => ({ name: document.getElementById('paletteName').textContent, l: demo.plane.livery }));
     presets.push(r.name.replace('Scheme: ', ''));
     await shot(`${out}/${prefix}-scheme-${presets[i].replace(/\s+/g, '-').toLowerCase()}.png`);
   }
-  check(`${id} L: all ${decl.presets.length} named schemes in turn`, presets.join() === decl.presets.join(), presets.join());
-  await key('l', 1);   // back to the first (the default)
+  check(`${id} Y: all ${decl.presets.length} named schemes in turn (K / L step colors only)`, presets.join() === decl.presets.join(), presets.join());
+  await key('y', 1);   // back to the first (the default)
 }
 
 async function lodChecks(id, dists) {
@@ -95,7 +95,7 @@ if (models.includes('whorl') && (!only || only === 'whorl')) {
   await page.selectOption('#model', 'whorl');
   let v = await frames(2);
   const head = await page.evaluate(() => ({ model: demo.model, hash: location.hash, legend: document.querySelectorAll('#legend .row').length, mode: demo.plane.mode, aria: document.getElementById('scene').getAttribute('aria-label'), bar: document.getElementById('barLo').textContent }));
-  check('Whorl picked: helicopter shown, its own key list, Sim mode by default, #whorl in the address', head.model === 'whorl' && head.hash === '#whorl' && head.mode === 'sim' && head.legend === 27 && /Whorl helicopter/.test(head.aria) && head.bar === 'LIGHT L', JSON.stringify(head));
+  check('Whorl picked: helicopter shown, its own key list, Sim mode by default, #whorl in the address', head.model === 'whorl' && head.hash === '#whorl' && head.mode === 'sim' && head.legend === 28 && /Whorl helicopter/.test(head.aria) && head.bar === 'LIGHT L', JSON.stringify(head));
   await layout('Whorl');
   await shot(`${out}/whorl-quarter.png`);
   // rotor: Space spools it to 100 % in about 8 s; the blades turn at exactly the rotor rate
@@ -106,41 +106,43 @@ if (models.includes('whorl') && (!only || only === 'whorl')) {
   const rate = await page.evaluate(() => { const T = Math.PI * 2, w = (x) => ((x % T) + T) % T, a = demo.plane.view.mainAngle, t = demo.plane.view.tailAngle; demo.step(0.01); const v = demo.plane.view; return { main: w(v.mainAngle - a), tail: w(v.tailAngle - t) }; });
   const want = 395 / 60 * Math.PI * 2 * 0.01;
   check('blades advance 395 rpm (main) and 2370 rpm (tail) worth each step', Math.abs(rate.main - want) < 1e-6 && Math.abs(rate.tail - (want * 6) % (Math.PI * 2)) < 1e-6, JSON.stringify(rate));
-  const spin = await page.evaluate(() => { const P = demo.plane.levels.high.parts; return { disc: P.disc.visible, op: +P.disc.material.opacity.toFixed(2), cone: demo.plane.view.coneDeg, ring: P.tipRing.visible }; });
-  check('at speed: the blades blur into a disc and cone upward; no teaching ring in Sim', spin.disc && spin.op > 0.5 && spin.cone > 3 && !spin.ring, JSON.stringify(spin));
+  const spin = await page.evaluate(() => { const P = demo.plane.levels.high.parts; return { disc: P.disc.visible, op: +P.disc.material.opacity.toFixed(2), cone: demo.plane.view.coneDeg, ring: !!demo.plane.levels.high.group.getObjectByName('tip-path-ring') }; });
+  check('at speed: the blades blur into a disc and cone upward; no rotor rings at all (0.6.2)', spin.disc && spin.op > 0.5 && spin.cone > 3 && !spin.ring, JSON.stringify(spin));
   await shot(`${out}/whorl-rotor-spinning.png`);
   // cyclic tilts the disc, pedals pitch the tail rotor blades
   await page.keyboard.down('ArrowRight'); await page.keyboard.down('ArrowDown'); await page.keyboard.down('x');
   v = await frames(5);
   const tilt = await page.evaluate(() => { const r = demo.plane.levels.high.parts.rotorTilt.rotation; return { x: r.x, z: r.z }; });
   await page.keyboard.up('ArrowRight'); await page.keyboard.up('ArrowDown'); await page.keyboard.up('x');
-  check('cyclic right and back: the disc tips right and back 6 degrees; pedal pitches the tail blades 14 degrees', v.discTiltDeg.roll === 6 && v.discTiltDeg.pitch === 6 && v.pedalDeg === 14 && tilt.z < -0.1 && tilt.x > 0.1, JSON.stringify({ d: v.discTiltDeg, p: v.pedalDeg, tilt }));
+  check('cyclic right and back: the disc tips right and back 3 degrees (blades +-10 degrees cyclic); pedal pitches the tail blades 14 degrees', v.discTiltDeg.roll === 3 && v.discTiltDeg.pitch === 3 && Math.abs(v.bladeCyclicDeg.lat) === 10 && v.pedalDeg === 14 && tilt.z < -0.04 && tilt.x > 0.04, JSON.stringify({ d: v.discTiltDeg, p: v.pedalDeg, tilt }));
   v = await frames(5);
-  // Demo mode: the tip-path ring and the tail ring show, the disc tilts further
+  // Show systems: no rotor rings or glow (light helicopters have no rotor de-ice); the disc tilts twice as far
   await key('m', 1);
-  let demoLook = await page.evaluate(() => { const P = demo.plane.levels.high.parts; return { ring: P.tipRing.visible, tail: P.tailRing.visible, mode: demo.plane.mode }; });
-  check('M: Demo mode shows the tip-path and tail rotor rings', demoLook.ring && demoLook.tail && demoLook.mode === 'demo', JSON.stringify(demoLook));
+  let demoLook = await page.evaluate(() => { const L = demo.plane.levels.high; return { rings: !!L.group.getObjectByName('tip-path-ring') || !!L.group.getObjectByName('tail-path-ring'), glow: L.materials.blade.emissive.getHex(), mode: demo.plane.mode, scale: demo.plane.view.highlights.tiltScale }; });
+  check('M: Show systems: no rotor rings, nothing glows, the disc tilt drawn twice as far', !demoLook.rings && demoLook.glow === 0 && demoLook.mode === 'demo' && demoLook.scale === 2, JSON.stringify(demoLook));
   await page.keyboard.down('ArrowLeft'); await frames(5);
   const shown = await page.evaluate(() => demo.plane.view.shownTiltDeg.roll);
-  await shot(`${out}/whorl-demo-tip-path.png`);
+  await shot(`${out}/whorl-demo-tilt.png`);
   await page.keyboard.up('ArrowLeft'); await frames(5);
-  check('Demo: the disc tilt is drawn 1.5 times bigger (9 degrees shown, 6 real)', shown === -9, `${shown}`);
+  check('Show systems: the disc tilt is drawn twice as big (6 degrees shown, 3 real)', shown === -6, `${shown}`);
   await key('m', 1);
   v = await key('Space', 1); v = await frames(250);
   check('Space again: the rotor coasts down to a stop (about 20 s)', v.rotor === 0 && v.mainDisc === 0 && /off/.test(await status('engine')), JSON.stringify({ r: v.rotor }));
   // doors
+  const doorZ = (lv) => page.evaluate((lv) => { const m = demo.plane.levels[lv].parts.doors['cabin-left'].pivot.children.find((c) => c.name === 'cabin-door'); m.geometry.computeBoundingBox(); return m.geometry.boundingBox.min.z; }, lv);
+  const shutZ = await doorZ('high'), shutLowZ = await doorZ('low');
   v = await key('d', 3);
   const sliding = await status('doors');
   v = await frames(20);
-  const door = await page.evaluate(() => demo.plane.levels.high.parts.doors['cabin-left'].pivot.position.toArray().map((x) => +x.toFixed(3)));
-  check('D: both cabin doors slide back 82 cm on their rails; the panel says sliding, then open', v.doorsOpen && door[2] === 0.82 && door[0] < -0.06 && sliding === 'sliding' && (await status('doors')) === 'open', JSON.stringify({ door, sliding }));
+  const travel = +((await doorZ('high')) - shutZ).toFixed(3);
+  check('D: both cabin doors slide back 62 cm along the body on their rails; the panel says sliding, then open', v.doorsOpen && Math.abs(travel - 0.62) < 0.02 && sliding === 'sliding' && (await status('doors')) === 'open', JSON.stringify({ travel, sliding }));
   v = await key('Shift+D', 15);
   const pd = await page.evaluate(() => +demo.plane.levels.high.parts.doors['pilot-right'].pivot.rotation.y.toFixed(3));
   check('Shift+D: the hinged pilot doors swing open 72 degrees about their front edges', v.pilotDoorsOpen && Math.abs(pd - 72 * Math.PI / 180) < 0.002, `${pd}`);
   await page.evaluate(() => { demo.setView('cabin'); demo.render(0.0); });
   await shot(`${out}/whorl-doors-open.png`);
-  const lowDoor = await page.evaluate(() => demo.plane.levels.low.parts.doors['cabin-left'].pivot.position.z);
-  check('the doors move on the low level too', Math.abs(lowDoor - 0.82) < 1e-6, `${lowDoor}`);
+  const lowTravel = +((await doorZ('low')) - shutLowZ).toFixed(3);
+  check('the doors move on the low level too', Math.abs(lowTravel - 0.62) < 0.02, `${lowTravel}`);
   v = await key('d', 25); v = await key('Shift+D', 15);
   check('D and Shift+D again: all doors shut', v.doors.left === 0 && v.pilotDoors.right === 0);
   // searchlight
@@ -201,7 +203,7 @@ if (models.includes('bobbin') && (!only || only === 'bobbin')) {
   await page.selectOption('#model', 'bobbin');
   let v = await frames(2);
   const head = await page.evaluate(() => ({ model: demo.model, hash: location.hash, legend: document.querySelectorAll('#legend .row').length, mode: demo.plane.mode, aria: document.getElementById('scene').getAttribute('aria-label'), bar: document.getElementById('barLo').textContent, reg: document.getElementById('reg').disabled, note: document.getElementById('regNote').textContent }));
-  check('Bobbin picked: paraglider shown, its own key list, Sim by default, #bobbin, no tail number box', head.model === 'bobbin' && head.hash === '#bobbin' && head.mode === 'sim' && head.legend === 19 && /Bobbin paraglider/.test(head.aria) && head.bar === 'L BRAKE' && head.reg && /no tail number/.test(head.note), JSON.stringify(head));
+  check('Bobbin picked: paraglider shown, its own key list, Sim by default, #bobbin, no tail number box', head.model === 'bobbin' && head.hash === '#bobbin' && head.mode === 'sim' && head.legend === 20 && /Bobbin paraglider/.test(head.aria) && head.bar === 'L BRAKE' && head.reg && /no tail number/.test(head.note), JSON.stringify(head));
   await layout('Bobbin');
   await page.evaluate(() => { demo.setView('quarter'); demo.render(0.0); });
   await shot(`${out}/bobbin-quarter.png`);
@@ -288,7 +290,7 @@ if (models.includes('bobbin') && (!only || only === 'bobbin')) {
   // and back to Needle: its own keys and paint again
   await page.selectOption('#model', 'needle');
   const back = await page.evaluate(() => ({ model: demo.model, hash: location.hash, legend: document.querySelectorAll('#legend .row').length, reg: document.getElementById('reg').disabled, gear: demo.plane.view.gear?.nose }));
-  check('back to Needle: its 31-row key list (Look is the switch at the top), tail number box, gear down', back.model === 'needle' && back.hash === '' && back.legend === 31 && !back.reg && back.gear === 1, JSON.stringify(back));
+  check('back to Needle: its 32-row key list (Look is the switch at the top; Y schemes), tail number box, gear down', back.model === 'needle' && back.hash === '' && back.legend === 32 && !back.reg && back.gear === 1, JSON.stringify(back));
 }
 
 check('no console errors', errors.length === 0, errors.slice(0, 5).join(' | '));

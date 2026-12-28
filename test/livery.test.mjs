@@ -3,20 +3,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LIVERY_PATTERNS, LIVERY_PALETTES, LIVERY_PRESETS, DEFAULT_LIVERY, normLivery, marksColor, luminance, partColors, patternBands, paintAt, drawPaint, PAINT_W, PAINT_H } from '../src/models/needle/livery.js';
 
-test('livery contract: six patterns (avioweave first); the original six palettes kept, in order, among fourteen; default AvioWeave, NAVIO', () => {
+test('livery contract: six patterns (avioweave first); the original six palettes kept, in order, among sixteen; default AvioWeave, NAVIO', () => {
   assert.deepEqual(LIVERY_PATTERNS, ['avioweave', 'stripes', 'swoosh', 'two-tone', 'ribbon', 'chevron']);
   const original = [
     ['red and navy', 0xf2f2ee, 0x9c0d12, 0x1d2a58], ['blue and gold', 0xf4f4ef, 0x1d3c78, 0xc9a227],
     ['teal and ochre', 0xf5f7f4, 0x176b72, 0xd0a446], ['brown and harvest gold', 0xf3ead2, 0x6e3a1c, 0xd9a22b],
     ['green and copper', 0xeeeae0, 0x2f5c3c, 0xb06a30], ['charcoal and orange', 0xf0f0ee, 0x363b42, 0xe0702a],
   ];
-  assert.equal(LIVERY_PALETTES.length, 14);
-  assert.deepEqual(LIVERY_PALETTES.filter((_, i) => i % 2 === 0).slice(1).map((p) => [p.name, p.base, p.primary, p.accent]), original);
+  assert.equal(LIVERY_PALETTES.length, 16);
+  assert.deepEqual(LIVERY_PALETTES.filter((_, i) => i % 2 === 0).slice(1, 7).map((p) => [p.name, p.base, p.primary, p.accent]), original);
   assert.equal(LIVERY_PALETTES[0].name, 'AvioWeave');
-  assert.deepEqual(normLivery({}), { registration: 'NAVIO', pattern: 'avioweave', wingPattern: 'avioweave', colors: { base: 0xf5f7fa, primary: 0x14295e, accent: 0x35b6ec } });
+  assert.deepEqual(normLivery({}), { fairing: 'auto', spinner: 'auto', backing: 'default', textColor: 'auto', registration: 'NAVIO', pattern: 'avioweave', wingPattern: 'avioweave', colors: { base: 0xf5f7fa, primary: 0x14295e, accent: 0x35b6ec } });
   assert.equal(normLivery({ pattern: 'toString' }).pattern, 'avioweave');      // unknown names fall back
   assert.equal(normLivery({ wingPattern: 'nope' }).wingPattern, 'avioweave');
-  assert.deepEqual(LIVERY_PRESETS.map((p) => [p.name, p.pattern, p.wingPattern, p.colors.name]), [['AvioWeave', 'avioweave', 'avioweave', 'AvioWeave'], ['classic red and navy', 'stripes', 'classic', 'red and navy']]);
+  assert.deepEqual(LIVERY_PRESETS.map((p) => [p.name, p.pattern, p.wingPattern, p.colors.name]), [['AvioWeave', 'avioweave', 'avioweave', 'AvioWeave'], ['classic red and navy', 'stripes', 'classic', 'red and navy'], ['Charcoal & Gold', 'stripes', 'tip-bands', 'Charcoal & Gold']]);
   // made up on purpose: a real US mark has a digit 1-9 right after the N, so the default can never be a real airplane
   assert.match(DEFAULT_LIVERY.registration, /^N/);
   assert.doesNotMatch(DEFAULT_LIVERY.registration, /^N[1-9]/);
@@ -81,19 +81,29 @@ test('drawPaint draws the bands in canvas space (x = u * 1024, y = (1 - v) * 256
   assert.ok(calls.some(([k, v]) => k === 'set fillStyle' && v === '#14295e'));
 });
 
-import { parseColor, cleanRegistration, isMadeUpRegistration, normRegistration, DEFAULT_REGISTRATION } from '../src/models/needle/livery.js';
+import { parseColor, cleanRegistration, isMadeUpRegistration, isRealRegistration, isValidRegistration, normRegistration, DEFAULT_REGISTRATION } from '../src/models/needle/livery.js';
 
-test('registration rule: N, then a letter or 0 (never a real US mark); anything else falls back to NAVIO', () => {
+test('registration rule: made-up N marks (the default NAVIO) and real formats; anything else falls back to NAVIO', () => {
   assert.equal(DEFAULT_REGISTRATION, 'NAVIO');
-  for (const ok of ['NAVIO', 'N0WRN', 'NWEAVE', 'NA', 'N0']) assert.ok(isMadeUpRegistration(ok), ok);
-  for (const bad of ['N12345', 'N1', 'N9ZZ', 'GABCD', 'ABC', 'N', '', 'NTOOLONG', 'navio']) assert.ok(!isMadeUpRegistration(bad), bad);
-  assert.equal(cleanRegistration(' n-av io! '), 'NAVIO');
-  assert.equal(cleanRegistration('nweaver'), 'NWEAVE');            // six characters at most
+  for (const ok of ['NAVIO', 'N0WRN', 'NWEAVE', 'NA', 'N0']) assert.ok(isMadeUpRegistration(ok) && isValidRegistration(ok), ok);
+  // FAA N-numbers: N + 1-5 characters, first digit 1-9, up to two letters only at the end, no I or O
+  for (const ok of ['N47AW', 'N1', 'N12345', 'N1234Z', 'N123AB', 'N9ZZ', 'N456XY', 'N10']) assert.ok(isRealRegistration(ok), ok);
+  for (const bad of ['N123456', 'N0123', 'N12A3', 'N1ABC', 'N12I', 'N1O', 'N47AWX', 'N']) assert.ok(!isRealRegistration(bad), bad);
+  // other countries: prefix, dash, 1-5 letters or digits
+  for (const ok of ['C-GABC', 'C-FXYZ', 'G-ABCD', 'D-EABC', 'VH-ABC', 'F-GHIJ', 'JA-01']) assert.ok(isRealRegistration(ok), ok);
+  for (const bad of ['N-AVIO', 'GABCD', 'ABC', '-ABC', 'G-', 'ABC-DEF', 'G-ABCDEF', '', 'navio']) assert.ok(!isValidRegistration(bad), bad);
+  assert.equal(cleanRegistration(' n-av io! '), 'N-AVIO');         // the dash is kept now (G-ABCD) ...
+  assert.equal(normRegistration(' n-av io! '), 'NAVIO');           // ... and N-AVIO is no format: the default
+  assert.equal(cleanRegistration('g abcd'), 'GABCD');
+  assert.equal(cleanRegistration('g--abcd!'), 'G-ABCD');
   assert.equal(normRegistration('n0 abc'), 'N0ABC');
-  assert.equal(normRegistration('N456XY'), 'NAVIO');               // could be real: refused
+  assert.equal(normRegistration('n47aw'), 'N47AW');                // a real N-number: kept (was refused before 0.6.2)
+  assert.equal(normRegistration('c-gabc'), 'C-GABC');
+  assert.equal(normRegistration('N47AWX'), 'NAVIO');
   assert.equal(normRegistration(undefined), 'NAVIO');
   assert.equal(normLivery({ registration: 'nweave' }).registration, 'NWEAVE');
-  assert.equal(normLivery({ registration: 'N123AB' }).registration, 'NAVIO');
+  assert.equal(normLivery({ registration: 'N123AB' }).registration, 'N123AB');
+  assert.equal(normLivery({ registration: 'D-EABC' }).registration, 'D-EABC');
 });
 
 test('parseColor: numbers, #rrggbb, #rgb, 0xRRGGBB, rgb(); unknown -> fallback', () => {

@@ -31,7 +31,7 @@ test('rotor: 100 % = 395 rpm main, 6 times that on the tail; blades droop at res
   assert.equal(rotorBlur(0), 0); assert.equal(rotorBlur(1), 1); assert.ok(rotorBlur(0.5) > 0 && rotorBlur(0.5) < 1);
 });
 
-test('motion: doors and searchlight travel at their rates; cyclic tilts the disc, demo 1.5 times further', () => {
+test('motion: doors and searchlight travel at their rates; cyclic tilts the disc 3 degrees, Show systems twice that', () => {
   let m = restWhorl();
   const want = normWhorlState({ doors: 1, searchlight: { pan: 1, tilt: 1 }, controls: { aileron: 1, elevator: -1, rudder: 1 } });
   m = stepWhorl(m, want, 0.5);
@@ -40,7 +40,7 @@ test('motion: doors and searchlight travel at their rates; cyclic tilts the disc
   assert.equal(m.doorLeft, 1); assert.equal(m.pan, 1); assert.equal(m.tilt, 1);
   assert.deepEqual(searchlightAngles(m), { pan: SEARCHLIGHT.panDeg, tilt: 90 });
   const t = discTilt(m), d = discTilt(m, 'demo');
-  assert.deepEqual(t, { roll: 6, pitch: -6, pedal: 14 }); assert.ok(close(d.roll, 9));
+  assert.deepEqual(t, { roll: 3, pitch: -3, pedal: 14 }); assert.ok(close(d.roll, 6));
   assert.equal(stepWhorl(restWhorl(), normWhorlState({ doors: 1, instant: true }), 0).doorRight, 1);
 });
 
@@ -70,10 +70,10 @@ test('built: three levels, fewer triangles each step down, the same parts move o
     assert.equal(h.levels[lv].group.getObjectsByProperty('name', 'main-blade').length, 3, lv);
     assert.equal(h.levels[lv].group.getObjectsByProperty('name', 'tail-blade').length, 2, lv);
   }
-  assert.ok(h.levels.high.group.getObjectByName('pilot-seat') && !h.levels.medium.group.getObjectByName('pilot-seat'), 'cabin interior only at high');
+  assert.ok(h.levels.high.group.getObjectByName('cabin-interior') && !h.levels.medium.group.getObjectByName('cabin-interior'), 'cabin interior only at high');
 });
 
-test('built: blades turn at the rotor rate, doors and searchlight move, demo shows the tip-path ring', () => {
+test('built: blades turn at the rotor rate, doors and searchlight move, Show systems shows the aim line (no rotor rings)', () => {
   const h = buildWhorl({ level: 'high' }), P = h.levels.high.parts;
   h.update({ rotor: 1, instant: true }, 0);
   const a0 = P.rotor.rotation.y, t0 = P.tail.rotation.x;
@@ -84,17 +84,18 @@ test('built: blades turn at the rotor rate, doors and searchlight move, demo sho
   assert.equal(h.view.mainRpm, 395); assert.ok(h.view.mainDisc > 0.99);
   assert.ok(P.disc.visible && h.levels.low.parts.disc.visible, 'the blur disc shows at full speed on every level');
   h.update({ rotor: 0, doors: 1, pilotDoors: 1, instant: true, lights: { searchlight: true }, searchlight: { pan: 0.5, tilt: 0.5 } }, 0);
-  const slide = P.doors['cabin-right'].pivot.position, swing = P.doors['pilot-left'].pivot.rotation.y;
-  assert.ok(slide.z > 0.8 && slide.x > 0.05, `sliding door ${slide.toArray()}`);
+  const door = P.doors['cabin-right'].pivot.children.find((c) => c.name === 'cabin-door'), swing = P.doors['pilot-left'].pivot.rotation.y;
+  door.geometry.computeBoundingBox();
+  assert.ok(door.geometry.boundingBox.min.z > 0.3, `the sliding door rolled back ${door.geometry.boundingBox.min.z}`);
   assert.ok(swing < -1.2, `pilot door ${swing}`);
   assert.ok(close(P.searchlight.pan.rotation.y, -60 * Math.PI / 180) && close(P.searchlight.tilt.rotation.x, -45 * Math.PI / 180));
   assert.ok(P.searchlight.beam.visible && P.searchlight.spot.visible, 'beam and ground spot when lit and aimed down');
   // the spot lands where the beam axis meets the ground: right and ahead of the lamp at 60 degrees right, 45 down
   const sp = P.searchlight.spot.position; assert.ok(sp.x > 0.5 && sp.z < -1.5 && Math.abs(sp.y) < 0.02, sp.toArray().join());
   assert.equal(h.view.coneDeg, ROTOR.droopDeg);
-  assert.ok(!P.tipRing.visible, 'sim (default): no teaching ring');
-  h.setMode('demo'); assert.ok(P.tipRing.visible && P.searchlight.aimLine.visible);
-  h.setMode('sim'); assert.ok(!P.tipRing.visible && !P.searchlight.aimLine.visible);
+  assert.ok(!P.searchlight.aimLine.visible, 'Realistic (default): no aim line');
+  h.setMode('demo'); assert.ok(P.searchlight.aimLine.visible);
+  h.setMode('sim'); assert.ok(!P.searchlight.aimLine.visible);
   assert.equal(h.mode, 'sim');
 });
 

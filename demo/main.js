@@ -5,9 +5,9 @@
 // Test hooks: window.demo = { plane, model, setModel(id), state, render(dt), stop(), start(), camera, orbit, target,
 // setDistance(m), setView(name), stats() }.
 import * as THREE from 'three';
-import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isMadeUpRegistration, VERSION } from '../src/index.js';
+import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isValidRegistration, VERSION, parseColorText, colorHex, schemeOf, schemeToString, parseScheme, schemeToParam, schemeFromUrl } from '../src/index.js';
 import { initLiveries } from './liveries.js';
-import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, FLAP_NOTCHES } from './keys.js';
+import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, LOOK_HINTS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, FLAP_NOTCHES } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
@@ -28,7 +28,7 @@ const fill = new THREE.DirectionalLight(0xe6eefc, 0.5); fill.position.set(-5, 1.
 scene.add(hemi, sun, fill);
 
 // ---- the model(s)
-const fromHash = location.hash.slice(1);
+const fromHash = location.hash.slice(1) || new URLSearchParams(location.search).get('model') || '';
 let modelId = Object.prototype.hasOwnProperty.call(MODELS, fromHash) ? fromHash : Object.keys(MODELS)[0];
 let state = initialState(modelId);
 const custom = {};   // colors picked by hand (override the color set)
@@ -120,6 +120,10 @@ function placeCamera() {
   orbit.dist = Math.max(MIN_DIST, Math.min(MAX_DIST, orbit.dist));
   camera.position.set(target.x + orbit.dist * Math.cos(orbit.el) * Math.sin(orbit.az), target.y + orbit.dist * Math.sin(orbit.el), target.z + orbit.dist * Math.cos(orbit.el) * Math.cos(orbit.az));
   camera.lookAt(target);
+  // the near plane follows the distance: 2 cm when close (cockpit and detail views), farther out when zoomed out so
+  // the depth buffer keeps its precision and inner surfaces 3 cm under the skin never fight through it
+  const near = Math.min(2, Math.max(0.02, orbit.dist / 120));
+  if (Math.abs(camera.near - near) > 1e-4) { camera.near = near; camera.updateProjectionMatrix(); }
   camera.updateMatrixWorld();
 }
 function setView(name) {
@@ -201,16 +205,21 @@ const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what
 function applyMode() {
   for (const p of planes()) p.setMode(state.mode);
   $('modeSim').checked = state.mode === 'sim'; $('modeDemo').checked = state.mode === 'demo';
+  $('modeNote').textContent = LOOK_HINTS[modelId] || LOOK_HINTS.needle;
 }
 for (const id of ['modeSim', 'modeDemo']) $(id).addEventListener('change', (e) => { state = { ...state, mode: e.target.value }; applyMode(); canvas.focus(); });
 
 // ---- paint (the shared paint system: every model declares its patterns, second patterns and schemes)
-const counts = () => { const P = paintDecl(); return { patterns: P.patterns.length, second: P.second ? P.second.patterns.length : 1, palettes: LIVERY_PALETTES.length, presets: P.presets.length }; };
+const paletteOf = (colors) => LIVERY_PALETTES.findIndex((p) => p.base === colors.base && p.primary === colors.primary && p.accent === colors.accent);
+const counts = () => { const P = paintDecl(); return { patterns: P.patterns.length, second: P.second ? P.second.patterns.length : 1, palettes: LIVERY_PALETTES.length, presets: P.presets.length,
+  // a color key pressed while a scheme is on steps from the scheme's own color set when it is one of the shared sets
+  presetPalette: (i) => { const k = paletteOf(P.presets[i].colors); return k >= 0 ? k : null; } }; };
 function applyLivery() {
   const P = paintDecl(), l = livery();
   for (const p of planes()) p.setLivery(l);
   const c = plane.livery.colors;
   $('cBase').value = hexCss(c.base); $('cPrimary').value = hexCss(c.primary); $('cAccent').value = hexCss(c.accent);
+  for (const [id, k] of [['hBase', 'base'], ['hPrimary', 'primary'], ['hAccent', 'accent']]) if (document.activeElement !== $(id)) { $(id).value = colorHex(c[k]); $(id).classList.remove('bad'); }
   const on = lv?.active;
   $('patternName').textContent = on ? `Livery: ${on.id} ${on.name}` : `${P.patternLabel || 'Body'}: ${l.pattern}`;
   $('wingName').textContent = on ? 'AvioWeave Liveries' : P.second ? `${P.second.label}: ${l.second}` : '';
@@ -231,21 +240,86 @@ for (const [id, k] of [['cBase', 'base'], ['cPrimary', 'primary'], ['cAccent', '
   custom[k] = e.target.value; applyLivery();
 });
 
+
+// ---- colors and whole schemes as text: copy, paste, share link (src/common/scheme.js). Clipboard API first; when
+// the browser refuses (no permission, not a secure page), a selectable text box takes its place.
+function schemeNote(text, cls = '') { const n = $('schemeNote'); n.textContent = text; n.title = text; n.className = 'note' + (cls ? ' ' + cls : ''); }
+let clipDone = null;
+function clipFallback(text, done) {
+  const box = $('clipBox'); box.hidden = false; $('schemeNote').hidden = true;
+  box.value = text || ''; box.placeholder = text ? '' : 'paste here (Ctrl+V), then Enter';
+  clipDone = done; box.focus(); box.select();
+}
+function clipClose() { $('clipBox').hidden = true; $('schemeNote').hidden = false; clipDone = null; }
+$('clipBox').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); const f = clipDone, v = $('clipBox').value; clipClose(); f?.(v); canvas.focus(); }
+  if (e.key === 'Escape') { clipClose(); canvas.focus(); }
+});
+$('clipBox').addEventListener('paste', () => setTimeout(() => { const f = clipDone, v = $('clipBox').value; if (f && v) { clipClose(); f(v); canvas.focus(); } }, 0));
+async function copyText(text, what) {
+  try { await navigator.clipboard.writeText(text); schemeNote(`Copied ${what}`, 'ok'); }
+  catch { clipFallback(text, null); schemeNote(`Copy ${what}: press Ctrl+C`); }
+}
+async function pasteText(use) {
+  try { const t = await navigator.clipboard.readText(); use(t); }
+  catch { clipFallback('', use); }
+}
+function setColorText(role, text) {
+  const v = parseColorText(text), id = { base: 'hBase', primary: 'hPrimary', accent: 'hAccent' }[role];
+  if (v == null) { $(id).classList.add('bad'); schemeNote(`"${String(text).trim().slice(0, 24)}" isn't a color (try #2E3135 or 46,49,53)`, 'bad'); return false; }
+  $(id).classList.remove('bad');
+  if (lv?.active) lv.customColor(role, colorHex(v)); else { custom[role] = v; applyLivery(); }
+  schemeNote(`${role[0].toUpperCase() + role.slice(1)} ${colorHex(v)}`, 'ok');
+  return true;
+}
+for (const [id, role] of [['hBase', 'base'], ['hPrimary', 'primary'], ['hAccent', 'accent']]) {
+  $(id).addEventListener('change', (e) => setColorText(role, e.target.value));
+  $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (setColorText(role, e.target.value)) canvas.focus(); } });
+}
+for (const b of document.querySelectorAll('[data-copy]')) b.addEventListener('click', () => copyText(colorHex(plane.livery.colors[b.dataset.copy]), b.dataset.copy));
+for (const b of document.querySelectorAll('[data-paste]')) b.addEventListener('click', () => pasteText((t) => setColorText(b.dataset.paste, t)));
+/** Put a scheme on the shown model the way the keys would: pattern indexes, colors by hand, tail number. */
+function applySchemeHere(s) {
+  const P = paintDecl(), skipped = [];
+  lv?.off?.();
+  const pi = s.pattern ? P.patterns.indexOf(s.pattern) : -1, si = s.second && P.second ? P.second.patterns.indexOf(s.second) : -1;
+  if (s.pattern && pi < 0) skipped.push(`no "${s.pattern}" pattern`);
+  if (s.second && si < 0) skipped.push(`no "${s.second}" ${P.second ? P.second.label.toLowerCase() : 'second pattern'}`);
+  state = { ...state, preset: -1, pattern: pi >= 0 ? pi : state.pattern, wingPattern: si >= 0 ? si : state.wingPattern };
+  for (const k of ['base', 'primary', 'accent']) custom[k] = s.colors[k];
+  if (s.registration) {
+    if (!P.registration) skipped.push('no tail number');
+    else if (isValidRegistration(cleanRegistration(s.registration))) registration = cleanRegistration(s.registration);
+    else skipped.push(`tail number ${s.registration} refused (not a registration format)`);
+  }
+  applyLivery();
+  const from = s.model && s.model !== modelId ? ` from ${s.model}` : '';
+  schemeNote(skipped.length ? `Applied colors${from}; ${MODELS[modelId].name} has ${skipped.join(', ')}` : `Applied scheme${from}`, skipped.length ? 'bad' : 'ok');
+  return skipped;
+}
+const currentScheme = () => schemeOf({ model: modelId, livery: plane.livery, paint: paintDecl() });
+$('copyScheme').addEventListener('click', () => copyText(schemeToString(currentScheme()), 'scheme'));
+$('pasteScheme').addEventListener('click', () => pasteText((t) => { try { applySchemeHere(parseScheme(t)); } catch (e) { schemeNote(`Paste: ${e.message}`, 'bad'); } }));
+$('copyLink').addEventListener('click', () => {
+  const url = `${location.origin}${location.pathname}?model=${modelId}&scheme=${schemeToParam(currentScheme())}`;
+  copyText(url, 'link');
+});
+
 // ---- tail number: paints as you type (after a short pause), and on Enter or leaving the box. A mark that could
 // belong to a real US airplane (N then 1-9) is refused with a message.
-const REG_HINT = 'N, then a letter or 0 (never a real US number)';
+const REG_HINT = 'e.g. N47AW, G-ABCD, NAVIO';
 let regTimer = 0;
 function regNote(text, cls = '') { const n = $('regNote'); n.textContent = text; n.className = 'note' + (cls ? ' ' + cls : ''); $('reg').classList.toggle('bad', cls === 'bad'); }
 function tryRegistration(final) {
   clearTimeout(regTimer);
   if (!paintDecl().registration) return true;
   const text = cleanRegistration($('reg').value);
-  if (isMadeUpRegistration(text)) {
+  if (isValidRegistration(text)) {
     if (text !== registration) { registration = text; applyLivery(); regNote(`Painted ${text}`, 'ok'); }
     return true;                                                       // unchanged: keep whatever the note says
   }
   if (!final && text.length < 2) { regNote(REG_HINT); return false; }   // still typing
-  const why = /^N[1-9]/.test(text) ? 'N followed by 1-9 is a real US number' : !text.startsWith('N') ? 'it must start with N' : 'use up to 6 letters and digits';
+  const why = /^N[1-9]/.test(text) ? 'a US N-number is N, a digit 1-9, then up to 4 more (at most two letters, at the end, no I or O)' : text.includes('-') ? 'use a prefix, a dash and 1-5 letters or digits (G-ABCD)' : 'use N47AW, G-ABCD, C-GABC or a made-up N mark like NAVIO';
   regNote(`"${text || ' '}" refused: ${why}${final ? `; kept ${registration}` : ''}`, 'bad');
   if (final) $('reg').value = registration;
   return false;
@@ -336,7 +410,8 @@ function statusOf(a) {
     case 'night': return [state.night ? 'dim' : 'day', false];
     case 'pattern': return [P.patterns[state.pattern % P.patterns.length], false];
     case 'wingPattern': return [P.second ? P.second.patterns[state.wingPattern % P.second.patterns.length].replace(/-tips$/, '') : '', false];
-    case 'palette': return [state.preset >= 0 ? P.presets[state.preset].name : `${state.palette + 1}/${LIVERY_PALETTES.length}`, false];
+    case 'palette': return [state.preset >= 0 ? 'scheme' : `${state.palette + 1}/${LIVERY_PALETTES.length}`, false];
+    case 'preset': return [state.preset >= 0 ? P.presets[state.preset].name : '—', state.preset >= 0];
     case 'registration': return [plane.livery.registration || 'none', false];
     case 'lod': return [state.lod, false];
     case 'lineup': case 'avionics': case 'pitotHeat': case 'propHeat': case 'jacks': return onOff(state[a]);
@@ -399,7 +474,7 @@ function panels() {
   lodBody.innerHTML = LOD_LEVELS.filter((l) => stats[l]).map((l) => `<tr class="${l === now ? 'now' : ''}" data-level="${l}"><td>${l}</td><td>${stats[l].triangles.toLocaleString('en-US')}</td><td>${stats[l].drawCalls}</td><td>${stats[l].distance} m</td></tr>`).join('');
   $('lodChoice').textContent = state.lod === 'auto' ? '(auto: zoom out to watch it switch)' : '(fixed)';
   $('lodNow').textContent = state.lineup ? `Side by side: high, medium, low · this frame ${frameInfo.triangles.toLocaleString('en-US')} triangles, ${frameInfo.calls} draw calls`
-    : `Showing ${now} · ${orbit.dist.toFixed(0)} m away · this frame ${frameInfo.triangles.toLocaleString('en-US')} triangles, ${frameInfo.calls} calls`;
+    : `${now} · ${orbit.dist.toFixed(0)} m · this frame ${frameInfo.triangles.toLocaleString('en-US')} tris, ${frameInfo.calls} calls`;
 }
 function applyBar() {
   const [lo, hi, title] = BAR[modelId];
@@ -453,7 +528,7 @@ lv = initLiveries({
   setRegistration(text) {
     if (!paintDecl().registration) return `${MODELS[modelId].name} wears no tail number`;
     const t = cleanRegistration(text);
-    if (!isMadeUpRegistration(t)) { regNote(`"${t}" refused: not a made-up number; kept ${registration}`, 'bad'); return 'not a made-up number (N, then a letter or 0)'; }
+    if (!isValidRegistration(t)) { regNote(`"${t}" refused: not a registration format; kept ${registration}`, 'bad'); return 'not a registration format (N47AW, G-ABCD, C-GABC, or a made-up N mark)'; }
     registration = t; regNote(`Painted ${t}`, 'ok'); applyLivery(); return true;
   },
   refreshPaint: () => applyLivery(),
@@ -464,6 +539,7 @@ $('model').value = modelId;
 setNight(true);
 buildLegend(); applyBar(); applyRegBox();
 applyLivery();
+try { const s = schemeFromUrl(location.href); if (s) applySchemeHere(s); } catch (e) { schemeNote(`Link: ${e.message}`, 'bad'); }
 applyMode();
 resize(); resetCamera();
 step(0);
@@ -473,6 +549,7 @@ canvas.focus();
 
 window.demo = {
   version: VERSION,
+  applyScheme: applySchemeHere, scheme: () => schemeToString(currentScheme()),
   get views() { return VIEWS_BY_MODEL[modelId]; },
   get model() { return modelId; }, setModel, liveries: lv,
   get plane() { return plane; }, get lineup() { return lineup; }, get state() { return state; }, get sim() { return sim; }, camera, scene, renderer, orbit, target,
