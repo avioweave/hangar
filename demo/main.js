@@ -1,13 +1,14 @@
 // main.js - the AvioWeave Hangar demo: one model in a hangar, picked from the Model list and driven only by the
 // the keyboard (keys.js), with a Sim / Demo mode switch, an indicator bar, paint pickers, a livery picker (liveries.js:
 // designs loaded live from the AvioWeave Liveries site) and a level-of-detail panel beside the view. Not wired to any
-// hardware. #whorl, #bobbin, #tatting or #skein in the address opens that model.
+// hardware. #whorl, #bobbin, #tatting, #skein or #darner in the address opens that model. Darner (0.8.0) has a walk
+// mode: I (or Walk inside) puts the camera at a walker's eyes in the gondola; the arrows walk, E sits, D opens the door.
 // Test hooks: window.demo = { plane, model, setModel(id), state, render(dt), stop(), start(), camera, orbit, target,
 // setDistance(m), setView(name), stats() }.
 import * as THREE from 'three';
-import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isValidRegistration, VERSION, parseColorText, colorHex, schemeOf, schemeToString, parseScheme, schemeToParam, schemeFromUrl, restFlight, stepFlight, sightseeing, flightPhase } from '../src/index.js';
+import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isValidRegistration, VERSION, parseColorText, colorHex, schemeOf, schemeToString, parseScheme, schemeToParam, schemeFromUrl, restFlight, stepFlight, sightseeing, flightPhase, restBlimpFlight, stepBlimpFlight, cruise, blimpPhase } from '../src/index.js';
 import { initLiveries } from './liveries.js';
-import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, LOOK_HINTS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, barControlsFrom, balloonControlsFrom, TATTING_VARIANTS, VARIANT_LABELS, FLAP_NOTCHES } from './keys.js';
+import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, LOOK_HINTS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, barControlsFrom, balloonControlsFrom, blimpControlsFrom, walkInputFrom, TATTING_VARIANTS, VARIANT_LABELS, FLAP_NOTCHES } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
@@ -130,6 +131,14 @@ const VIEW_SPOTS = {
     quarter: { target: [0, 12.5, 0], az: -2.45, el: 0.18, dist: 46 },        // the whole balloon
     top: { target: [0, 20, 0], az: 0.0001, el: 1.45, dist: 40 },             // the crown and parachute vent
   },
+  darner: {
+    gondola: { target: [0.6, 1.8, -0.6], az: 1.05, el: 0.12, dist: 9.5 },     // the gondola from the door side: windows, door, engines
+    cabin: { target: [0, 1.75, -2.6], az: 0.0001, el: 0.05, dist: 2.9 },      // inside: from the back of the cabin toward the panel
+    tail: { target: [0, 9.6, 26], az: -0.8, el: 0.15, dist: 22 },             // fins, rudders and elevators
+    engine: { target: [2.35, 2.0, 0.6], az: 0.55, el: 0.15, dist: 4.6 },      // a ducted propeller from behind
+    quarter: { target: [0, 6.5, 3], az: -2.45, el: 0.12, dist: 82 },          // the whole blimp, front left
+    top: { target: [0, 8, 4], az: 0.0001, el: 1.45, dist: 95 },
+  },
 };
 const spots = () => VIEW_SPOTS[modelId];
 function placeCamera() {
@@ -167,12 +176,13 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (drag.pan) pan(dx / (canvas.clientHeight || 600), dy / (canvas.clientHeight || 600));
+  if (state.walk && plane.setWalkers) look(dx, dy);
+  else if (drag.pan) pan(dx / (canvas.clientHeight || 600), dy / (canvas.clientHeight || 600));
   else { orbit.az -= dx * 0.008; orbit.el += dy * 0.006; placeCamera(); }
   drag.x = e.clientX; drag.y = e.clientY;
 });
 canvas.addEventListener('pointerup', () => { drag = null; });
-canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.pow(1.0015, e.deltaY)); }, { passive: false });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!state.walk) zoom(Math.pow(1.0015, e.deltaY)); }, { passive: false });
 function resize() {
   if (!renderer) return;
   const w = canvas.clientWidth || 800, h = canvas.clientHeight || 500;
@@ -185,7 +195,10 @@ new ResizeObserver(resize).observe(canvas);
 // ---- the pretend vehicle's moving systems (only what the keys need)
 const approach = (a, b, step) => a + Math.max(-step, Math.min(step, b - a));
 let sim = null;
-const newSim = () => ({ gear: 1, rpm: 0, crank: 0, rotor: 0, flight: restFlight(), t: 0, airborne: false, input: { burner: 0, vent: 0, turn: 0 } });
+const newSim = () => ({ gear: 1, rpm: 0, crank: 0, rotor: 0, flight: restFlight(), blimp: restBlimpFlight(), t: 0, airborne: false, input: { burner: 0, vent: 0, turn: 0, rpm: 0, rudder: 0, elevator: 0 } });
+// the blimp's cruise height (m above the floor) when G takes it up (0.8.0)
+const BLIMP_CRUISE = 80;
+const WALKER_ID = 'you', WALK_FOV = 60, ORBIT_FOV = 35;
 // the balloon's sightseeing cruise height (m above the floor) when G takes it up (0.7.0)
 const CRUISE = 60;
 sim = newSim();
@@ -207,6 +220,16 @@ function simulate(dt) {
     sim.input = { burner: Math.max(auto.burner, k.burner), vent: Math.max(auto.vent, k.vent), turn: k.turn || (state.auto && !state.ground ? auto.turn : 0) };
     sim.flight = stepFlight(sim.flight, sim.input, dt);
     if (sim.flight.altitude > 1) sim.airborne = true;
+  } else if (modelId === 'darner') {
+    // the cruise autopilot (state.js cruise) climbs to the cruise height and flies a slow circle, or lands; the
+    // arrows add rudder and elevator (not while walking: then they walk)
+    sim.t += dt;
+    const target = state.ground ? 0 : BLIMP_CRUISE, auto = state.auto ? cruise(sim.blimp, target) : { rpm: 0.3, elevator: 0, rudder: 0 };
+    const k = state.walk ? { rudder: 0, elevator: 0 } : blimpControlsFrom(state.held);
+    sim.input = { rpm: state.engine ? auto.rpm : 0, rudder: k.rudder || auto.rudder, elevator: k.elevator || auto.elevator };
+    sim.blimp = stepBlimpFlight(sim.blimp, sim.input, dt);
+    if (sim.blimp.altitude > 1) sim.airborne = true;
+    if (state.auto && state.ground && sim.airborne && sim.blimp.altitude <= 0.02) state.engine = false;   // landed: engines off
   } else if (modelId === 'tatting') {
     // an electric-start two-stroke: a short crank, then it runs up to cruise (the prop turns 2.62 times slower)
     if (state.engine && TATTING_VARIANTS[state.variant] === 'trike') { sim.crank += dt; sim.rpm = sim.crank < 0.8 ? 700 : approach(Math.max(sim.rpm, 1800), 5600, 2400 * dt); }
@@ -225,6 +248,9 @@ function planeState() {
   if (modelId === 'skein') {
     return { ...sim.input, pilotLight: state.pilotLight, crew: state.crew, pose: state.pose, yaw: sim.flight.yaw, lights: { ...state.lights }, blink: true };
   }
+  if (modelId === 'darner') {
+    return { ...sim.input, door: state.door ? 1 : 0, yaw: sim.blimp.yaw, lights: { ...state.lights }, blink: true, onGround: sim.blimp.altitude <= 0.05 };
+  }
   if (modelId === 'tatting') {
     return { ...barControlsFrom(state.held), rpm: sim.rpm, variant: TATTING_VARIANTS[state.variant || 0], lights: { ...state.lights }, blink: true, onGround: !!state.ground };
   }
@@ -240,7 +266,7 @@ function planeState() {
 }
 
 // ---- visual mode: sim (realistic only) or demo (visuals that explain)
-const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what the real one shows', bobbin: 'what the real one shows', tatting: 'what the real one shows', skein: 'what the real one shows' }, demo: 'extra visuals that explain' };
+const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what the real one shows', bobbin: 'what the real one shows', tatting: 'what the real one shows', skein: 'what the real one shows', darner: 'what the real one shows' }, demo: 'extra visuals that explain' };
 let surfaceDetail = new URLSearchParams(location.search).get('detail') !== 'off';   // ?detail=off starts with it off
 function applyMode() {
   for (const p of planes()) { p.setMode(state.mode); p.setSurfaceDetail?.(surfaceDetail); }
@@ -376,10 +402,45 @@ function applyRegBox() {
   regNote(has ? REG_HINT : `${MODELS[modelId].name} wears no tail number`);
 }
 
+// ---- walk mode (Darner, 0.8.0): the camera at a walker's eyes in the gondola (the shared walk system)
+function setWalk(on) {
+  if (!plane.addWalker) { state.walk = false; return false; }
+  state = { ...state, walk: !!on, held: {} };
+  if (state.walk) {
+    plane.setLevel('high');   // (the inside is built at high detail only)
+    if (!plane.walkers.some((w) => w.id === WALKER_ID) && !plane.addWalker(WALKER_ID)) { state.walk = false; plane.setLevel(state.lod); return false; }
+    plane.setViewer(WALKER_ID);
+  } else {
+    plane.removeWalker(WALKER_ID); plane.setViewer(null); plane.setLevel(state.lod);
+    camera.fov = ORBIT_FOV; camera.updateProjectionMatrix();
+    setView(lastView);
+  }
+  flightRow();
+  return state.walk;
+}
+const me = () => plane.walkers?.find((w) => w.id === WALKER_ID) || null;
+function look(dx, dy) {
+  plane.setWalkers(plane.walkers.map((w) => (w.id === WALKER_ID ? { ...w, yaw: (((w.yaw + dx * 0.25) % 360) + 360) % 360, pitch: Math.max(-80, Math.min(80, w.pitch - dy * 0.2)) } : w)));
+  walkCamera();
+}
+function walkCamera() {
+  const m = plane.eyeMatrix?.(WALKER_ID); if (!m) return;
+  m.decompose(camera.position, camera.quaternion, new THREE.Vector3());
+  // (a wider lens on foot, closer to what eyes take in; the orbit views keep their 35 degrees)
+  if (Math.abs(camera.near - 0.02) > 1e-4 || camera.fov !== WALK_FOV) { camera.near = 0.02; camera.fov = WALK_FOV; camera.updateProjectionMatrix(); }
+  camera.updateMatrixWorld();
+}
+function toggleSeat() {
+  const w = me(); if (!w) return null;
+  return w.seat ? plane.stand(WALKER_ID) : plane.sit(WALKER_ID);
+}
+
 // ---- keyboard
 function onPress(e) {
   const b = bindingFor(e.key, e.shiftKey, e.code, modelId), a = b.action;
   if (a === 'registration') { if (paintDecl().registration) { $('reg').focus(); $('reg').select(); } return; }
+  if (a === 'sit') { if (state.walk) toggleSeat(); return; }
+  if (state.walk && (a === 'camera' || a.startsWith('view:') || a === 'lineup')) setWalk(false);
   if (a === 'camera') { resetCamera(); return; }
   if (a.startsWith('view:')) { setView(a.slice(5)); return; }
   if (a.startsWith('pan:')) { const d = 0.06; pan(...{ left: [-d, 0], right: [d, 0], up: [0, -d], down: [0, d] }[a.slice(4)]); return; }
@@ -392,7 +453,9 @@ function onPress(e) {
   else if (state.pattern !== before.pattern || state.wingPattern !== before.wingPattern) applyLivery();
   if (state.palette !== before.palette) { for (const k of Object.keys(custom)) delete custom[k]; applyLivery(); }
   if (state.mode !== before.mode) applyMode();
-  if (state.lod !== before.lod) plane.setLevel(state.lod);
+  if (state.lod !== before.lod) plane.setLevel(state.walk ? 'high' : state.lod);
+  if (state.walk !== before.walk) setWalk(state.walk);
+  if (modelId === 'darner' && state.crew !== before.crew) plane.setPassengers(state.crew);
   if (state.night !== before.night) setNight(state.night);
   if (state.jacks !== before.jacks) for (const p of planes()) p.setJacks(state.jacks);
   if (state.lineup !== before.lineup) {
@@ -487,6 +550,20 @@ function statusOf(a) {
       default: return ['', false];
     }
   }
+  if (modelId === 'darner') {
+    const v = plane.view, w = me();
+    switch (a) {
+      case 'engine': return [state.engine ? `${Math.round(v.rpm * 100)}%` : 'off', state.engine];
+      case 'ground': return [`${darnerPhase()} ${Math.round(sim.blimp.altitude)} m`, !!state.auto];
+      case 'fly': { if (state.walk) return ['walking', false]; const c = blimpControlsFrom(state.held); return [c.rudder || c.elevator ? 'moving' : '', !!(c.rudder || c.elevator)]; }
+      case 'walk': return [state.walk ? 'on' : 'off', state.walk];
+      case 'walkMove': return [w ? (w.seat ? 'seated' : 'standing') : '', !!w];
+      case 'sit': return [w?.seat ? w.seat : '', !!w?.seat];
+      case 'door': return [v.door > 0.98 ? 'open' : v.door < 0.02 ? 'shut' : 'moving', v.door > 0.02];
+      case 'crew': return [`${state.crew} + pilot`, state.crew > 0];
+      default: return ['', false];
+    }
+  }
   if (modelId === 'tatting') {
     const c = barControlsFrom(state.held), v = TATTING_VARIANTS[state.variant || 0];
     switch (a) {
@@ -526,12 +603,13 @@ function statusOf(a) {
   }
 }
 // the indicator bar: Needle's elevator trim, Whorl's searchlight turn, Bobbin's brakes (left - right)
-const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers. The trim tab moves opposite the elevator; that is how it pushes the elevator.'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'], bobbin: ['L BRAKE', 'R BRAKE', 'Brakes: left and right arrows'], skein: ['TURN L', 'TURN R', 'Turning vents: ← → open one side\'s vent and the balloon turns slowly'], tatting: ['ROLL L', 'ROLL R', 'Control bar: ← → roll (the bar moves the other way: the pilot shifts his weight), ↑ push out to climb, ↓ pull in to dive'] };
+const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers. The trim tab moves opposite the elevator; that is how it pushes the elevator.'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'], bobbin: ['L BRAKE', 'R BRAKE', 'Brakes: left and right arrows'], skein: ['TURN L', 'TURN R', 'Turning vents: ← → open one side\'s vent and the balloon turns slowly'], darner: ['RUDDER L', 'RUDDER R', 'Rudders: ← → (walking inside, the arrows walk instead)'], tatting: ['ROLL L', 'ROLL R', 'Control bar: ← → roll (the bar moves the other way: the pilot shifts his weight), ↑ push out to climb, ↓ pull in to dive'] };
 function barValue() {
   if (modelId === 'whorl') return plane.view.searchlight.pan;
   if (modelId === 'bobbin') { const b = plane.view.brakes; return b.right - b.left; }
   if (modelId === 'tatting') return plane.view.bar?.roll || 0;
   if (modelId === 'skein') return plane.view.turn || 0;
+  if (modelId === 'darner') return plane.view.rudder || 0;
   return state.trim;
 }
 const lodBody = $('lodTable').tBodies[0];
@@ -555,9 +633,20 @@ function panels() {
 }
 // Bobbin's takeoff / landing row (0.6.8)
 const balloonPhase = () => flightPhase(sim.flight, state.ground ? 0 : CRUISE, sim.airborne);
+const darnerPhase = () => blimpPhase(sim.blimp, state.ground ? 0 : BLIMP_CRUISE, sim.airborne);
 function flightRow() {
-  const row = $('flight'); row.hidden = !(modelId === 'bobbin' || modelId === 'skein' || (modelId === 'tatting' && plane.view.launch));
+  const row = $('flight'); row.hidden = !(modelId === 'bobbin' || modelId === 'skein' || modelId === 'darner' || (modelId === 'tatting' && plane.view.launch));
+  $('walkBtn').hidden = modelId !== 'darner';
   if (row.hidden) return;
+  if (modelId === 'darner') {
+    const w = me();
+    $('launchBtn').textContent = state.ground ? 'Take off' : 'Land';
+    $('walkBtn').textContent = state.walk ? 'Outside' : 'Walk inside';
+    $('launchPhase').textContent = state.walk && w ? (w.seat ? `seat ${w.seat}` : 'walking') : `${darnerPhase()} ${Math.round(sim.blimp.altitude)} m`;
+    $('launchFill').style.width = `${Math.round(Math.min(1, sim.blimp.altitude / BLIMP_CRUISE) * 100)}%`;
+    $('showPilot').checked = state.pilot !== false;
+    return;
+  }
   if (modelId === 'skein') {
     $('launchBtn').textContent = state.ground ? 'Take off' : 'Land';
     $('launchPhase').textContent = `${balloonPhase()} ${Math.round(sim.flight.altitude)} m`;
@@ -571,7 +660,8 @@ function flightRow() {
   $('launchFill').style.width = `${Math.round((l.direction ? l.cycle : (l.progress >= 1 || l.phase === 'landed' ? 1 : 0)) * 100)}%`;
   $('showPilot').checked = state.pilot !== false;
 }
-$('launchBtn').addEventListener('click', () => { state.ground = !state.ground; state.auto = true; step(0); flightRow(); canvas.focus(); });
+$('launchBtn').addEventListener('click', () => { state.ground = !state.ground; state.auto = true; if (modelId === 'darner' && !state.ground) state.engine = true; step(0); flightRow(); canvas.focus(); });
+$('walkBtn').addEventListener('click', () => { setWalk(!state.walk); canvas.focus(); });
 $('showPilot').addEventListener('change', (e) => { state.pilot = e.target.checked; for (const p of planes()) p.setPilot?.(state.pilot); flightRow(); canvas.focus(); });
 function applyBar() {
   const [lo, hi, title] = BAR[modelId];
@@ -584,6 +674,7 @@ function setModel(id) {
   for (const p of planes()) scene.remove(p.group);
   lineup = null;
   modelId = id;
+  if (camera.fov !== ORBIT_FOV) { camera.fov = ORBIT_FOV; camera.updateProjectionMatrix(); }
   state = { ...initialState(id), night: state.night };
   sim = newSim();
   for (const k of Object.keys(custom)) delete custom[k];
@@ -616,6 +707,12 @@ function step(dt) {
   if (modelId === 'skein' && !state.lineup) {
     const dy = sim.flight.altitude - plane.group.position.y;
     if (dy) { plane.group.position.y = sim.flight.altitude; target.y += dy; placeCamera(); }
+  }
+  // the blimp flies its circle; the orbit camera follows it, or (walking) the camera rides at the walker's eyes
+  if (modelId === 'darner' && !state.lineup) {
+    const b = sim.blimp, p = plane.group.position, d = [b.x - p.x, b.altitude - p.y, b.z - p.z];
+    if (d.some((x) => x)) { p.set(b.x, b.altitude, b.z); if (!state.walk) { target.x += d[0]; target.y += d[1]; target.z += d[2]; placeCamera(); } }
+    if (state.walk) { plane.walk(WALKER_ID, walkInputFrom(state.held), dt); walkCamera(); }
   }
 }
 function tick(dt) {
@@ -674,5 +771,7 @@ window.demo = {
   /** day (false) or dim (true) lighting, as the N key */
   setNight(on) { state.night = !!on; setNight(state.night); return state.night; },
   setView, pan, placeCamera,
+  /** Darner's walk mode (0.8.0): on / off, and the walker the camera rides with */
+  setWalk, get walking() { return !!state.walk; }, get walker() { return me(); }, look, sit: () => toggleSeat(),
   stats: () => ({ frame: { ...frameInfo }, lod: plane.lodStats(), level: plane.level, frames }),
 };
