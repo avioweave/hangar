@@ -20,7 +20,7 @@ dependency: you bring your own copy).
 
 | Id | Name (working name) | What it is | Status |
 | --- | --- | --- | --- |
-| `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a one-piece bubble canopy that slides back over a two-seat side-by-side cockpit, wheel fairings, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, a rounded cowl with two air intakes beside a round spinner, a sculpted two-blade propeller, every outside light, a lit cabin with seats, pitot heat, inflating de-ice boots and propeller heat. Sim and demo modes. Three levels of detail. | Ready (0.3.1) |
+| `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a one-piece bubble canopy that slides back over a two-seat side-by-side cockpit, wheel fairings, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, a rounded cowl with two air intakes beside a round spinner, a sculpted two-blade propeller, every outside light, a lit cabin with seats, pitot heat, inflating de-ice boots and propeller heat. Sim and demo modes. Three levels of detail. | Ready (0.5.1) |
 | `whorl` | **Whorl** | A generic light single-engine helicopter: a three-blade main rotor and a two-blade tail rotor that turn at the rate you ask (`rotor`), blades that droop at rest and cone up at speed, a disc you tilt with the cyclic, skids, a cabin with hinged pilot doors and sliding cabin doors, seats and a panel inside, nav lights, two beacons, strobes, a landing light and a steerable searchlight that lights a spot on the ground. Rescue, medical, police, news and private paint schemes (generic). Sim and demo modes. Three levels of detail. | Ready (0.4.0) |
 | `bobbin` | **Bobbin** | A generic paraglider: an arched ram-air canopy with 48 cells (puffed between the ribs, open cell mouths at the front), suspension lines cascading in A, B, C and D rows down to four risers, brake lines to the pilot's hands, a speed bar, a pilot seated in a harness (a pod harness in free flight) and an optional paramotor: back-mounted engine, fuel tank, two-blade propeller and a round cage with a net. Brakes bend the trailing edge and bank the glider; the speed bar shortens the front risers. Canopy patterns: alternating cells, colored tips, sunburst, chevrons and more. Sim and demo modes. Three levels of detail. | Ready (0.5.0) |
 | `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
@@ -151,10 +151,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.5.0
+npm install three github:lewismoten/avioweave-hangar#v0.5.1
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.5.0"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.5.1"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):

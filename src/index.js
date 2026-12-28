@@ -13,7 +13,7 @@ import { WHORL_PAINT } from './models/whorl/paint.js';
 import { buildBobbin } from './models/bobbin/bobbin.js';
 import { BOBBIN_PAINT } from './models/bobbin/paint.js';
 
-export const VERSION = '0.5.0';
+export const VERSION = '0.5.1';
 
 /** Needle's paint, declared for the shared paint system (src/common/paint.js). */
 export const NEEDLE_PAINT = {
