@@ -13,7 +13,10 @@ import { WHORL_PAINT } from './models/whorl/paint.js';
 import { buildBobbin } from './models/bobbin/bobbin.js';
 import { BOBBIN_PAINT } from './models/bobbin/paint.js';
 
-export const VERSION = '0.5.1';
+import { LIVERY_SURFACES, LIVERY_ASSETS } from './common/livery-design.js';
+export { LIVERY_SURFACES, LIVERY_ASSETS, ATLAS as LIVERY_ATLAS, atlasUV, sourceUV, designFromJson, loadLiveryDesign, loadLiveryAtlas, bodyIdRect, liveryPaint, addLiveryShader, liveryUniforms, setLiveryUniforms } from './common/livery-design.js';
+export { liverySpot, islandOf, islandUV, addLiveryUV, NOSE_END } from './models/needle/livery-uv.js';
+export const VERSION = '0.5.2';
 
 /** Needle's paint, declared for the shared paint system (src/common/paint.js). */
 export const NEEDLE_PAINT = {
@@ -27,6 +30,9 @@ export const NEEDLE_PAINT = {
   second: { label: 'Wings', patterns: WING_PATTERNS },
   presets: LIVERY_PRESETS.map((p) => ({ ...p, second: p.wingPattern })),
   registration: true,
+  // AeroWeave mask liveries (src/common/livery-design.js) as an extra option: plane.applyDesign(url) or
+  // setDesign(designFromJson(json, url), await loadLiveryAtlas(design)); setDesign(null) for the patterns again.
+  livery: { format: 'aeroweave-mask-v1', surfaces: LIVERY_SURFACES, assets: Object.keys(LIVERY_ASSETS), bodyID: true },
 };
 
 /**

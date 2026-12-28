@@ -123,6 +123,29 @@ harness and speed bar take the stripe color, the cage and risers the accent colo
 frame the base. Schemes: `AvioWeave`, `sunrise`, `high-vis`, `cross-country`, `forest` (`BOBBIN_PRESETS`). No tail
 number: paragliders and paramotors carry none.
 
+## Mask liveries (AeroWeave designs) on Needle
+
+Needle also takes AeroWeave mask liveries: a design folder with `livery.json` and four mask rectangles (wing
+2048 x 768, body 2048 x 512, nose 768 x 512, fin 1024 x 1024). It is an extra option on top of the patterns:
+
+```js
+import { buildNeedle, loadLiveryDesign, loadLiveryAtlas } from '@lewismoten/avioweave-hangar';
+const plane = buildNeedle();
+await plane.applyDesign('liveries/C09-Tailored-Tip/livery.json');   // or setDesign(design, await loadLiveryAtlas(design))
+plane.setDesign(null);                                               // back to the procedural pattern
+```
+
+- Paint = mask.r * primary + mask.g * accent + mask.b * base, worked out in linear color in the skin and surface
+  shaders. The masks go into one atlas texture (NoColorSpace, clamp-to-edge, with gutters so mipmaps never bleed).
+- UV islands in the design's source coordinates: wings and stabilizers (top and bottom, left and right) run root
+  (at the fuselage) to tip and leading to trailing edge; the cowling sides (`nose`) and the fuselage aft of the cowl
+  (`body`) run forward to aft and roof to keel; the fin and rudder run leading to trailing edge and tip to root. The
+  livery.json flips and screen edges are checked against these islands for every surface (test/livery-design.test.mjs).
+- Every triangle belongs to one island, so seams (nose to body, the wingtip caps, the fin root) never smear.
+- The registration moves into the design's `bodyID` box and is drawn on its own, so it reads left to right on both
+  sides. Parts a design does not cover (spinner trim, fairings, gear doors) take its base color.
+- All three levels of detail wear it. `MODELS.needle.paint.livery` declares the surfaces and assets.
+
 ## The shared paint system
 
 Every model wears paint the same way (`src/common/paint.js`):
@@ -151,10 +174,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.5.1
+npm install three github:lewismoten/avioweave-hangar#v0.5.2
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.5.1"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.5.2"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):

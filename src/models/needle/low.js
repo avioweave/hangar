@@ -15,18 +15,22 @@ import { bladeGeometry, tintBladeTips } from './prop.js';
 import { CANOPY_FRONT, CANOPY_REAR, CANOPY_SPLIT, CANOPY_SLIDE, hoodOffset, glassGeometry } from './canopy.js';
 import { mergeGeometries } from './lod.js';
 import { fixture } from './lights.js';
+import { addLiveryShader } from '../../common/livery-design.js';
+import { NOSE_END } from './livery-uv.js';
 
 const DEG = Math.PI / 180;
 const FIXED = { glass: 0x24303b, metal: 0xc9ced5, tire: 0x3c4046, dark: 0x2a2e33, lensClear: 0xdfe6ec, navRed: 0xc0241c, navGreen: 0x1f9a40, beaconRed: 0xb01a1a };
 const UV_WING = surfaceUV('wing'), UV_TAIL = surfaceUV('tail'), UV_FIN = surfaceUV('fin');
 
-export function buildLow({ trimTabColor = null } = {}) {
+export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
   const group = new THREE.Group(); group.name = 'needle-low';
   const anchors = {}, LAMP = {};
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.05 });
   const surf = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.05 });
   const tabMat = trimTabColor == null ? surf : new THREE.MeshStandardMaterial({ color: trimTabColor, roughness: 0.5 });
+  skin.userData.livery = 'skin'; surf.userData.livery = 'surface';   // mask liveries (livery-uv.js)
+  if (liveryU) { addLiveryShader(skin, liveryU); addLiveryShader(surf, liveryU); }
   const colored = [];   // { geometry, keys } for recoloring when the livery changes
   // give a geometry a color key ('spinner' or one of FIXED) and drop its uv
   const key = (g, k) => { g.deleteAttribute('uv'); g.userData.keys = new Array(g.attributes.position.count).fill(k); return g; };
@@ -39,7 +43,8 @@ export function buildLow({ trimTabColor = null } = {}) {
   const combine = (geos) => { const g = mergeGeometries(geos); g.userData.keys = geos.flatMap((x) => x.userData.keys); g.computeVertexNormals(); return paintable(g); };
 
   // ---- fuselage: 8 sides, 7 stations, capped at both ends, keeps the paint texture
-  const rings = Array.from({ length: 7 }, (_, i) => lerp(Z0, Z1, i / 6)).map((z) => Array.from({ length: 8 }, (_, j) => bodyPoint(z, (j / 8) * Math.PI * 2 + Math.PI / 8)));
+  // plus a ring at the cowl's aft edge (the nose / body seam of a mask livery)
+  const rings = [...Array.from({ length: 7 }, (_, i) => lerp(Z0, Z1, i / 6)), NOSE_END].sort((a, b) => a - b).map((z) => Array.from({ length: 8 }, (_, j) => bodyPoint(z, (j / 8) * Math.PI * 2 + Math.PI / 8)));
   const fuse = new THREE.Mesh(loft(rings, { capStart: true, capEnd: true, uv: paintUV }), skin); fuse.name = 'fuselage'; group.add(fuse);
 
   // ---- canopy and spinner: one vertex-colored mesh
@@ -184,5 +189,5 @@ export function buildLow({ trimTabColor = null } = {}) {
     for (const [name, on] of Object.entries(p.lit)) if (LAMP[name]) LAMP[name].glow.visible = !!on;
   }
 
-  return { group, anchors, lamps: LAMP, groundY, jacks: null, pose, setLivery, parts: { ...parts, rudder, tab, hood } };
+  return { group, anchors, lamps: LAMP, groundY, jacks: null, pose, setLivery, placeMarks: () => {}, parts: { ...parts, rudder, tab, hood } };
 }

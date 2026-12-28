@@ -62,7 +62,7 @@ const floorC = document.createElement('canvas'); floorC.width = floorC.height = 
 const fg = floorC.getContext('2d');
 const floorTex = new THREE.CanvasTexture(floorC); floorTex.colorSpace = THREE.SRGBColorSpace;
 const floor = new THREE.Mesh(new THREE.CircleGeometry(600, 96), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.9 }));
-floor.rotation.x = -Math.PI / 2; scene.add(floor);
+floor.rotation.x = -Math.PI / 2; floor.name = 'floor'; scene.add(floor);
 const placeFloor = () => { floor.position.y = plane.floorY ?? plane.groundY - 0.1; };
 placeFloor();
 function setNight(night) {

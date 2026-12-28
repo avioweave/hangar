@@ -1,0 +1,236 @@
+{
+  "id": "C09",
+  "name": "Tailored Tip",
+  "orientation": "Use an exterior view. Nose up for overhead and underside views. Left and right use the pilot perspective. For side views keep the aircraft upright.",
+  "collection": "Classic",
+  "series": "Stripes and cuffs",
+  "sourceName": "Canted Cuff",
+  "sourceFile": "09-Canted-Cuff.svg",
+  "colors": {
+    "primary": "#D71928",
+    "accent": "#1548AC",
+    "base": "#FFFFFF"
+  },
+  "assets": {
+    "wing": {
+      "width": 2048,
+      "height": 768,
+      "texture": "wing.png",
+      "mask": "wing-mask.png",
+      "vector": "wing.svg"
+    },
+    "fin": {
+      "width": 1024,
+      "height": 1024,
+      "texture": "fin.png",
+      "mask": "fin-mask.png",
+      "vector": "fin.svg"
+    },
+    "nose": {
+      "width": 768,
+      "height": 512,
+      "texture": "nose.png",
+      "mask": "nose-mask.png",
+      "vector": "nose.svg"
+    },
+    "body": {
+      "width": 2048,
+      "height": 512,
+      "texture": "body.png",
+      "mask": "body-mask.png",
+      "vector": "body.svg"
+    }
+  },
+  "surfaces": {
+    "wing.left.top": {
+      "asset": "wing",
+      "flipU": true,
+      "flipV": false,
+      "rotationDegrees": 0,
+      "screenEdges": [
+        "tip",
+        "root",
+        "leading",
+        "trailing"
+      ]
+    },
+    "wing.left.bottom": {
+      "asset": "wing",
+      "flipU": false,
+      "flipV": false,
+      "rotationDegrees": 0,
+      "screenEdges": [
+        "root",
+        "tip",
+        "leading",
+        "trailing"
+      ]
+    },
+    "horizontalStabilizer.left.top": {
+      "asset": "wing",
+      "flipU": true,
+      "flipV": false,
+      "rotationDegrees": 0,
+      "screenEdges": [
+        "tip",
+        "root",
+        "leading",
+        "trailing"
+      ]
+    },
+    "horizontalStabilizer.left.bottom": {
+      "asset": "wing",
+      "flipU": false,
+      "flipV": false,
+      "rotationDegrees": 0,
+      "screenEdges": [
+        "root",
+        "tip",
+        "leading",
+        "trailing"
+      ]
+    },
+    "nose.left": {
+      "asset": "nose",
+      "flipU": false,
+      "flipV": false,
+      "rotationDegrees": 0,
+      "screenEdges": [
+        "forward",
+        "aft",
+        "upper",
+        "lower"
+      ]
+    },
+    "body.left": {
+      "asset": "body",
+      "flipU": false,
+      "flipV": false,
+      "rotationDegrees": 0,
+      "screenEdges": [
+        "forward",
+        "aft",
+        "upper",
+        "lower"
+      ]
+    },
+    "fin.left": {
+      "asset": "fin",
+      "flipU": false,
+      "flipV": false,
+      "rotationDegrees": 0,
+      "screenEdges": [
+        "forward",
+        "aft",
+        "upper",
+        "lower"
+      ]
+    },
+    "wing.right.top": {
+      "asset": "wing",
+      "flipU": false,
+      "flipV": false,
+      "rotationDegrees": 0,
+      "screenEdges": [
+        "root",
+        "tip",
+        "leading",
+        "trailing"
+      ]
+    },
+    "wing.right.bottom": {
+      "asset": "wing",
+      "flipU": true,
+      "flipV": false,
+      "rotationDegrees": 0,
+      "screenEdges": [
+        "tip",
+        "root",
+        "leading",
+        "trailing"
+      ]
+    },
+    "horizontalStabilizer.right.top": {
+      "asset": "wing",
+      "flipU": false,
+      "flipV": false,
+      "rotationDegrees": 0,
+      "screenEdges": [
+        "root",
+        "tip",
+        "leading",
+        "trailing"
+      ]
+    },
+    "horizontalStabilizer.right.bottom": {
+      "asset": "wing",
+      "flipU": true,
+      "flipV": false,
+      "rotationDegrees": 0,
+      "screenEdges": [
+        "tip",
+        "root",
+        "leading",
+        "trailing"
+      ]
+    },
+    "nose.right": {
+      "asset": "nose",
+      "flipU": true,
+      "flipV": false,
+      "rotationDegrees": 0,
+      "screenEdges": [
+        "aft",
+        "forward",
+        "upper",
+        "lower"
+      ]
+    },
+    "body.right": {
+      "asset": "body",
+      "flipU": true,
+      "flipV": false,
+      "rotationDegrees": 0,
+      "screenEdges": [
+        "aft",
+        "forward",
+        "upper",
+        "lower"
+      ]
+    },
+    "fin.right": {
+      "asset": "fin",
+      "flipU": true,
+      "flipV": false,
+      "rotationDegrees": 0,
+      "screenEdges": [
+        "aft",
+        "forward",
+        "upper",
+        "lower"
+      ]
+    }
+  },
+  "coordinates": "Normalized screen UV, origin top left. Edges in left, right, top, bottom order. For each true flip sample 1 minus the output coordinate. Use the same transform on the mask.",
+  "mask": {
+    "R": "primary",
+    "G": "accent",
+    "B": "base",
+    "colorSpace": "linear data"
+  },
+  "bodyID": {
+    "left": [
+      0.46,
+      0.23,
+      0.81,
+      0.73
+    ],
+    "right": [
+      0.19,
+      0.23,
+      0.54,
+      0.73
+    ],
+    "format": "display UV [minU,minV,maxU,maxV]"
+  }
+}

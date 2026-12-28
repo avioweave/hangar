@@ -13,6 +13,8 @@ import { CANOPY_FRONT, CANOPY_REAR, CANOPY_SPLIT, CANOPY_SLIDE, hoodOffset, glas
 import { shimmerTexture, propDiscTexture, beamTexture, glowSprite, dimColor } from './textures.js';
 import { buildCabin } from './cabin.js';
 import { fixture } from './lights.js';
+import { addLiveryShader } from '../../common/livery-design.js';
+import { NOSE_END } from './livery-uv.js';
 import { mergeStill, mergeGeometries } from './lod.js';
 import { LIMITS } from './state.js';
 import { luminance } from './livery.js';
@@ -21,7 +23,7 @@ const UV_WING = surfaceUV('wing'), UV_TAIL = surfaceUV('tail'), UV_FIN = surface
 
 const DEG = Math.PI / 180;
 
-export function buildDetailed(D, { trimTabColor = null } = {}) {
+export function buildDetailed(D, { trimTabColor = null, liveryU = null } = {}) {
   const group = new THREE.Group();
   group.name = 'needle-' + D.name;
   const anchors = {};
@@ -57,6 +59,8 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
   // ---- fuselage (paint uv from the rest position, per the livery contract)
   const ringN = D.ringN, zs = [];
   for (let i = 0; i <= D.zSteps; i++) zs.push(lerp(Z0, Z1, i / D.zSteps));
+  // a ring exactly at the cowl's aft edge, so no triangle spans the nose and body islands of a mask livery
+  if (!zs.some((z) => Math.abs(z - NOSE_END) < 0.03)) { zs.push(NOSE_END); zs.sort((a, b) => a - b); }
   const rings = zs.map((z) => Array.from({ length: ringN }, (_, j) => bodyPoint(z, (j / ringN) * Math.PI * 2)));
   const fuseGeo = loft(rings, { capEnd: true, uv: paintUV });
   if (D.cabin) {
@@ -455,18 +459,32 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
 
   // ---- registration marks on both sides of the aft fuselage (between the wing and the stabilizer)
   const marks = [];
-  for (const side of [-1, 1]) {
-    const za = 0.75, zb = 2.6, h = 0.24, yc = (z) => { const q = section(z); return q.bot + (q.top - q.bot) * 0.42; };
+  // place = { za, zb, vc, h }: along the body from za to zb, centered vc of the way down from the roof (0) to the
+  // keel (1), h tall. The default sits between the wing and the stabilizer; a mask livery moves it into its body ID box.
+  const MARKS_DEFAULT = { za: 0.75, zb: 2.6, vc: 0.58, h: 0.24 };
+  const marksGeometry = (side, { za, zb, vc, h }) => {
+    const yc = (z) => { const q = section(z); return q.top - (q.top - q.bot) * vc; };
     const g = surfacePatch((u, v) => {
       const z = lerp(za, zb, u), y = yc(z) + (v - 0.5) * h;
       return new THREE.Vector3(side * (sideX(z, y) + 0.004), y, z);
     }, P(16), P(4));
     const uv = g.attributes.uv;   // u along the length; the right side reverses it so the text reads left to right
     if (side > 0) for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
-    const m = mesh(g, new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }), group, 'registration');
-    m.userData.keep = true;
+    return g;
+  };
+  for (const side of [-1, 1]) {
+    const m = mesh(marksGeometry(side, MARKS_DEFAULT), new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }), group, 'registration');
+    m.userData.keep = true; m.userData.side = side;
     marks.push(m);
   }
+  /** Move the registration (null = back to its usual place). */
+  function placeMarks(place) {
+    for (const m of marks) { const old = m.geometry; m.geometry = marksGeometry(m.userData.side, place || MARKS_DEFAULT); old.dispose(); }
+  }
+
+  // mask liveries (src/common/livery-design.js): the skin and the flying surfaces can paint from the design's masks
+  M.skin.userData.livery = 'skin'; M.surface.userData.livery = 'surface';
+  if (liveryU) { addLiveryShader(M.skin, liveryU); addLiveryShader(M.surface, liveryU); }
 
   if (D.merge) { mergeStill(group); mergeStill(jacks); }
 
@@ -530,5 +548,5 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
     inflate(p.boots);
   }
 
-  return { group, anchors, lamps: LAMP, groundY, jacks, pose, setLivery, materials: M, parts: { flaps, ailerons, elevators, rudder, tab, hood, boots, pitotGlow, shimmer } };
+  return { group, anchors, lamps: LAMP, groundY, jacks, pose, setLivery, placeMarks, materials: M, parts: { flaps, ailerons, elevators, rudder, tab, hood, boots, pitotGlow, shimmer } };
 }
