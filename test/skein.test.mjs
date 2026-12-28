@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { MODELS } from '../src/index.js';
 import { buildSkein } from '../src/models/skein/skein.js';
 import { ENVELOPE, BASKET, BURNER, MOUTH_Y, TOP_Y, envelopeVolume, envelopePoint, profileAt } from '../src/models/skein/shape.js';
-import { normSkeinState, stepFlight, restFlight, sightseeing, flightPhase, FLIGHT } from '../src/models/skein/state.js';
+import { normSkeinState, stepFlight, restFlight, sightseeing, pilotBalloon, flightPhase, FLIGHT } from '../src/models/skein/state.js';
 import { envelopePaintAt } from '../src/models/skein/paint.js';
 import { paintProblems } from '../src/common/paint.js';
 import { atlasFor } from '../src/common/livery-design.js';
@@ -141,4 +141,39 @@ test('the envelope stays above the mouth and inside its width; the registration 
   assert.equal(marks.length, 2); assert.ok(marks.every((m) => m.visible));
   const c = marks.map((m) => { m.geometry.computeBoundingBox(); return m.geometry.boundingBox.getCenter(V()); });
   assert.ok(c[0].x * c[1].x + c[0].z * c[1].z < 0, 'opposite sides');
+});
+
+// 0.8.2: Lewis: 'pressing down to open the parachute vent just fires off the burner', and during a G descent 'Space
+// doesn't affect descent and down does not increase descent'. The vent spills heat (sink faster), the burner heats
+// (climb / arrest a sink), and either one hands control back from the autopilot.
+const fly = (sim, ap, keys, secs, dt = 0.1, log) => {
+  let t = ap.t || 0, burned = 0;
+  for (let i = 0; i < secs / dt; i++, t += dt) {
+    const p = pilotBalloon(sim, { ...ap, t }, keys); ap.auto = p.auto; if (p.input.burner > 0) burned += dt;
+    sim = stepFlight(sim, p.input, dt); if (log && i % Math.round(1 / dt) === 0) log.push(sim.vs);
+  }
+  return { sim, burned, auto: ap.auto };
+};
+const cruiseAt60 = () => fly(restFlight(), { auto: true, target: 60 }, {}, 300).sim;
+test('controls (0.8.2): the vent held for 10 s sinks faster every second and never fires the burner; it takes over from the autopilot', () => {
+  const s0 = cruiseAt60(), log = [];
+  const r = fly(s0, { auto: true, target: 60 }, { vent: 1 }, 10, 0.1, log);
+  assert.equal(r.burned, 0, 'the burner never fires while the vent is pulled');
+  assert.equal(r.auto, false, 'manual control');
+  for (let i = 2; i < log.length; i++) assert.ok(log[i] < log[i - 1], `vs keeps falling: ${log.map((v) => v.toFixed(2)).join(' ')}`);
+  assert.ok(r.sim.vs < s0.vs - 2 && r.sim.vs < -2, `vent 10 s: ${s0.vs.toFixed(2)} -> ${r.sim.vs.toFixed(2)} m/s`);
+  console.log(`# vent 10 s from cruise: vs ${s0.vs.toFixed(2)} -> ${r.sim.vs.toFixed(2)} m/s (burner ${r.burned} s)`);
+});
+test('controls (0.8.2): during a G descent the burner arrests the sink and climbs; the vent sinks faster than the autopilot alone', () => {
+  const d = fly(cruiseAt60(), { auto: true, target: 0 }, {}, 25).sim;
+  assert.ok(d.vs < -0.5, `G descent: ${d.vs.toFixed(2)} m/s`);
+  const burn = fly(d, { auto: true, target: 0 }, { burner: 1 }, 10), alone = fly(d, { auto: true, target: 0 }, {}, 10), vent = fly(d, { auto: true, target: 0 }, { vent: 1 }, 10);
+  assert.equal(burn.auto, false, 'Space takes over from the autopilot');
+  assert.ok(burn.sim.vs > d.vs + 2 && burn.sim.vs > 0, `burner 10 s in a descent: ${d.vs.toFixed(2)} -> ${burn.sim.vs.toFixed(2)} m/s`);
+  assert.ok(vent.sim.vs < alone.sim.vs - 1.5, `vent ${vent.sim.vs.toFixed(2)} vs autopilot alone ${alone.sim.vs.toFixed(2)} m/s`);
+  assert.equal(alone.auto, true, 'no key: the autopilot keeps flying');
+  assert.equal(flightPhase(burn.sim, 0, true), 'climbing', 'the readout says climbing, not descending');
+  console.log(`# G descent ${d.vs.toFixed(2)} m/s; +burner 10 s ${burn.sim.vs.toFixed(2)}; +vent 10 s ${vent.sim.vs.toFixed(2)}; autopilot alone ${alone.sim.vs.toFixed(2)}`);
+  // the turning vents only yaw: the autopilot stays on
+  assert.equal(pilotBalloon(d, { auto: true, target: 0 }, { turn: 1 }).auto, true);
 });

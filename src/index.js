@@ -27,7 +27,7 @@ export {
   invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
   thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
 } from './common/livery-catalog.js';
-export const VERSION = '0.8.1';
+export const VERSION = '0.8.2';
 export { SCHEME_FORMAT, SCHEME_VERSION, SchemeError, parseColorText, colorHex, schemeOf, schemeToString, schemeToJson, parseScheme, applyScheme, schemeToParam, schemeFromUrl } from './common/scheme.js';
 export { findPreset } from './common/paint.js';
 
@@ -152,7 +152,7 @@ export { normTattingState, restTatting, stepTatting, wingAngles, VARIANTS as TAT
 export { drawSail, TATTING_LOD_DISTANCES } from './models/tatting/tatting.js';
 export { WING as TATTING_WING, wingArea, noseAngle } from './models/tatting/shape.js';
 export { SKEIN_PAINT, SKEIN_PRESETS, ENVELOPE_PATTERNS, CROWN_PATTERNS, envelopePaintAt } from './models/skein/paint.js';
-export { normSkeinState, restSkein, stepSkein, stepFlight, restFlight, sightseeing, flightPhase, FLIGHT as SKEIN_FLIGHT } from './models/skein/state.js';
+export { normSkeinState, restSkein, stepSkein, stepFlight, restFlight, sightseeing, pilotBalloon, flightPhase, FLIGHT as SKEIN_FLIGHT } from './models/skein/state.js';
 export { drawEnvelope, SKEIN_LOD_DISTANCES } from './models/skein/skein.js';
 export { ENVELOPE, BASKET, envelopeVolume } from './models/skein/shape.js';   // foot takeoff and landing (0.6.8)
 export { DARNER_PAINT, DARNER_PRESETS, ENVELOPE_PATTERNS as DARNER_PATTERNS, FIN_PATTERNS, envelopePaintAt as darnerPaintAt } from './models/darner/paint.js';
