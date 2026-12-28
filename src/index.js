@@ -10,8 +10,10 @@ import { MODES } from './models/needle/state.js';
 import { LIVERY_PATTERNS, WING_PATTERNS, LIVERY_PRESETS } from './models/needle/livery.js';
 import { buildWhorl } from './models/whorl/whorl.js';
 import { WHORL_PAINT } from './models/whorl/paint.js';
+import { buildBobbin } from './models/bobbin/bobbin.js';
+import { BOBBIN_PAINT } from './models/bobbin/paint.js';
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 
 /** Needle's paint, declared for the shared paint system (src/common/paint.js). */
 export const NEEDLE_PAINT = {
@@ -55,6 +57,14 @@ export const MODELS = {
     paint: WHORL_PAINT,
     build: buildWhorl,
   },
+  bobbin: {
+    name: 'Bobbin',
+    kind: 'paraglider',
+    modes: MODES,
+    description: 'A generic paraglider: an arched ram-air canopy with open cells, cascading lines, a pilot in a pod harness and an optional paramotor with a round cage.',
+    paint: BOBBIN_PAINT,
+    build: buildBobbin,
+  },
 };
 
 /** Build a model by id (see MODELS). */
@@ -64,7 +74,7 @@ export function buildModel(id, options) {
   return m.build(options);
 }
 
-export { buildNeedle, buildWhorl };
+export { buildNeedle, buildWhorl, buildBobbin };
 /** The name the device demos used before the hangar existed; same function as buildNeedle. */
 export const buildRetractablePlane = buildNeedle;
 
@@ -86,3 +96,6 @@ export { WHORL_PAINT, WHORL_PATTERNS, WHORL_PRESETS, TIP_PATTERNS, TIP_COLORS } 
 export {
   ROTOR, SEARCHLIGHT, normWhorlState, restWhorl, stepWhorl, rotorRpm, coning, discTilt, searchlightAngles, rotorBlur,
 } from './models/whorl/state.js';
+export { BOBBIN_PAINT, BOBBIN_PRESETS, CANOPY_PATTERNS, UNDERSIDE_PATTERNS, CELLS, canopyPaintAt } from './models/bobbin/paint.js';
+export { normBobbinState, restBobbin, stepBobbin, attitude, brakeDrop, propBlur, LIMITS as BOBBIN_LIMITS } from './models/bobbin/state.js';
+export { drawCanopy, BOBBIN_LOD_DISTANCES } from './models/bobbin/bobbin.js';

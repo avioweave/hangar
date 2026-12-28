@@ -1,11 +1,11 @@
 // main.js - the AvioWeave Hangar demo: one model in a hangar, picked from the Model list and driven only by the
 // keyboard (keys.js), with a Sim / Demo mode switch, an indicator bar, paint pickers and a level-of-detail panel beside
-// the view. Not wired to any hardware. #whorl in the address opens that model.
+// the view. Not wired to any hardware. #whorl or #bobbin in the address opens that model.
 // Test hooks: window.demo = { plane, model, setModel(id), state, render(dt), stop(), start(), camera, orbit, target,
 // setDistance(m), setView(name), stats() }.
 import * as THREE from 'three';
 import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isMadeUpRegistration, VERSION } from '../src/index.js';
-import { LEGENDS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, FLAP_NOTCHES } from './keys.js';
+import { LEGENDS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, FLAP_NOTCHES } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
@@ -100,6 +100,14 @@ const VIEW_SPOTS = {
     quarter: { target: [0, 1.4, 1.2], az: -2.35, el: 0.28, dist: 14.5 },       // the whole helicopter, front left
     top: { target: [0, 1.5, 1.0], az: 0.0001, el: 1.45, dist: 22 },
   },
+  bobbin: {
+    pilot: { target: [0, 1.0, 0], az: -2.4, el: 0.2, dist: 3.6 },           // pilot, harness, risers
+    lines: { target: [0, 4.2, 0], az: -1.9, el: 0.05, dist: 10 },           // the suspension lines fanning out
+    canopy: { target: [0, 7.0, 0.3], az: -2.8, el: -0.05, dist: 9 },        // the wing from below: cells, mouths
+    motor: { target: [0, 1.1, 0.5], az: -0.6, el: 0.25, dist: 3.4 },        // paramotor, prop and cage from behind
+    quarter: { target: [0, 4.4, 0.3], az: -2.45, el: 0.16, dist: 19.5 },    // the whole glider, front left
+    top: { target: [0, 5, 0.3], az: 0.0001, el: 1.45, dist: 24 },
+  },
 };
 const spots = () => VIEW_SPOTS[modelId];
 function placeCamera() {
@@ -161,6 +169,9 @@ function simulate(dt) {
   } else if (modelId === 'whorl') {
     // the turbine spools the rotor up to 100 % in about 8 s; switched off, it coasts down over about 20 s
     sim.rotor = approach(sim.rotor, state.engine ? 1 : 0, state.engine ? dt / 8 : dt / 20);
+  } else {
+    if (state.engine && state.paramotor) { sim.crank += dt; sim.rpm = sim.crank < 0.6 ? 500 : approach(Math.max(sim.rpm, 900), 2500, 1500 * dt); }   // pull start, then the propeller runs up
+    else { sim.crank = 0; sim.rpm = approach(sim.rpm, 0, 1200 * dt); }
   }
 }
 function planeState() {
@@ -168,6 +179,9 @@ function planeState() {
   if (modelId === 'whorl') {
     return { rotor: sim.rotor, lights: { ...state.lights }, blink: true, avionics: state.avionics, cabinBright, controls: controlsFrom(state.held),
       doors: state.doors ? 1 : 0, pilotDoors: state.pilotDoors ? 1 : 0, searchlight: { pan: state.aimPan, tilt: state.aimTilt } };
+  }
+  if (modelId === 'bobbin') {
+    return { ...wingControlsFrom(state.held), rpm: sim.rpm, paramotor: state.paramotor, lights: { ...state.lights }, blink: true };
   }
   return {
     gear: { nose: sim.gear, left: sim.gear, right: sim.gear }, rpm: sim.rpm, lights: { ...state.lights }, blink: true,
@@ -178,7 +192,7 @@ function planeState() {
 }
 
 // ---- visual mode: sim (realistic only) or demo (visuals that explain)
-const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what the real one shows' }, demo: 'extra visuals that explain' };
+const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what the real one shows', bobbin: 'what the real one shows' }, demo: 'extra visuals that explain' };
 function applyMode() {
   for (const p of planes()) p.setMode(state.mode);
   $('modeSim').checked = state.mode === 'sim'; $('modeDemo').checked = state.mode === 'demo';
@@ -317,6 +331,18 @@ function statusOf(a) {
       default: return ['', false];
     }
   }
+  if (modelId === 'bobbin') {
+    const w = wingControlsFrom(state.held);
+    switch (a) {
+      case 'engine': return [!state.paramotor ? 'no motor' : sim.rpm > 0 ? `${Math.round(sim.rpm)} rpm` : 'off', state.engine && state.paramotor];
+      case 'paramotor': return [state.paramotor ? 'fitted' : 'free flight', state.paramotor];
+      case 'brakeLeft': return [w.brakes.left ? 'pulled' : 'up', !!w.brakes.left];
+      case 'brakeRight': return [w.brakes.right ? 'pulled' : 'up', !!w.brakes.right];
+      case 'flare': return [w.brakes.left && w.brakes.right ? 'flare' : '', !!(w.brakes.left && w.brakes.right)];
+      case 'speedbar': return [w.speedbar ? 'pushed' : 'off', !!w.speedbar];
+      default: return ['', false];
+    }
+  }
   switch (a) {
     case 'engine': return [sim.rpm > 0 ? `${Math.round(sim.rpm)} rpm` : 'off', state.engine];
     case 'gear': return [sim.gear === 1 ? 'down' : sim.gear === 0 ? 'up' : 'moving', sim.gear === 1];
@@ -329,10 +355,11 @@ function statusOf(a) {
     default: return ['', false];
   }
 }
-// the indicator bar: Needle's elevator trim, Whorl's searchlight turn
-const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'] };
+// the indicator bar: Needle's elevator trim, Whorl's searchlight turn, Bobbin's brakes (left - right)
+const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'], bobbin: ['L BRAKE', 'R BRAKE', 'Brakes: left and right arrows'] };
 function barValue() {
   if (modelId === 'whorl') return plane.view.searchlight.pan;
+  if (modelId === 'bobbin') { const b = plane.view.brakes; return b.right - b.left; }
   return state.trim;
 }
 const lodBody = $('lodTable').tBodies[0];

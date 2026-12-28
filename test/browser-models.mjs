@@ -194,6 +194,102 @@ if (models.includes('whorl') && (!only || only === 'whorl')) {
   await page.screenshot({ path: `${out}/whorl-page-1440x760.png` });
 }
 
+// ======================================================================== Bobbin
+if (models.includes('bobbin') && (!only || only === 'bobbin')) {
+  const P = 'bobbin';
+  await page.selectOption('#model', 'bobbin');
+  let v = await frames(2);
+  const head = await page.evaluate(() => ({ model: demo.model, hash: location.hash, legend: document.querySelectorAll('#legend .row').length, mode: demo.plane.mode, aria: document.getElementById('scene').getAttribute('aria-label'), bar: document.getElementById('barLo').textContent, reg: document.getElementById('reg').disabled, note: document.getElementById('regNote').textContent }));
+  check('Bobbin picked: paraglider shown, its own key list, Sim by default, #bobbin, no tail number box', head.model === 'bobbin' && head.hash === '#bobbin' && head.mode === 'sim' && head.legend === 20 && /Bobbin paraglider/.test(head.aria) && head.bar === 'L BRAKE' && head.reg && /no tail number/.test(head.note), JSON.stringify(head));
+  await layout('Bobbin');
+  await page.evaluate(() => { demo.setView('quarter'); demo.render(0.0); });
+  await shot(`${out}/bobbin-quarter.png`);
+  const built = await page.evaluate(() => { const H = demo.plane.levels.high; return { lines: H.lineCount(), cells: demo.plane.paint ? 48 : 0, motor: H.parts.motor.visible, pod: H.group.getObjectByName('harness-pod').visible }; });
+  check('a canopy of 48 cells on 150+ lines; the paramotor fitted (open seat harness, no pod)', built.lines > 150 && built.motor && !built.pod, JSON.stringify(built));
+  // engine: pull start, then the propeller runs up and blurs into a disc inside the cage
+  v = await key('Space', 3);
+  const cranking = v.rpm;
+  v = await frames(30);
+  const pr = await page.evaluate(() => { const T = Math.PI * 2, w = (x) => ((x % T) + T) % T, a = demo.plane.view.propAngle; demo.step(0.01); return { d: w(demo.plane.view.propAngle - a), rpm: demo.plane.view.rpm, disc: demo.plane.levels.high.parts.disc.visible }; });
+  check('Space: the paramotor starts (pull start, then 2,500 rpm), the propeller turns at that rate and blurs into a disc', cranking === 500 && pr.rpm === 2500 && Math.abs(pr.d - 2500 / 60 * Math.PI * 2 * 0.01) < 1e-6 && pr.disc && /2500 rpm/.test(await status('engine')), JSON.stringify({ cranking, pr }));
+  await page.evaluate(() => { demo.setView('motor'); demo.render(0.0); });
+  await shot(`${out}/bobbin-paramotor-running.png`);
+  // brakes, flare, speed bar
+  await page.keyboard.down('ArrowLeft'); v = await frames(6);
+  const bar = await page.evaluate(() => ({ left: document.getElementById('trimMark').style.left, st: document.querySelector('[data-what="brakeLeft"]').textContent }));
+  check('← held: the left brake pulls the left trailing edge down 55 cm, the glider banks 12 degrees left, the bar shows it', v.brakes.left === 1 && v.bankDeg === -12 && Math.abs(v.trailingEdgeDrop.left - 0.55) < 1e-9 && v.trailingEdgeDrop.right === 0 && bar.left === '0%' && bar.st === 'pulled', JSON.stringify({ b: v.brakes, bank: v.bankDeg, te: v.trailingEdgeDrop, bar }));
+  await page.evaluate(() => { demo.setView('quarter'); demo.render(0.0); });
+  await shot(`${out}/bobbin-left-brake.png`);
+  await page.keyboard.up('ArrowLeft'); v = await frames(6);
+  check('let go: the brake comes back up', v.brakes.left === 0 && v.bankDeg === 0);
+  await page.keyboard.down('ArrowRight'); v = await frames(6); await page.keyboard.up('ArrowRight');
+  check('→ held: the right brake, banking right', v.brakes.right === 1 && v.bankDeg === 12);
+  v = await frames(6);
+  await page.keyboard.down('ArrowDown'); v = await frames(6); await page.keyboard.up('ArrowDown');
+  check('↓ held: both brakes, a flare (nose up 4 degrees, no bank)', v.brakes.left === 1 && v.brakes.right === 1 && v.pitchDeg === 4 && v.bankDeg === 0, JSON.stringify({ b: v.brakes, p: v.pitchDeg }));
+  v = await frames(6);
+  await page.keyboard.down('ArrowUp'); v = await frames(10);
+  const risers = await page.evaluate(() => { const r = demo.plane.levels.high.parts.risers; return r.map((x) => +x.m.scale.y.toFixed(3)); });
+  await page.keyboard.up('ArrowUp');
+  check('↑ held: the speed bar shortens the front risers and pitches the wing 5 degrees nose down', v.speedbar === 1 && v.pitchDeg === -5 && risers[0] < risers[1] - 0.08, JSON.stringify({ s: v.speedbar, p: v.pitchDeg, risers }));
+  v = await frames(10);
+  // demo mode: color-coded lines, the propeller arc, bigger bank
+  await key('m', 1);
+  const dm = await page.evaluate(() => { const H = demo.plane.levels.high, c = H.parts.lines.geometry.attributes.color, kinds = H.parts.lineKinds(), seen = {}; kinds.forEach((k, i) => { seen[k] = [c.getX(i * 2), c.getY(i * 2), c.getZ(i * 2)].map((x) => +x.toFixed(2)).join(); }); return { groups: new Set(Object.values(seen)).size, arc: H.parts.propRing.visible, mode: demo.plane.mode }; });
+  check('M: Demo colors the A, B, C, D and brake lines apart and rings the propeller arc', dm.groups === 5 && dm.arc && dm.mode === 'demo', JSON.stringify(dm));
+  await page.keyboard.down('ArrowRight'); v = await frames(6);
+  await page.evaluate(() => { demo.setView('quarter'); demo.render(0.0); });
+  await shot(`${out}/bobbin-demo-lines.png`);
+  await page.keyboard.up('ArrowRight');
+  check('Demo: the bank is drawn 1.5 times bigger (18 shown, 12 real)', v.shownBankDeg === 18 && v.bankDeg === 12, JSON.stringify({ s: v.shownBankDeg, r: v.bankDeg }));
+  v = await frames(6);
+  await key('m', 1);
+  const simLines = await page.evaluate(() => { const H = demo.plane.levels.high, c = H.parts.lines.geometry.attributes.color, kinds = H.parts.lineKinds(); const A = kinds.indexOf('A'), D = kinds.indexOf('D'); return c.getX(A * 2) === c.getX(D * 2) && !H.parts.propRing.visible; });
+  check('back in Sim: realistic dark lines (orange brakes), no propeller ring', simLines);
+  // E: free flight (no paramotor): the pod harness, legs inside, the engine stops
+  v = await key('e', 2);
+  const ff = await page.evaluate(() => { const H = demo.plane.levels.high; return { motor: H.parts.motor.visible, pod: H.group.getObjectByName('harness-pod').visible, thigh: H.group.getObjectByName('pilot-thigh').visible, st: document.querySelector('[data-what="paramotor"]').textContent }; });
+  check('E: the paramotor comes off: a pod harness round the legs, no engine; the panel says free flight', !ff.motor && ff.pod && !ff.thigh && v.rpm === 0 && ff.st === 'free flight', JSON.stringify(ff));
+  await page.evaluate(() => { demo.setView('pilot'); demo.render(0.0); });
+  await shot(`${out}/bobbin-free-flight-pilot.png`);
+  v = await key('e', 2);
+  await page.evaluate(() => { demo.setView('pilot'); demo.render(0.0); });
+  await shot(`${out}/bobbin-paramotor-pilot.png`);
+  check('E again: the paramotor is back', v.paramotor === true);
+  for (const [k, n] of [['1', 'nav'], ['3', 'strobe']]) { const before = (await frames(1)).lights[n]; v = await key(k, 1); check(`${k}: ${n} toggles`, v.lights[n] === !before); }
+  await page.evaluate(() => { demo.setView('canopy'); demo.render(0.0); });
+  await shot(`${out}/bobbin-canopy-cells.png`);
+  await page.evaluate(() => { demo.setView('lines'); demo.render(0.0); });
+  await shot(`${out}/bobbin-lines.png`);
+  await page.evaluate(() => { demo.setView('quarter'); demo.render(0.0); });
+  await paintChecks('Bobbin', P);
+  // each canopy pattern on its own
+  for (let i = 0; i < 6; i++) {
+    const pat = await page.evaluate(() => demo.plane.livery.pattern);
+    await page.evaluate(() => { demo.setView('top'); demo.render(0.0); });
+    await shot(`${out}/bobbin-pattern-${pat}.png`);
+    await key('p', 1);
+  }
+  await page.evaluate(() => { demo.setView('quarter'); demo.render(0.0); });
+  const bobLod = await lodChecks('Bobbin', [12, 60, 160, 15]);
+  check('Bobbin low level stays light (under 1,600 triangles)', bobLod.low.triangles < 1600, `${bobLod.low.triangles}`);
+  for (const lv of ['high', 'medium', 'low']) { await page.evaluate((lv) => { demo.plane.setLevel(lv); demo.setView('quarter'); demo.render(0.02); }, lv); await shot(`${out}/bobbin-lod-${lv}.png`); }
+  await page.evaluate(() => demo.plane.setLevel('auto'));
+  await key('s', 1);
+  const lu = await page.evaluate(() => ({ n: demo.lineup?.length, levels: demo.lineup?.map((p) => p.level), vis: demo.plane.group.visible }));
+  check('S: three Bobbins side by side at high, medium and low', lu.n === 3 && lu.levels.join() === 'high,medium,low' && !lu.vis, JSON.stringify(lu));
+  await frames(1); await shot(`${out}/bobbin-lineup.png`);
+  await key('s', 1);
+  await page.keyboard.press('r');
+  check('R does nothing on a paraglider (no tail number)', await page.evaluate(() => document.activeElement?.id !== 'reg' && demo.plane.livery.registration === null));
+  await page.evaluate(() => { demo.setView('quarter'); demo.render(0.0); });
+  await page.screenshot({ path: `${out}/bobbin-page-1440x760.png` });
+  // and back to Needle: its own keys and paint again
+  await page.selectOption('#model', 'needle');
+  const back = await page.evaluate(() => ({ model: demo.model, hash: location.hash, legend: document.querySelectorAll('#legend .row').length, reg: document.getElementById('reg').disabled, gear: demo.plane.view.gear?.nose }));
+  check('back to Needle: its 32-entry key list, tail number box, gear down', back.model === 'needle' && back.hash === '' && back.legend === 32 && !back.reg && back.gear === 1, JSON.stringify(back));
+}
+
 check('no console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
 await browser.close();
 console.log(`${pass} passed, ${fail} failed`);

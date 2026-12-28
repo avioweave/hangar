@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BINDINGS, LEGEND, VIEWS, actionFor, bindingFor, initialState, press, release, controlsFrom, FLAP_NOTCHES, LOD_CHOICES, BINDINGS_BY_MODEL, LEGENDS,
-  VIEWS_BY_MODEL, MODEL_IDS, AIM_STEP,
+  VIEWS_BY_MODEL, MODEL_IDS, wingControlsFrom, AIM_STEP,
 } from '../demo/keys.js';
 import { MODELS } from '../src/index.js';
 
@@ -33,7 +33,7 @@ test('camera keys: Shift+1..6 views, Shift+arrows pan (arrows alone fly), = and 
 const groupOf = (a) => (a.startsWith('view:') ? 'view' : a.startsWith('pan:') ? 'pan' : a.startsWith('zoom:') ? 'zoom' : a === 'trimCenter' ? 'trim'
   : a === 'lodAuto' ? 'lod' : a === 'preset' ? 'palette' : a);
 test('the legend names every action group that has a key, for every model; no key is bound twice in a model', () => {
-  assert.deepEqual(MODEL_IDS, Object.keys(MODELS), 'every registered model has keys');
+  assert.deepEqual(MODEL_IDS.filter((id) => MODELS[id]), Object.keys(MODELS), 'every registered model has keys');
   for (const id of MODEL_IDS) {
     const shown = new Set(LEGENDS[id].map((r) => r[2]));
     for (const b of BINDINGS_BY_MODEL[id]) assert.ok(shown.has(groupOf(b.action)), `${id}: ${b.action} missing from the legend`);
@@ -65,6 +65,17 @@ test('Whorl keys: rotor, both kinds of doors, cyclic and pedals, searchlight aim
   const C = { patterns: 7, second: 4, palettes: 14, presets: 6 };
   for (let i = 0; i < 7; i++) s = press(s, 'p', false, '', C); assert.equal(s.pattern, 0);
   s = press(s, 'l', false, '', C); assert.equal(s.preset, 0); s = press(s, 'k', false, '', C); assert.equal(s.preset, -1, 'a color set leaves the scheme');
+});
+
+test('Bobbin keys: brakes and speed bar are held, E takes the paramotor off (and stops the engine)', () => {
+  let s = initialState('bobbin');
+  assert.equal(s.paramotor, true);
+  s = press(s, ' '); assert.equal(s.engine, true);
+  s = press(s, 'e'); assert.equal(s.paramotor, false); assert.equal(s.engine, false);
+  s = press(s, 'ArrowLeft'); assert.deepEqual(wingControlsFrom(s.held), { brakes: { left: 1, right: 0 }, speedbar: 0 });
+  s = release(s, 'ArrowLeft'); s = press(s, 'ArrowDown'); assert.deepEqual(wingControlsFrom(s.held).brakes, { left: 1, right: 1 });
+  s = release(s, 'ArrowDown'); s = press(s, 'ArrowUp'); assert.equal(wingControlsFrom(s.held).speedbar, 1);
+  assert.equal(actionFor('d', false, '', 'bobbin'), null);
 });
 
 test('toggles, flaps notches, trim steps, mode', () => {

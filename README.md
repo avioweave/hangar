@@ -22,13 +22,13 @@ dependency: you bring your own copy).
 | --- | --- | --- | --- |
 | `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a one-piece bubble canopy that slides back over a two-seat side-by-side cockpit, wheel fairings, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, a rounded cowl with two air intakes beside a round spinner, a sculpted two-blade propeller, every outside light, a lit cabin with seats, pitot heat, inflating de-ice boots and propeller heat. Sim and demo modes. Three levels of detail. | Ready (0.3.1) |
 | `whorl` | **Whorl** | A generic light single-engine helicopter: a three-blade main rotor and a two-blade tail rotor that turn at the rate you ask (`rotor`), blades that droop at rest and cone up at speed, a disc you tilt with the cyclic, skids, a cabin with hinged pilot doors and sliding cabin doors, seats and a panel inside, nav lights, two beacons, strobes, a landing light and a steerable searchlight that lights a spot on the ground. Rescue, medical, police, news and private paint schemes (generic). Sim and demo modes. Three levels of detail. | Ready (0.4.0) |
+| `bobbin` | **Bobbin** | A generic paraglider: an arched ram-air canopy with 48 cells (puffed between the ribs, open cell mouths at the front), suspension lines cascading in A, B, C and D rows down to four risers, brake lines to the pilot's hands, a speed bar, a pilot seated in a harness (a pod harness in free flight) and an optional paramotor: back-mounted engine, fuel tank, two-blade propeller and a round cage with a net. Brakes bend the trailing edge and bank the glider; the speed bar shortens the front risers. Canopy patterns: alternating cells, colored tips, sunburst, chevrons and more. Sim and demo modes. Three levels of detail. | Ready (0.5.0) |
 | `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
 
 ### Planned models
 
 Not built yet; all working names and generic designs. Each name comes from thread, spinning or weaving.
 
-- **Bobbin**: a paraglider (not built yet).
 - **Twine**: a two-wing (biplane) trainer of the kind flown in the 1940s.
 - **Heddle**: a tilt-rotor that takes off straight up, then tips its rotors forward to fly like an airplane.
 - **Silk**: a sailplane (a glider with long, thin wings and no engine).
@@ -83,6 +83,46 @@ patterns in Needle's paint layout); blade tips `white-tips`, `yellow-tips`, `str
 `AvioWeave` (default), `rescue`, `medical`, `police`, `news` and `private` (`WHORL_PRESETS`). They are generic
 colors and patterns only: no operator names, words or logos.
 
+## Bobbin, the paraglider
+
+```js
+import { buildBobbin, BOBBIN_PRESETS } from '@lewismoten/avioweave-hangar';
+const glider = buildBobbin({ ...BOBBIN_PRESETS[1], paramotor: true });   // the sunrise scheme, with a paramotor
+scene.add(glider.group);                                                  // shown flying; the floor is y = 0
+glider.update({ brakes: { left: 0, right: 0.3 }, speedbar: 0, rpm: 2400, lights: { strobe: true }, blink: true }, dt);
+```
+
+| Field | Range | Default | Notes |
+| --- | --- | --- | --- |
+| `brakes` | a number or `{ left, right }` 0..1 | 0 | Pulls that side's trailing edge down (up to 55 cm at the outer part) and banks the glider up to 12 degrees that way; both together flare (nose up 4 degrees). The pilot's hands follow the handles. |
+| `speedbar` | 0..1 | 0 | Shortens the front risers 12 cm and pitches the wing 5 degrees nose down; the bar moves forward under the feet. |
+| `rpm` | 0..2700 | 0 | The paramotor's propeller; it blurs into a disc above about 1,000 rpm. |
+| `paramotor` | true/false | true | Back-mounted engine, tank, propeller and cage; without it the pilot flies a pod harness (also `setParamotor(on)` and the `paramotor` build option). |
+| `lights` | `{ nav, strobe }` | off | Small red and green lights on the cage sides and a strobe on top (on the harness and helmet without a motor). |
+| `blink`, `instant` | | | As for Needle. |
+
+`view` adds `brakes`, `speedbar`, `bankDeg`, `pitchDeg`, `shownBankDeg`, `shownPitchDeg`, `trailingEdgeDrop`
+(`{ left, right }` meters), `rpm`, `propAngle`, `propDisc` and `paramotor`. Demo mode colors the line groups (A red,
+B yellow, C cyan, D green, brakes orange), rings the propeller's arc while it turns and banks and pitches 1.5 times
+further; sim mode (the default) has dark lines with orange brake lines, as real ones are. The wing is 9.4 m across
+(about 11.5 m laid flat) and the top of the canopy is 8.4 m up.
+
+| Level | Triangles | Draw calls | What it has |
+| --- | --- | --- | --- |
+| `high` | ~22,600 | ~65 | 193 rings across the span with every cell puffed out, 152 lines in cascades, a detailed pilot with visor, harness shells and reserve, engine fins and exhaust, a two-ring cage with spokes and net. |
+| `medium` | ~6,800 | ~38 | Half the rings (cells still puffed), 80 lines, a simpler pilot, fewer spokes; still parts merged. |
+| `low` | ~1,500 | ~33 | Twelve rings and a coarse airfoil wearing the same picture, 18 lines, a blocky pilot and a plain cage; it still banks, brakes and spins its propeller. |
+
+Lines are drawn as one `THREE.LineSegments` per level (thin, like real lines); `lodStats()` counts meshes and sprites,
+so the lines add one draw call that is not in the table. Medium starts at 40 m and low at 110 m
+(`BOBBIN_LOD_DISTANCES`): the glider is big.
+
+Paint: canopy patterns `avioweave` (default), `alternating`, `tips`, `sunburst`, `chevrons`, `two-tone`, painted cell
+by cell on all 48 cells (`canopyPaintAt`, `drawCanopy`); the underside `matching`, `plain` or `reversed`. The
+harness and speed bar take the stripe color, the cage and risers the accent color, the canopy, helmet and paramotor
+frame the base. Schemes: `AvioWeave`, `sunrise`, `high-vis`, `cross-country`, `forest` (`BOBBIN_PRESETS`). No tail
+number: paragliders and paramotors carry none.
+
 ## The shared paint system
 
 Every model wears paint the same way (`src/common/paint.js`):
@@ -93,7 +133,7 @@ Every model wears paint the same way (`src/common/paint.js`):
 - One shared list of color sets (`PALETTES`, the same fourteen as `LIVERY_PALETTES`): 'next color set' steps through
   the same list on every model.
 - `MODELS[id].paint` declares `roles` (which parts take each role), `patterns`, `second` (`{ label, patterns }`:
-  Needle's wings, Whorl's blade tips), `presets` (named schemes) and `registration`. `paintProblems(decl)` checks one;
+  Needle's wings, Whorl's blade tips, Bobbin's underside), `presets` (named schemes) and `registration`. `paintProblems(decl)` checks one;
   `normModelLivery(decl, livery)` fills in a livery for it; a built model's `paintParts()` lists the meshes that take
   each role.
 - Side patterns (`SIDE_PATTERNS`, `sideBands`, `sidePaintAt`, `drawSidePaint`): Needle's six plus `checker-band` and
@@ -111,10 +151,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.4.0
+npm install three github:lewismoten/avioweave-hangar#v0.5.0
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.4.0"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.5.0"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -313,7 +353,7 @@ Guidance:
 ## The demo
 
 `index.html` + `demo/` (GitHub Pages friendly, no build step). One model in a hangar, picked from the **Model** list
-(or `#whorl` in the address), driven only by the keyboard and not wired to any hardware. Each model has its own key
+(or `#whorl` / `#bobbin` in the address), driven only by the keyboard and not wired to any hardware. Each model has its own key
 list in the side panel; Needle's keys:
 
 | Key | Does |
@@ -351,6 +391,10 @@ searchlight, { } tilt it, T centers it, 4 lights it, 1 2 3 5 6 7 nav lights, bea
 light and avionics; the side panel's LIGHT L .. LIGHT R bar shows where it points. P / W / K / L paint it (body
 pattern, blade tips, color set, scheme), and the camera, detail, side-by-side and tail number keys work as for Needle.
 
+Bobbin's keys: ← and → pull the left and right brakes (hold), ↓ both (a flare), ↑ the speed bar, Space starts or
+stops the paramotor, E takes it off or puts it back, 1 nav lights, 3 strobe; the side panel's L BRAKE .. R BRAKE bar
+shows the brakes. P / W / K / L paint the canopy (pattern, underside, color set, scheme).
+
 With the mouse: drag to turn, right-drag or Shift-drag to pan, scroll to zoom (zoom out to watch the level of
 detail switch). Three color pickers set the base, primary and accent colors by hand. The side panel shows each
 level's triangles and draw calls and what the current frame cost. Nothing is drawn over the 3D view.
@@ -369,10 +413,10 @@ fails if the copy ever differs from the installed package. To update a demo: bum
 ## Tests
 
 ```sh
-npm test                                     # unit tests: paint, tail numbers, state, flash rates, boots, keys, seats, propeller, Whorl
+npm test                                     # unit tests: paint, tail numbers, state, flash rates, boots, keys, seats, propeller, Whorl, Bobbin
 python3 -m http.server 18761 &
 NODE_PATH=/path/to/node_modules node test/browser-demo.mjs http://127.0.0.1:18761/ shots/
-NODE_PATH=/path/to/node_modules node test/browser-models.mjs http://127.0.0.1:18761/ shots/   # Whorl (and the models after it)
+NODE_PATH=/path/to/node_modules node test/browser-models.mjs http://127.0.0.1:18761/ shots/   # Whorl and Bobbin
 ```
 
 The browser test (Playwright, headless Chromium with SwiftShader) presses every key and checks what moved, checks

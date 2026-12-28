@@ -11,6 +11,7 @@ export const LOD_CHOICES = ['auto', 'high', 'medium', 'low'];
 export const VIEWS_BY_MODEL = {
   needle: ['nose', 'tail', 'wing', 'cabin', 'quarter', 'top'],
   whorl: ['nose', 'tail', 'rotor', 'cabin', 'quarter', 'top'],
+  bobbin: ['pilot', 'lines', 'canopy', 'motor', 'quarter', 'top'],
 };
 export const VIEWS = VIEWS_BY_MODEL.needle;
 export const MODEL_IDS = Object.keys(VIEWS_BY_MODEL);
@@ -86,6 +87,17 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['7'], action: 'avionics' },
     ...COMMON('whorl'),
   ],
+  bobbin: [
+    { keys: [' '], action: 'engine' },
+    { keys: ['e'], action: 'paramotor' },
+    { keys: ['arrowleft'], shift: false, action: 'brakeLeft', hold: true },
+    { keys: ['arrowright'], shift: false, action: 'brakeRight', hold: true },
+    { keys: ['arrowdown'], shift: false, action: 'flare', hold: true },
+    { keys: ['arrowup'], shift: false, action: 'speedbar', hold: true },
+    { keys: ['1'], shift: false, action: 'light:nav' },
+    { keys: ['3'], shift: false, action: 'light:strobe' },
+    ...COMMON('bobbin'),
+  ],
 };
 export const BINDINGS = BINDINGS_BY_MODEL.needle;
 
@@ -125,6 +137,18 @@ export const LEGENDS = {
     ['⇧1-6', 'Views', 'view'], ['= −', 'Zoom', 'zoom'],
     ['⇧ arrows', 'Pan camera', 'pan'], ['T', 'Light: center', 'aimCenter'],
   ],
+  bobbin: [
+    ['Space', 'Engine', 'engine'], ['E', 'Paramotor', 'paramotor'],
+    ['←', 'Left brake', 'brakeLeft'], ['→', 'Right brake', 'brakeRight'],
+    ['↓', 'Both brakes', 'flare'], ['↑', 'Speed bar', 'speedbar'],
+    ['1', 'Nav lights', 'light:nav'], ['3', 'Strobe', 'light:strobe'],
+    ['M', 'Sim / Demo', 'mode'], ['P', 'Canopy paint', 'pattern'],
+    ['W', 'Underside', 'wingPattern'], ['K L', 'Colors', 'palette'],
+    ['V 0', 'Detail level', 'lod'], ['S', 'Side by side', 'lineup'],
+    ['N', 'Day / dim', 'night'], ['O', 'Reset camera', 'camera'],
+    ['⇧1-6', 'Views', 'view'], ['= −', 'Zoom', 'zoom'],
+    ['⇧ arrows', 'Pan camera', 'pan'], ['R', 'Tail number', 'registration'],
+  ],
 };
 export const LEGEND = LEGENDS.needle;
 
@@ -142,6 +166,7 @@ export function initialState(model = 'needle') {
     return { ...common, engine: false, doors: false, pilotDoors: false, aimPan: 0, aimTilt: 0.35,
       lights: { nav: true, beacon: true, strobe: false, searchlight: false, landing: false, panel: false }, avionics: false };
   }
+  if (model === 'bobbin') return { ...common, engine: false, paramotor: true, lights: { nav: false, strobe: true } };
   return {
     ...common, engine: false, gearDown: true, doors: false, cowl: false, flapNotch: 0, trim: 0,
     lights: { nav: true, beacon: true, strobe: false, taxi: false, landing: false, panel: false },
@@ -169,8 +194,9 @@ export function press(s, key, shift = false, code = '', counts = {}) {
     case 'doors': n.doors = !n.doors; break;
     case 'pilotDoors': n.pilotDoors = !n.pilotDoors; break;
     case 'cowl': n.cowl = !n.cowl; break;
+    case 'paramotor': n.paramotor = !n.paramotor; if (!n.paramotor) n.engine = false; break;
     case 'flaps': n.flapNotch = Math.max(0, Math.min(FLAP_NOTCHES, n.flapNotch + (shift ? -1 : 1))); break;
-    case 'aileron': case 'elevator': case 'rudder': n.held[k] = true; break;
+    case 'aileron': case 'elevator': case 'rudder': case 'brakeLeft': case 'brakeRight': case 'flare': case 'speedbar': n.held[k] = true; break;
     case 'trim': n.trim = Math.max(-1, Math.min(1, r1(n.trim + (k === ']' || k === '}' ? TRIM_STEP : -TRIM_STEP)))); break;
     case 'trimCenter': n.trim = 0; break;
     case 'aim:pan': n.aimPan = Math.max(-1, Math.min(1, r2(n.aimPan + (k === ']' ? AIM_STEP : -AIM_STEP)))); break;
@@ -203,3 +229,8 @@ export function controlsFrom(held = {}) {
   return { aileron: v('arrowleft', 'arrowright'), elevator: v('arrowup', 'arrowdown'), rudder: v('z', 'x') };
 }
 
+/** Paraglider controls from the held keys: brakes 0..1 each side (down arrow = both) and the speed bar 0..1. */
+export function wingControlsFrom(held = {}) {
+  const both = held.arrowdown ? 1 : 0;
+  return { brakes: { left: Math.max(both, held.arrowleft ? 1 : 0), right: Math.max(both, held.arrowright ? 1 : 0) }, speedbar: held.arrowup ? 1 : 0 };
+}
