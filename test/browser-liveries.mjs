@@ -139,7 +139,8 @@ check('picking C09 puts the design on Needle (v2)', st.on === 1 && st.v.version 
 const tipsKey = await colorsAt(TOP, TIPS);
 check('C09 key colors: both wingtips primary red', tipsKey.every(redish), JSON.stringify(tipsKey));
 await shot('needle-C09-key');
-const textures = requested.filter((p) => /avioweave-liveries\/C09-Tailored-Tip\/.*-mask\.png$/.test(p));
+// (the published site keeps each design under liveries/<id>/ with surface images; older builds had <id>/*-mask.png)
+const textures = requested.filter((p) => /avioweave-liveries\/(liveries\/)?C09-Tailored-Tip\/[^/]+\.(png|webp)$/.test(p));
 check('masks came from /avioweave-liveries/ (nothing from the hangar)', textures.length >= 4 && !requested.some((p) => /avioweave-hangar\/.*C09-Tailored-Tip/.test(p)), textures.join(' '));
 
 await page.check('input[name=lvPal][value=colorful]');

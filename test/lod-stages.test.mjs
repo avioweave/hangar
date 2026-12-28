@@ -7,15 +7,15 @@ import { MODELS } from '../src/index.js';
 import { pickStage, screenDistance, clusterGeometry, STAGES } from '../src/common/lod-stages.js';
 
 const IDS = ['needle', 'whorl', 'bobbin'];
-const CAPS = { far: { triFrac: 0.85 }, dot: { triangles: 20, drawCalls: 1 } };
+const CAPS = { far: { triFrac: 0.85 }, dot: { triangles: 60, drawCalls: 1 } };
 
-test('every model has five stages; far keeps under 85 % of low\'s triangles and no more draw calls; dot is one 20-triangle draw', () => {
+test('every model has five stages; far keeps under 85 % of low\'s triangles and no more draw calls; dot is one draw of at most 60 triangles', () => {
   for (const id of IDS) {
     const p = MODELS[id].build(), s = p.lodStats();
     assert.deepEqual(Object.keys(s), STAGES, id);
     assert.ok(s.far.triangles < s.low.triangles * CAPS.far.triFrac, `${id} far ${s.far.triangles} vs low ${s.low.triangles}`);
     assert.ok(s.far.drawCalls <= s.low.drawCalls, `${id} far draw calls`);
-    assert.deepEqual([s.dot.triangles, s.dot.drawCalls], [20, 1], `${id} dot (lights off)`);
+    assert.ok(s.dot.triangles <= 60 && s.dot.drawCalls === 1, `${id} dot (lights off): ${JSON.stringify(s.dot)}`);   // (0.6.7: a crude outline)
     for (let i = 1; i < STAGES.length; i++) assert.ok(s[STAGES[i]].distance > s[STAGES[i - 1]].distance, `${id}: distances grow`);
   }
 });
@@ -45,7 +45,7 @@ test('the dot takes the low level\'s area-weighted mean color, measured again af
   assert.ok(light > dark + 0.05, `dot lightness ${dark.toFixed(3)} -> ${light.toFixed(3)}`);
   assert.equal(dot.material.userData.mean.getHex(), p.lodStages.stagesCtl.meanColor().multiplyScalar(0.72).getHex());
   // the blob's vertex colors: an upward vertex takes the upward-facing surfaces' color
-  assert.ok(dot.geometry.attributes.color.count === 60);
+  assert.ok(dot.geometry.attributes.color.count === 180, 'one color per silhouette vertex');
 });
 
 test('screen-size switching: a narrower field of view or zoom keeps the nearer stage; hysteresis holds on a threshold', () => {
