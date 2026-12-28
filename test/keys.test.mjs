@@ -31,7 +31,7 @@ test('camera keys: Shift+1..6 views, Shift+arrows pan (arrows alone fly), = and 
 });
 
 const groupOf = (a) => (a.startsWith('view:') ? 'view' : a.startsWith('pan:') ? 'pan' : a.startsWith('zoom:') ? 'zoom' : a === 'trimCenter' ? 'trim'
-  : a === 'lodAuto' ? 'lod' : a.startsWith('palette:') ? 'palette' : a.startsWith('preset:') ? 'preset' : a);
+  : a === 'lodAuto' ? 'lod' : a.startsWith('avionicsBus') ? 'avionicsBuses' : a.startsWith('palette:') ? 'palette' : a.startsWith('preset:') ? 'preset' : a);
 test('the legend names every action group that has a key, for every model; no key is bound twice in a model', () => {
   assert.deepEqual(MODEL_IDS.filter((id) => MODELS[id]), Object.keys(MODELS), 'every registered model has keys');
   for (const id of MODEL_IDS) {

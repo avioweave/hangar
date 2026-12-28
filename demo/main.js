@@ -93,7 +93,7 @@ const VIEW_SPOTS = {
     nose: { target: [0, 1.2, -3.55], az: -2.55, el: 0.12, dist: 2.4 },       // spinner, blades and the cowl front
     tail: { target: [-0.6, 1.4, 3.4], az: -0.6, el: 0.55, dist: 3.2 },      // elevator and its trim tab, from behind
     wing: { target: [-2.6, 1.05, -0.5], az: -1.25, el: 0.75, dist: 5.5 },    // left wing: flaps, aileron, paint
-    cabin: { target: [0, 1.35, -1.0], az: -2.0, el: 0.85, dist: 3.2 },       // seats and panel through the canopy
+    cabin: { target: [0.05, 1.4, -1.92], az: -0.18, el: 0.5, dist: 1.4 },  // the panel and radio stack through the canopy, from behind the seats (0.6.5)
     quarter: { target: [0, 0.9, 0], az: -2.35, el: 0.3, dist: 15 },          // the whole airplane, front left
     top: { target: [0, 1.0, 0.2], az: 0.0001, el: 1.45, dist: 17 },          // from above, nose up the screen
   },
@@ -417,7 +417,8 @@ function statusOf(a) {
     case 'preset': return [state.preset >= 0 ? P.presets[state.preset].name : '—', state.preset >= 0];
     case 'registration': return [plane.livery.registration || 'none', false];
     case 'lod': return [state.lod, false];
-    case 'lineup': case 'avionics': case 'pitotHeat': case 'propHeat': case 'jacks': return onOff(state[a]);
+    case 'lineup': case 'avionics': case 'avionicsBus1': case 'avionicsBus2': case 'pitotHeat': case 'propHeat': case 'jacks': return onOff(state[a]);
+    case 'avionicsBuses': { const b1 = !!state.avionicsBus1, b2 = !!state.avionicsBus2; return [b1 && b2 ? 'both' : b1 ? 'bus 1' : b2 ? 'bus 2' : 'off', b1 || b2]; }
     case 'view': return [lastView, false];
     case 'zoom': return [`${orbit.dist.toFixed(orbit.dist < 10 ? 1 : 0)} m`, false];
     default: break;
