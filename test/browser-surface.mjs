@@ -46,10 +46,11 @@ const paint = (p, name) => p.evaluate(async ({ name, src, fix }) => {
   demo.plane.setLevel('high'); demo.step(0);
 }, { name, src: LIVERIES[name], fix: FIX });
 
-// ---- 1. off = 0.6.2, pixel for pixel
+// ---- 1. off = 0.6.2 (or the baseline release's own off), pixel for pixel
 if (baseline) {
   const old = await open(baseline);
   await page.evaluate(() => demo.setSurfaceDetail(false));
+  await old.evaluate(() => demo.setSurfaceDetail?.(false));   // a 0.6.3+ baseline: compare its plain look too
   for (const liv of Object.keys(LIVERIES)) {
     await paint(page, liv); await paint(old, liv);
     for (const [v, c] of Object.entries(VIEWS)) {
