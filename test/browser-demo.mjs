@@ -307,7 +307,9 @@ const spinPx = await page.evaluate(async () => {
   demo.plane.setLivery(saved);
   return out;
 });
-check('AvioWeave paint: the spinner is painted white, not metal, and draws bright (median pixel brightness over 185 of 255)', spinPx.color === 'f5f7fa' && spinPx.metalness === 0 && spinPx.median > 185, JSON.stringify(spinPx));
+// (0.6.7) the spinner wears the body paint's PBR values and no self-light, so it reads like the cowl, not brighter;
+// browser-polish.mjs compares it with the nose bowl
+check('AvioWeave paint: the spinner is painted white, not metal, and reads white (median pixel brightness over 140 of 255)', spinPx.color === 'f5f7fa' && spinPx.metalness <= 0.05 && spinPx.median > 140, JSON.stringify(spinPx));
 // the pitot tube hangs from its mast, and the mast is fixed to the wing (no loose rod under the left wing)
 const pitot = await page.evaluate(async () => {
   const THREE = await import('three'), g = demo.plane.levels.high.group, B = (n) => new THREE.Box3().setFromObject(g.getObjectByName(n));

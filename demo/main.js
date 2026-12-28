@@ -461,7 +461,7 @@ function statusOf(a) {
   }
 }
 // the indicator bar: Needle's elevator trim, Whorl's searchlight turn, Bobbin's brakes (left - right)
-const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'], bobbin: ['L BRAKE', 'R BRAKE', 'Brakes: left and right arrows'] };
+const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers. The trim tab moves opposite the elevator; that is how it pushes the elevator.'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'], bobbin: ['L BRAKE', 'R BRAKE', 'Brakes: left and right arrows'] };
 function barValue() {
   if (modelId === 'whorl') return plane.view.searchlight.pan;
   if (modelId === 'bobbin') { const b = plane.view.brakes; return b.right - b.left; }
