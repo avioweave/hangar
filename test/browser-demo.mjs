@@ -19,7 +19,8 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 760 } });
 page.setDefaultTimeout(120000);
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+// the liveries site may not exist (before it is public): its catalog.json 404 is expected, the picker says so
+page.on('console', (m) => { if (m.type() === 'error' && !/avioweave-liveries\/catalog\.json/.test(m.location()?.url || '')) errors.push(m.text()); });
 // stop the page's own render loop as soon as it exists; the test draws frames itself (SwiftShader is slow)
 await page.addInitScript(() => {
   const t = setInterval(() => { if (window.demo) { window.demo.stop(); window.demo.start = () => {}; clearInterval(t); } }, 5);
