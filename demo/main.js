@@ -186,7 +186,7 @@ function simulate(dt) {
 function planeState() {
   const cabinBright = state.night ? 1 : 2.2;
   if (modelId === 'whorl') {
-    return { rotor: sim.rotor, lights: { ...state.lights }, blink: true, avionics: state.avionics, cabinBright, controls: controlsFrom(state.held),
+    return { rotor: sim.rotor, lights: { ...state.lights }, blink: true, avionics: state.avionics, avionicsBus1: state.avionicsBus1, avionicsBus2: state.avionicsBus2, cabinBright, controls: controlsFrom(state.held),
       doors: state.doors ? 1 : 0, pilotDoors: state.pilotDoors ? 1 : 0, searchlight: { pan: state.aimPan, tilt: state.aimTilt } };
   }
   if (modelId === 'bobbin') {
@@ -194,7 +194,7 @@ function planeState() {
   }
   return {
     gear: { nose: sim.gear, left: sim.gear, right: sim.gear }, rpm: sim.rpm, lights: { ...state.lights }, blink: true,
-    avionics: state.avionics, pitotHeat: state.pitotHeat, deIce: state.deIce, propHeat: state.propHeat, cowlOpen: state.cowl ? 1 : 0,
+    avionics: state.avionics, avionicsBus1: state.avionicsBus1, avionicsBus2: state.avionicsBus2, pitotHeat: state.pitotHeat, deIce: state.deIce, propHeat: state.propHeat, cowlOpen: state.cowl ? 1 : 0,
     cabinBright, controls: controlsFrom(state.held), flaps: state.flapNotch / FLAP_NOTCHES, trim: state.trim,
     canopy: state.doors ? 1 : 0,                 // D slides the canopy hood back / forward
   };
