@@ -177,9 +177,9 @@ test('gallery selection message: palette names, custom colors, registration, jun
 test('models: Needle wears airplane liveries; Whorl and Bobbin have none yet', () => {
   assert.equal(liveryTypeOf('needle'), 'airplane');
   assert.equal(liveryTypeOf('whorl'), null); assert.equal(liveryTypeOf('bobbin'), null);
-  assert.equal(modelForLiveryType('airplane'), 'needle'); assert.equal(modelForLiveryType('helicopter'), null);
+  assert.equal(modelForLiveryType('airplane'), 'needle'); assert.equal(modelForLiveryType('helicopter'), null); assert.equal(modelForLiveryType('balloon'), 'skein');
   assert.deepEqual(MODELS.needle.paint.livery.versions, [1, 2]);
-  assert.deepEqual(Object.fromEntries(Object.entries(MODELS).map(([id, m]) => [id, m.aircraftType])), { needle: 'airplane', whorl: 'helicopter', bobbin: 'paraglider', tatting: null });   // (0.6.9: no weight-shift type in the liveries yet)
+  assert.deepEqual(Object.fromEntries(Object.entries(MODELS).map(([id, m]) => [id, m.aircraftType])), { needle: 'airplane', whorl: 'helicopter', bobbin: 'paraglider', tatting: null, skein: 'balloon' });   // (0.6.9: no weight-shift type; 0.7.0 Skein wears balloon designs)
 });
 
 test('stable entry: every model has the livery methods; Whorl and Bobbin refuse a design clearly, accept null', async () => {

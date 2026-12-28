@@ -97,13 +97,14 @@ export function initLiveries(ctx) {
 
   // ---- applying
   function atlasFor(design) {
-    let p = S.atlases.get(design.id);
+    const key = `${design.type}:${design.id}`, onShow = S.active ? `${S.active.design.type}:${S.active.entry.id}` : '';
+    let p = S.atlases.get(key);
     if (!p) {
       p = loadLiveryAtlas(design);
-      S.atlases.set(design.id, p);
-      p.catch(() => S.atlases.delete(design.id));
+      S.atlases.set(key, p);
+      p.catch(() => S.atlases.delete(key));
       while (S.atlases.size > ATLAS_CACHE) {   // drop the oldest that isn't on show
-        const old = [...S.atlases.keys()].find((id) => id !== S.active?.entry.id && id !== design.id);
+        const old = [...S.atlases.keys()].find((id) => id !== onShow && id !== key);
         if (!old) break;
         S.atlases.get(old).then((t) => t.dispose(), () => {}); S.atlases.delete(old);
       }

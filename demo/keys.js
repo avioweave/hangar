@@ -13,6 +13,7 @@ export const VIEWS_BY_MODEL = {
   whorl: ['nose', 'tail', 'rotor', 'cabin', 'quarter', 'top'],
   bobbin: ['pilot', 'lines', 'canopy', 'motor', 'quarter', 'top'],
   tatting: ['pilot', 'cart', 'wing', 'engine', 'quarter', 'top'],
+  skein: ['basket', 'burner', 'mouth', 'envelope', 'quarter', 'top'],
 };
 export const VIEWS = VIEWS_BY_MODEL.needle;
 export const MODEL_IDS = Object.keys(VIEWS_BY_MODEL);
@@ -117,6 +118,18 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['3'], shift: false, action: 'light:strobe' },
     ...COMMON('tatting'),
   ],
+  skein: [
+    { keys: [' '], action: 'burner', hold: true },     // the burner blasts while held (0.7.0)
+    { keys: ['h'], action: 'pilotLight' },
+    { keys: ['g'], action: 'ground' },                 // sightseeing: take off and cruise, or land
+    { keys: ['arrowdown'], shift: false, action: 'vent', hold: true },
+    { keys: ['arrowleft', 'arrowright'], shift: false, action: 'turn', hold: true },
+    { keys: ['c'], action: 'crew' },
+    { keys: ['d'], action: 'pose' },
+    { keys: ['3'], shift: false, action: 'light:strobe' },
+    { keys: ['6'], shift: false, action: 'light:panel' },
+    ...COMMON('skein'),
+  ],
 };
 /** Tatting's variants in the order E steps through them (0.6.9). */
 export const TATTING_VARIANTS = ['trike', 'hangglider', 'cart'];
@@ -136,6 +149,7 @@ export const LOOK_HINTS = {
   whorl: 'Show systems: the rotor disc tilts twice as far and the searchlight shows its aim. Light helicopters have no rotor de-ice, so nothing glows.',
   bobbin: 'Show systems: each line group gets its own color so you can follow it from the canopy to the risers.',
   tatting: 'Show systems: the wing moves 1.5 times further on the control bar and the propeller\'s arc is ringed.',
+  skein: 'Show systems: the envelope glows a little even with the burner off, so you can see where the heat goes.',
 };
 const VIEW_ROWS = [['V 0', 'Detail level', 'lod'], ['S', 'Side by side', 'lineup'], ['N', 'Day / dim', 'night'], ['O', 'Reset camera', 'camera'], ['⇧1-6', 'Views', 'view'], ['= −', 'Zoom', 'zoom'], ['⇧ arrows', 'Pan camera', 'pan']];
 export const ICE_NOTE = 'Visible in Show systems; realistic look shows nothing, like a real plane.';
@@ -182,6 +196,14 @@ export const LEGEND_GROUPS = {
     { id: 'controls', title: 'Control bar and feet', open: true, rows: [['G', 'Take off / land', 'ground'], ['← →', 'Roll (bar the other way)', 'barRoll'], ['↑', 'Push out: climb', 'barPush'], ['↓', 'Pull in: dive', 'barPull'], ['Z X', 'Steer nose wheel', 'steer']] },
     { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Wingtip lights', 'light:nav'], ['3', 'Strobe', 'light:strobe']] },
   ],
+  skein: [
+    { ...LOOK, hint: 'Show systems: the envelope glows a little even with the burner off, so you can see where the heat goes.' },
+    { id: 'paint', title: 'Paint', open: true, rows: [['P', 'Envelope paint', 'pattern'], ['W', 'Crown', 'wingPattern'], ['K L', 'Colors', 'palette'], ['Y', 'Scheme', 'preset'], ['R', 'Registration', 'registration']] },
+    { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
+    { id: 'engine', title: 'Burner and flight', open: true, rows: [['Space', 'Burner (hold)', 'burner'], ['H', 'Pilot light', 'pilotLight'], ['G', 'Take off / land', 'ground'], ['↓', 'Parachute vent', 'vent'], ['← →', 'Turning vents', 'turn']] },
+    { id: 'crew', title: 'Basket', open: true, rows: [['C', 'Passengers', 'crew'], ['D', 'Standing / seated', 'pose']] },
+    { id: 'lights', title: 'Lights', open: true, rows: [['3', 'Strobe', 'light:strobe'], ['6', 'Instrument light', 'light:panel']] },
+  ],
 };
 /** Every row of a model's key list, flat (the groups in order). */
 export const LEGENDS = Object.fromEntries(Object.entries(LEGEND_GROUPS).map(([id, gs]) => [id, gs.flatMap((g) => g.rows)]));
@@ -204,6 +226,7 @@ export function initialState(model = 'needle') {
       lights: { nav: true, beacon: true, strobe: false, searchlight: false, landing: false, panel: false }, avionics: false, avionicsBus1: false, avionicsBus2: false };
   }
   if (model === 'bobbin') return { ...common, engine: false, paramotor: true, ground: false, pilot: true, lights: { nav: false, strobe: true } };
+  if (model === 'skein') return { ...common, ground: true, pilot: true, pilotLight: true, crew: 2, pose: 'standing', lights: { strobe: false, panel: false } };
   if (model === 'tatting') return { ...common, engine: false, variant: 0, ground: true, pilot: true, lights: { nav: false, strobe: true } };   // parked on its wheels
   return {
     ...common, engine: false, gearDown: true, doors: false, cowl: false, flapNotch: 0, trim: 0,
@@ -233,10 +256,13 @@ export function press(s, key, shift = false, code = '', counts = {}) {
     case 'pilotDoors': n.pilotDoors = !n.pilotDoors; break;
     case 'cowl': n.cowl = !n.cowl; break;
     case 'paramotor': n.paramotor = !n.paramotor; if (!n.paramotor) n.engine = false; break;
-    case 'ground': n.ground = !n.ground; break;
+    case 'ground': n.ground = !n.ground; if (model === 'skein') n.auto = true; break;   // (the balloon: the sightseeing autopilot takes over)
+    case 'pilotLight': n.pilotLight = !n.pilotLight; break;
+    case 'crew': n.crew = ((n.crew ?? 0) + 1) % 4; break;
+    case 'pose': n.pose = n.pose === 'seated' ? 'standing' : 'seated'; break;
     case 'variant': n.variant = ((n.variant || 0) + 1) % TATTING_VARIANTS.length; if (TATTING_VARIANTS[n.variant] !== 'trike') n.engine = false; break;
     case 'flaps': n.flapNotch = Math.max(0, Math.min(FLAP_NOTCHES, n.flapNotch + (shift ? -1 : 1))); break;
-    case 'aileron': case 'elevator': case 'rudder': case 'brakeLeft': case 'brakeRight': case 'flare': case 'speedbar': case 'barRoll': case 'barPush': case 'barPull': case 'steer': n.held[k] = true; break;
+    case 'aileron': case 'elevator': case 'rudder': case 'brakeLeft': case 'brakeRight': case 'flare': case 'speedbar': case 'barRoll': case 'barPush': case 'barPull': case 'steer': case 'burner': case 'vent': case 'turn': n.held[k] = true; break;
     case 'trim': n.trim = Math.max(-1, Math.min(1, r1(n.trim + (k === ']' || k === '}' ? TRIM_STEP : -TRIM_STEP)))); break;
     case 'trimCenter': n.trim = 0; break;
     case 'aim:pan': n.aimPan = Math.max(-1, Math.min(1, r2(n.aimPan + (k === ']' ? AIM_STEP : -AIM_STEP)))); break;
@@ -288,4 +314,9 @@ export function wingControlsFrom(held = {}) {
 export function barControlsFrom(held = {}) {
   const v = (neg, pos) => (held[pos] ? 1 : 0) - (held[neg] ? 1 : 0);
   return { bar: { pitch: v('arrowdown', 'arrowup'), roll: v('arrowleft', 'arrowright') }, steer: v('z', 'x') };
+}
+
+/** Balloon controls from the held keys (0.7.0): burner (Space), parachute vent (down), turning vents (left / right). */
+export function balloonControlsFrom(held = {}) {
+  return { burner: held[' '] ? 1 : 0, vent: held.arrowdown ? 1 : 0, turn: (held.arrowright ? 1 : 0) - (held.arrowleft ? 1 : 0) };
 }
