@@ -1,13 +1,13 @@
 // main.js - the AvioWeave Hangar demo: one model in a hangar, picked from the Model list and driven only by the
 // the keyboard (keys.js), with a Sim / Demo mode switch, an indicator bar, paint pickers, a livery picker (liveries.js:
 // designs loaded live from the AvioWeave Liveries site) and a level-of-detail panel beside the view. Not wired to any
-// hardware. #whorl, #bobbin or #tatting in the address opens that model.
+// hardware. #whorl, #bobbin, #tatting or #skein in the address opens that model.
 // Test hooks: window.demo = { plane, model, setModel(id), state, render(dt), stop(), start(), camera, orbit, target,
 // setDistance(m), setView(name), stats() }.
 import * as THREE from 'three';
-import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isValidRegistration, VERSION, parseColorText, colorHex, schemeOf, schemeToString, parseScheme, schemeToParam, schemeFromUrl } from '../src/index.js';
+import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isValidRegistration, VERSION, parseColorText, colorHex, schemeOf, schemeToString, parseScheme, schemeToParam, schemeFromUrl, restFlight, stepFlight, sightseeing, flightPhase } from '../src/index.js';
 import { initLiveries } from './liveries.js';
-import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, LOOK_HINTS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, barControlsFrom, TATTING_VARIANTS, VARIANT_LABELS, FLAP_NOTCHES } from './keys.js';
+import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, LOOK_HINTS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, barControlsFrom, balloonControlsFrom, TATTING_VARIANTS, VARIANT_LABELS, FLAP_NOTCHES } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
@@ -122,6 +122,14 @@ const VIEW_SPOTS = {
     quarter: { target: [0, 1.6, 0.1], az: -2.45, el: 0.22, dist: 15 },        // the whole trike, front left
     top: { target: [0, 1.5, 0.1], az: 0.0001, el: 1.45, dist: 18 },
   },
+  skein: {
+    basket: { target: [0, 1.2, 0], az: -2.3, el: 0.3, dist: 4.6 },           // basket, people, fuel tanks, instruments
+    burner: { target: [0, 2.7, 0], az: -2.1, el: 0.05, dist: 3.4 },          // the double burner, pilot lights, flames
+    mouth: { target: [0, 5.2, 0], az: -2.3, el: 0.12, dist: 10 },            // the skirt, mouth and cables
+    envelope: { target: [0, 14, 0], az: -2.4, el: 0.12, dist: 34 },          // the envelope, gores, tapes, turning vents
+    quarter: { target: [0, 12.5, 0], az: -2.45, el: 0.18, dist: 46 },        // the whole balloon
+    top: { target: [0, 20, 0], az: 0.0001, el: 1.45, dist: 40 },             // the crown and parachute vent
+  },
 };
 const spots = () => VIEW_SPOTS[modelId];
 function placeCamera() {
@@ -177,7 +185,9 @@ new ResizeObserver(resize).observe(canvas);
 // ---- the pretend vehicle's moving systems (only what the keys need)
 const approach = (a, b, step) => a + Math.max(-step, Math.min(step, b - a));
 let sim = null;
-const newSim = () => ({ gear: 1, rpm: 0, crank: 0, rotor: 0 });
+const newSim = () => ({ gear: 1, rpm: 0, crank: 0, rotor: 0, flight: restFlight(), t: 0, airborne: false, input: { burner: 0, vent: 0, turn: 0 } });
+// the balloon's sightseeing cruise height (m above the floor) when G takes it up (0.7.0)
+const CRUISE = 60;
 sim = newSim();
 function simulate(dt) {
   if (modelId === 'needle') {
@@ -187,6 +197,16 @@ function simulate(dt) {
   } else if (modelId === 'whorl') {
     // the turbine spools the rotor up to 100 % in about 8 s; switched off, it coasts down over about 20 s
     sim.rotor = approach(sim.rotor, state.engine ? 1 : 0, state.engine ? dt / 8 : dt / 20);
+  } else if (modelId === 'skein') {
+    // the sightseeing autopilot (state.js sightseeing) flies it up to the cruise height and turns slowly round, or
+    // down to land; the held keys add to it (Space burns, down opens the vent, arrows turn)
+    sim.t += dt;
+    const target = state.ground ? 0 : CRUISE, auto = state.auto ? sightseeing(sim.flight, target, sim.t) : { burner: 0, vent: 0, turn: 0 };
+    if (state.auto && state.ground && sim.flight.altitude < 0.3) auto.burner = 0;
+    const k = balloonControlsFrom(state.held);
+    sim.input = { burner: Math.max(auto.burner, k.burner), vent: Math.max(auto.vent, k.vent), turn: k.turn || (state.auto && !state.ground ? auto.turn : 0) };
+    sim.flight = stepFlight(sim.flight, sim.input, dt);
+    if (sim.flight.altitude > 1) sim.airborne = true;
   } else if (modelId === 'tatting') {
     // an electric-start two-stroke: a short crank, then it runs up to cruise (the prop turns 2.62 times slower)
     if (state.engine && TATTING_VARIANTS[state.variant] === 'trike') { sim.crank += dt; sim.rpm = sim.crank < 0.8 ? 700 : approach(Math.max(sim.rpm, 1800), 5600, 2400 * dt); }
@@ -201,6 +221,9 @@ function planeState() {
   if (modelId === 'whorl') {
     return { rotor: sim.rotor, lights: { ...state.lights }, blink: true, avionics: state.avionics, avionicsBus1: state.avionicsBus1, avionicsBus2: state.avionicsBus2, cabinBright, controls: controlsFrom(state.held),
       doors: state.doors ? 1 : 0, pilotDoors: state.pilotDoors ? 1 : 0, searchlight: { pan: state.aimPan, tilt: state.aimTilt } };
+  }
+  if (modelId === 'skein') {
+    return { ...sim.input, pilotLight: state.pilotLight, crew: state.crew, pose: state.pose, yaw: sim.flight.yaw, lights: { ...state.lights }, blink: true };
   }
   if (modelId === 'tatting') {
     return { ...barControlsFrom(state.held), rpm: sim.rpm, variant: TATTING_VARIANTS[state.variant || 0], lights: { ...state.lights }, blink: true, onGround: !!state.ground };
@@ -217,7 +240,7 @@ function planeState() {
 }
 
 // ---- visual mode: sim (realistic only) or demo (visuals that explain)
-const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what the real one shows', bobbin: 'what the real one shows', tatting: 'what the real one shows' }, demo: 'extra visuals that explain' };
+const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what the real one shows', bobbin: 'what the real one shows', tatting: 'what the real one shows', skein: 'what the real one shows' }, demo: 'extra visuals that explain' };
 let surfaceDetail = new URLSearchParams(location.search).get('detail') !== 'off';   // ?detail=off starts with it off
 function applyMode() {
   for (const p of planes()) { p.setMode(state.mode); p.setSurfaceDetail?.(surfaceDetail); }
@@ -451,6 +474,19 @@ function statusOf(a) {
       default: return ['', false];
     }
   }
+  if (modelId === 'skein') {
+    const v = plane.view;
+    switch (a) {
+      case 'burner': return [v.flame > 0.05 ? 'blasting' : 'off', v.flame > 0.05];
+      case 'pilotLight': return [state.pilotLight ? 'lit' : 'out', state.pilotLight];
+      case 'vent': return [v.vent > 0.05 ? 'open' : 'shut', v.vent > 0.05];
+      case 'turn': return [v.turn ? (v.turn > 0 ? 'right' : 'left') : '', !!v.turn];
+      case 'crew': return [`${state.crew} + pilot`, state.crew > 0];
+      case 'pose': return [state.pose, state.pose === 'seated'];
+      case 'ground': return [`${balloonPhase()} ${Math.round(sim.flight.altitude)} m`, !!state.auto];
+      default: return ['', false];
+    }
+  }
   if (modelId === 'tatting') {
     const c = barControlsFrom(state.held), v = TATTING_VARIANTS[state.variant || 0];
     switch (a) {
@@ -490,11 +526,12 @@ function statusOf(a) {
   }
 }
 // the indicator bar: Needle's elevator trim, Whorl's searchlight turn, Bobbin's brakes (left - right)
-const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers. The trim tab moves opposite the elevator; that is how it pushes the elevator.'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'], bobbin: ['L BRAKE', 'R BRAKE', 'Brakes: left and right arrows'], tatting: ['ROLL L', 'ROLL R', 'Control bar: ← → roll (the bar moves the other way: the pilot shifts his weight), ↑ push out to climb, ↓ pull in to dive'] };
+const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers. The trim tab moves opposite the elevator; that is how it pushes the elevator.'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'], bobbin: ['L BRAKE', 'R BRAKE', 'Brakes: left and right arrows'], skein: ['TURN L', 'TURN R', 'Turning vents: ← → open one side\'s vent and the balloon turns slowly'], tatting: ['ROLL L', 'ROLL R', 'Control bar: ← → roll (the bar moves the other way: the pilot shifts his weight), ↑ push out to climb, ↓ pull in to dive'] };
 function barValue() {
   if (modelId === 'whorl') return plane.view.searchlight.pan;
   if (modelId === 'bobbin') { const b = plane.view.brakes; return b.right - b.left; }
   if (modelId === 'tatting') return plane.view.bar?.roll || 0;
+  if (modelId === 'skein') return plane.view.turn || 0;
   return state.trim;
 }
 const lodBody = $('lodTable').tBodies[0];
@@ -517,16 +554,24 @@ function panels() {
     : `${now} · ${orbit.dist.toFixed(0)} m · this frame ${frameInfo.triangles.toLocaleString('en-US')} tris, ${frameInfo.calls} calls`;
 }
 // Bobbin's takeoff / landing row (0.6.8)
+const balloonPhase = () => flightPhase(sim.flight, state.ground ? 0 : CRUISE, sim.airborne);
 function flightRow() {
-  const row = $('flight'); row.hidden = !(modelId === 'bobbin' || (modelId === 'tatting' && plane.view.launch));
+  const row = $('flight'); row.hidden = !(modelId === 'bobbin' || modelId === 'skein' || (modelId === 'tatting' && plane.view.launch));
   if (row.hidden) return;
+  if (modelId === 'skein') {
+    $('launchBtn').textContent = state.ground ? 'Take off' : 'Land';
+    $('launchPhase').textContent = `${balloonPhase()} ${Math.round(sim.flight.altitude)} m`;
+    $('launchFill').style.width = `${Math.round(Math.min(1, sim.flight.altitude / CRUISE) * 100)}%`;
+    $('showPilot').checked = state.pilot !== false;
+    return;
+  }
   const l = plane.view.launch || {};
   $('launchBtn').textContent = state.ground ? 'Take off' : 'Land';
   $('launchPhase').textContent = l.phase === 'flying' || l.phase === 'ground' || l.phase === 'landed' ? l.phase : `${l.phase} ${Math.round((l.cycle ?? 0) * 100)}%`;
   $('launchFill').style.width = `${Math.round((l.direction ? l.cycle : (l.progress >= 1 || l.phase === 'landed' ? 1 : 0)) * 100)}%`;
   $('showPilot').checked = state.pilot !== false;
 }
-$('launchBtn').addEventListener('click', () => { state.ground = !state.ground; step(0); flightRow(); canvas.focus(); });
+$('launchBtn').addEventListener('click', () => { state.ground = !state.ground; state.auto = true; step(0); flightRow(); canvas.focus(); });
 $('showPilot').addEventListener('change', (e) => { state.pilot = e.target.checked; for (const p of planes()) p.setPilot?.(state.pilot); flightRow(); canvas.focus(); });
 function applyBar() {
   const [lo, hi, title] = BAR[modelId];
@@ -567,6 +612,11 @@ function step(dt) {
   if (state.lineup) for (const p of lineup) p.update(st, dt); else plane.update(st, dt);
   marks.visible = (modelId === 'bobbin' || modelId === 'tatting') && !state.lineup;
   if (marks.visible) { travel = (travel + (plane.view.launch?.speed || 0) * dt) % 2; marks.position.set(0, (plane.floorY ?? 0), travel); }
+  // the balloon rises off the floor; the camera rises with it (0.7.0)
+  if (modelId === 'skein' && !state.lineup) {
+    const dy = sim.flight.altitude - plane.group.position.y;
+    if (dy) { plane.group.position.y = sim.flight.altitude; target.y += dy; placeCamera(); }
+  }
 }
 function tick(dt) {
   step(dt);
