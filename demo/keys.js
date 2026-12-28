@@ -63,7 +63,8 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['4'], shift: false, action: 'light:taxi' },
     { keys: ['5'], shift: false, action: 'light:landing' },
     { keys: ['6'], shift: false, action: 'light:panel' },
-    { keys: ['7'], action: 'avionics' },
+    { keys: ['7'], shift: false, action: 'avionicsBus1' },   // the two avionics bus switches (0.6.5)
+    { codes: ['Digit7'], shift: true, action: 'avionicsBus2' },
     { keys: ['8'], action: 'pitotHeat' },
     { keys: ['9'], action: 'deIce' },
     { keys: ['h'], action: 'propHeat' },
@@ -86,7 +87,8 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['4'], shift: false, action: 'light:searchlight' },
     { keys: ['5'], shift: false, action: 'light:landing' },
     { keys: ['6'], shift: false, action: 'light:panel' },
-    { keys: ['7'], action: 'avionics' },
+    { keys: ['7'], shift: false, action: 'avionicsBus1' },   // the two avionics bus switches (0.6.5)
+    { codes: ['Digit7'], shift: true, action: 'avionicsBus2' },
     ...COMMON('whorl'),
   ],
   bobbin: [
@@ -121,7 +123,7 @@ export const ICE_NOTE = 'Visible in Show systems; realistic look shows nothing, 
 export const LEGEND_GROUPS = {
   needle: [
     LOOK,
-    { id: 'engine', title: 'Engine', open: true, rows: [['Space', 'Engine', 'engine'], ['7', 'Avionics', 'avionics']] },
+    { id: 'engine', title: 'Engine', open: true, rows: [['Space', 'Engine', 'engine'], ['7 ⇧7', 'Avionics bus 1 · 2', 'avionicsBuses']] },
     { id: 'gear', title: 'Gear and doors', open: true, rows: [['G', 'Gear', 'gear'], ['D', 'Canopy', 'doors'], ['C', 'Cowl flaps', 'cowl'], ['J', 'Jacks', 'jacks']] },
     { id: 'controls', title: 'Flight controls', open: true, rows: [['← →', 'Ailerons', 'aileron'], ['↑ ↓', 'Elevator', 'elevator'], ['Z X', 'Rudder', 'rudder'], ['F ⇧F', 'Flaps', 'flaps'], ['[ ] T', 'Trim', 'trim']] },
     { id: 'ice', title: 'Ice protection', open: true, wide: true, note: ICE_NOTE, rows: [
@@ -135,7 +137,7 @@ export const LEGEND_GROUPS = {
   ],
   whorl: [
     { ...LOOK, hint: 'Show systems: the rotor disc tilts twice as far and the searchlight shows its aim. Light helicopters have no rotor de-ice, so nothing glows.' },
-    { id: 'engine', title: 'Engine', open: true, rows: [['Space', 'Engine, rotor', 'engine'], ['7', 'Avionics', 'avionics']] },
+    { id: 'engine', title: 'Engine', open: true, rows: [['Space', 'Engine, rotor', 'engine'], ['7 ⇧7', 'Avionics bus 1 · 2', 'avionicsBuses']] },
     { id: 'gear', title: 'Doors', open: true, rows: [['D', 'Cabin doors', 'doors'], ['⇧D', 'Pilot doors', 'pilotDoors']] },
     { id: 'controls', title: 'Flight controls', open: true, rows: [['← →', 'Cyclic roll', 'aileron'], ['↑ ↓', 'Cyclic pitch', 'elevator'], ['Z X', 'Pedals', 'rudder']] },
     { id: 'searchlight', title: 'Searchlight', open: true, rows: [['4', 'Searchlight', 'light:searchlight'], ['[ ]', 'Light: turn', 'aim:pan'], ['{ }', 'Light: tilt', 'aim:tilt'], ['T', 'Light: center', 'aimCenter']] },
@@ -170,13 +172,13 @@ export function initialState(model = 'needle') {
   const common = { model, mode: 'sim', pattern: 0, wingPattern: 0, palette: 0, preset: -1, lod: 'auto', lineup: false, night: true, held: {} };
   if (model === 'whorl') {
     return { ...common, engine: false, doors: false, pilotDoors: false, aimPan: 0, aimTilt: 0.35,
-      lights: { nav: true, beacon: true, strobe: false, searchlight: false, landing: false, panel: false }, avionics: false };
+      lights: { nav: true, beacon: true, strobe: false, searchlight: false, landing: false, panel: false }, avionics: false, avionicsBus1: false, avionicsBus2: false };
   }
   if (model === 'bobbin') return { ...common, engine: false, paramotor: true, lights: { nav: false, strobe: true } };
   return {
     ...common, engine: false, gearDown: true, doors: false, cowl: false, flapNotch: 0, trim: 0,
     lights: { nav: true, beacon: true, strobe: false, taxi: false, landing: false, panel: false },
-    avionics: false, pitotHeat: false, deIce: false, propHeat: false, jacks: true,
+    avionics: false, avionicsBus1: false, avionicsBus2: false, pitotHeat: false, deIce: false, propHeat: false, jacks: true,
   };
 }
 
@@ -208,6 +210,7 @@ export function press(s, key, shift = false, code = '', counts = {}) {
     case 'aim:pan': n.aimPan = Math.max(-1, Math.min(1, r2(n.aimPan + (k === ']' ? AIM_STEP : -AIM_STEP)))); break;
     case 'aim:tilt': n.aimTilt = Math.max(0, Math.min(1, r2(n.aimTilt + (k === '}' ? AIM_STEP : -AIM_STEP)))); break;
     case 'aimCenter': n.aimPan = 0; n.aimTilt = 0.35; break;
+    case 'avionicsBus1': case 'avionicsBus2':
     case 'avionics': case 'pitotHeat': case 'deIce': case 'propHeat': case 'night': case 'jacks': case 'lineup': n[a] = !n[a]; break;
     case 'mode': n.mode = n.mode === 'demo' ? 'sim' : 'demo'; break;
     case 'pattern': n.pattern = (n.pattern + 1) % C.patterns; n.preset = -1; break;

@@ -1,4 +1,4 @@
-// Browser test (0.6.4): Needle's two avionics buses. Each bus lights its own half of the radio stack, and both
+// Browser test (0.6.4, 0.6.5): Needle's two avionics buses. Each bus lights its own half of the radio stack, and both
 // together are brighter than either alone, close up and in the demo's cabin view.
 // node test/browser-avionics.mjs <url> [shots dir]
 import { createRequire } from 'node:module';
@@ -38,8 +38,8 @@ const close = {};
 for (const [k, [b1, b2]] of Object.entries(CASES)) {
   close[k] = await page.evaluate(([b1, b2]) => {
     setBuses(b1, b2); cam([0.06, 1.42, -1.92], 0.0001, 0.12, 0.62);
-    const f = frame(), sx = (y) => screenOf(0.06, y, -1.92), half = Math.abs(sx(1.42)[1] - sx(1.48)[1]) >> 1, w = Math.abs(screenOf(0.12, 1.42, -1.92)[0] - sx(1.42)[0]);
-    return { top: redAt(f, sx(1.48), w, half), bottom: redAt(f, sx(1.36), w, half), all: redAll(f) };
+    const f = frame(), sx = (y) => screenOf(0.06, y, -1.92), half = Math.abs(sx(1.42)[1] - sx(1.44)[1]) >> 1, w = Math.abs(screenOf(0.12, 1.42, -1.92)[0] - sx(1.42)[0]);
+    return { top: redAt(f, sx(1.44), w, half), bottom: redAt(f, sx(1.32), w, half), all: redAll(f) };
   }, [b1, b2]);
   await shot(`close-${k}`);
 }
@@ -52,17 +52,28 @@ check('bus 2 lights the lower stack, not the upper', close.bus2.bottom > close.o
 check('both light both stacks', close.both.top > close.off.top + 25 && close.both.bottom > close.off.bottom + 25, r(close.both));
 check('both brighter than either alone (whole frame)', close.both.all > close.bus1.all * 1.15 && close.both.all > close.bus2.all * 1.15, Object.entries(close).map(([k, o]) => `${k} ${o.all.toFixed(2)}`).join(', '));
 
-// 2. the demo's cabin view (through the canopy, from the front left): three different looks, glow grows with buses
+// 2. the demo's cabin view (0.6.5: from behind the seats, the panel in view): each bus lights its own half there too,
+// bus 2 also the autopilot strip, and the glow grows with the lit buses
 const view = {};
 for (const [k, [b1, b2]] of Object.entries(CASES)) {
-  view[k] = await page.evaluate(([b1, b2]) => { setBuses(b1, b2); demo.setView('cabin'); const f = frame(); return { all: redAll(f), px: Array.from(f.px.filter((_, i) => i % 97 === 0)) }; }, [b1, b2]);
+  view[k] = await page.evaluate(([b1, b2]) => {
+    setBuses(b1, b2); demo.setView('cabin'); const f = frame();
+    const sx = (x, y) => screenOf(x, y, -1.92), half = Math.max(2, Math.abs(sx(0.06, 1.38)[1] - sx(0.06, 1.44)[1]) >> 1), w = Math.max(2, Math.abs(sx(0.12, 1.38)[0] - sx(0.06, 1.38)[0]));
+    const ap = sx(0.215, 1.3), apHalf = Math.max(1, Math.abs(sx(0.255, 1.3)[0] - ap[0]) >> 1);
+    let g = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -apHalf; dx <= apHalf; dx++) { const i = ((ap[1] + dy) * f.W + ap[0] + dx) * 4; g += f.px[i + 1]; }
+    return { top: redAt(f, sx(0.06, 1.44), w, half), bottom: redAt(f, sx(0.06, 1.32), w, half), apGreen: g / (3 * (2 * apHalf + 1)), all: redAll(f), px: Array.from(f.px.filter((_, i) => i % 97 === 0)) };
+  }, [b1, b2]);
   await shot(`cabin-${k}`);
 }
+console.log('     cabin view: ' + Object.entries(view).map(([k, o]) => `${k}: ${r(o)} ap ${o.apGreen.toFixed(0)} glow ${o.all.toFixed(2)}`).join(' | '));
+check('cabin view: bus 1 lights the upper stack, not the lower', view.bus1.top > view.off.top + 40 && view.bus1.top > 1.6 * view.bus1.bottom, r(view.bus1));
+check('cabin view: bus 2 lights the lower stack, not the upper', view.bus2.bottom > view.off.bottom + 40 && view.bus2.bottom > 1.6 * view.bus2.top, r(view.bus2));
+check('cabin view: the autopilot strip is lit by bus 2 only', view.bus2.apGreen > view.bus1.apGreen + 40 && view.both.apGreen > view.bus1.apGreen + 40, `ap green bus1 ${view.bus1.apGreen.toFixed(0)}, bus2 ${view.bus2.apGreen.toFixed(0)}, both ${view.both.apGreen.toFixed(0)}`);
 const diff = (a, b) => { let s = 0; for (let i = 0; i < a.px.length; i++) s += Math.abs(a.px[i] - b.px[i]); return s / a.px.length; };
 console.log('     cabin view red: ' + Object.entries(view).map(([k, o]) => `${k} ${o.all.toFixed(3)}`).join(', '));
-check('cabin view: bus 1, bus 2 and both all look different', diff(view.bus1, view.bus2) > 0.02 && diff(view.bus1, view.both) > 0.02 && diff(view.bus2, view.both) > 0.02,
+check('cabin view: bus 1, bus 2 and both all look different (mean |diff| of sampled pixels > 1 level)', diff(view.bus1, view.bus2) > 1 && diff(view.bus1, view.both) > 1 && diff(view.bus2, view.both) > 1,
   `mean |diff| 1-2 ${diff(view.bus1, view.bus2).toFixed(3)}, 1-both ${diff(view.bus1, view.both).toFixed(3)}, 2-both ${diff(view.bus2, view.both).toFixed(3)}`);
-check('cabin view: glow grows with lit buses (off < one < both)', view.off.all < Math.min(view.bus1.all, view.bus2.all) && view.both.all > Math.max(view.bus1.all, view.bus2.all));
+check('cabin view: glow grows with lit buses (off < one; both at least 1.4 x either)', view.off.all < Math.min(view.bus1.all, view.bus2.all) && view.both.all > 1.4 * Math.max(view.bus1.all, view.bus2.all), Object.entries(view).map(([k, o]) => `${k} ${o.all.toFixed(2)}`).join(', '));
 // 3. backward compatible: avionics true = both buses
 const compat = await page.evaluate(() => { Object.assign(demo.state, { avionics: true, avionicsBus1: undefined, avionicsBus2: undefined }); demo.step(0); demo.step(0.01); demo.setView('cabin'); return redAll(frame()); });
 check('avionics: true looks like both buses', Math.abs(compat - view.both.all) < 0.02 * Math.max(1, view.both.all), `${compat.toFixed(3)} vs ${view.both.all.toFixed(3)}`);

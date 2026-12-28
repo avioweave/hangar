@@ -22,9 +22,20 @@ test('Needle cabin: each bus lights its own half of the radio stack', () => {
   const p = buildNeedle({ levels: ['high'], level: 'high' }), g = p.levels.high.group;
   const b1 = g.getObjectByName('radio-stack-bus1'), b2 = g.getObjectByName('radio-stack-bus2');
   assert.ok(b1 && b2 && b1.position.y > b2.position.y, 'bus 1 is the upper stack');
-  const look = (s) => { p.update({ ...s, instant: true }, 0); return [b1.material.emissive.getHex() !== 0, b2.material.emissive.getHex() !== 0]; };
-  assert.deepEqual(look({}), [false, false]);
-  assert.deepEqual(look({ avionicsBus1: true }), [true, false]);
-  assert.deepEqual(look({ avionicsBus2: true }), [false, true]);
-  assert.deepEqual(look({ avionics: true }), [true, true]);
+  const ap = g.getObjectByName('autopilot-annunciator'); assert.ok(ap, 'autopilot annunciator');
+  const look = (s) => { p.update({ ...s, instant: true }, 0); return [b1.material.emissive.getHex() !== 0, b2.material.emissive.getHex() !== 0, ap.material.color.getHex() === 0xffa020]; };
+  assert.deepEqual(look({}), [false, false, false]);
+  assert.deepEqual(look({ avionicsBus1: true }), [true, false, false]);
+  assert.deepEqual(look({ avionicsBus2: true }), [false, true, true]);   // bus 2: lower stack and the autopilot
+  assert.deepEqual(look({ avionics: true }), [true, true, true]);
+});
+
+test('demo keys: 7 = avionics bus 1, Shift+7 = bus 2, on Needle and Whorl', async () => {
+  const { press, initialState } = await import('../demo/keys.js');
+  for (const model of ['needle', 'whorl']) {
+    let s = initialState(model); assert.equal(s.avionicsBus1, false); assert.equal(s.avionicsBus2, false);
+    s = press(s, '7', false, 'Digit7'); assert.deepEqual([s.avionicsBus1, s.avionicsBus2], [true, false], model);
+    s = press(s, '&', true, 'Digit7'); assert.deepEqual([s.avionicsBus1, s.avionicsBus2], [true, true], model);
+    s = press(s, '7', false, 'Digit7'); assert.deepEqual([s.avionicsBus1, s.avionicsBus2], [false, true], model);
+  }
 });
