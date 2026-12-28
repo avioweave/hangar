@@ -1,13 +1,13 @@
 // main.js - the AvioWeave Hangar demo: one model in a hangar, picked from the Model list and driven only by the
 // the keyboard (keys.js), with a Sim / Demo mode switch, an indicator bar, paint pickers, a livery picker (liveries.js:
 // designs loaded live from the AvioWeave Liveries site) and a level-of-detail panel beside the view. Not wired to any
-// hardware. #whorl or #bobbin in the address opens that model.
+// hardware. #whorl, #bobbin or #tatting in the address opens that model.
 // Test hooks: window.demo = { plane, model, setModel(id), state, render(dt), stop(), start(), camera, orbit, target,
 // setDistance(m), setView(name), stats() }.
 import * as THREE from 'three';
 import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isValidRegistration, VERSION, parseColorText, colorHex, schemeOf, schemeToString, parseScheme, schemeToParam, schemeFromUrl } from '../src/index.js';
 import { initLiveries } from './liveries.js';
-import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, LOOK_HINTS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, FLAP_NOTCHES } from './keys.js';
+import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, LOOK_HINTS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, barControlsFrom, TATTING_VARIANTS, VARIANT_LABELS, FLAP_NOTCHES } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
@@ -114,6 +114,14 @@ const VIEW_SPOTS = {
     quarter: { target: [0, 4.4, 0.3], az: -2.45, el: 0.16, dist: 19.5 },    // the whole glider, front left
     top: { target: [0, 5, 0.3], az: 0.0001, el: 1.45, dist: 24 },
   },
+  tatting: {
+    pilot: { target: [0, 1.0, -0.4], az: -2.3, el: 0.2, dist: 3.4 },          // the pilot, seat, control bar and foot bar
+    cart: { target: [0, 0.8, -0.3], az: -1.57, el: 0.08, dist: 5.2 },         // the cart from the left: wheels, mast, strut
+    wing: { target: [0, 2.3, 0.2], az: -2.6, el: -0.05, dist: 7.5 },          // the wing from below: sail, keel, control frame
+    engine: { target: [0, 1.0, 0.6], az: -0.6, el: 0.2, dist: 3.4 },          // the pusher engine and propeller from behind
+    quarter: { target: [0, 1.6, 0.1], az: -2.45, el: 0.22, dist: 15 },        // the whole trike, front left
+    top: { target: [0, 1.5, 0.1], az: 0.0001, el: 1.45, dist: 18 },
+  },
 };
 const spots = () => VIEW_SPOTS[modelId];
 function placeCamera() {
@@ -179,6 +187,10 @@ function simulate(dt) {
   } else if (modelId === 'whorl') {
     // the turbine spools the rotor up to 100 % in about 8 s; switched off, it coasts down over about 20 s
     sim.rotor = approach(sim.rotor, state.engine ? 1 : 0, state.engine ? dt / 8 : dt / 20);
+  } else if (modelId === 'tatting') {
+    // an electric-start two-stroke: a short crank, then it runs up to cruise (the prop turns 2.62 times slower)
+    if (state.engine && TATTING_VARIANTS[state.variant] === 'trike') { sim.crank += dt; sim.rpm = sim.crank < 0.8 ? 700 : approach(Math.max(sim.rpm, 1800), 5600, 2400 * dt); }
+    else { sim.crank = 0; sim.rpm = approach(sim.rpm, 0, 1800 * dt); }
   } else {
     if (state.engine && state.paramotor) { sim.crank += dt; sim.rpm = sim.crank < 0.6 ? 500 : approach(Math.max(sim.rpm, 900), 2500, 1500 * dt); }   // pull start, then the propeller runs up
     else { sim.crank = 0; sim.rpm = approach(sim.rpm, 0, 1200 * dt); }
@@ -189,6 +201,9 @@ function planeState() {
   if (modelId === 'whorl') {
     return { rotor: sim.rotor, lights: { ...state.lights }, blink: true, avionics: state.avionics, avionicsBus1: state.avionicsBus1, avionicsBus2: state.avionicsBus2, cabinBright, controls: controlsFrom(state.held),
       doors: state.doors ? 1 : 0, pilotDoors: state.pilotDoors ? 1 : 0, searchlight: { pan: state.aimPan, tilt: state.aimTilt } };
+  }
+  if (modelId === 'tatting') {
+    return { ...barControlsFrom(state.held), rpm: sim.rpm, variant: TATTING_VARIANTS[state.variant || 0], lights: { ...state.lights }, blink: true, onGround: !!state.ground };
   }
   if (modelId === 'bobbin') {
     return { ...wingControlsFrom(state.held), rpm: sim.rpm, paramotor: state.paramotor, lights: { ...state.lights }, blink: true, onGround: !!state.ground };
@@ -202,7 +217,7 @@ function planeState() {
 }
 
 // ---- visual mode: sim (realistic only) or demo (visuals that explain)
-const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what the real one shows', bobbin: 'what the real one shows' }, demo: 'extra visuals that explain' };
+const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what the real one shows', bobbin: 'what the real one shows', tatting: 'what the real one shows' }, demo: 'extra visuals that explain' };
 let surfaceDetail = new URLSearchParams(location.search).get('detail') !== 'off';   // ?detail=off starts with it off
 function applyMode() {
   for (const p of planes()) { p.setMode(state.mode); p.setSurfaceDetail?.(surfaceDetail); }
@@ -436,6 +451,19 @@ function statusOf(a) {
       default: return ['', false];
     }
   }
+  if (modelId === 'tatting') {
+    const c = barControlsFrom(state.held), v = TATTING_VARIANTS[state.variant || 0];
+    switch (a) {
+      case 'engine': return [v !== 'trike' ? 'no engine' : sim.rpm > 0 ? `${Math.round(sim.rpm)} rpm` : 'off', state.engine && v === 'trike'];
+      case 'variant': return [VARIANT_LABELS[v], v !== 'trike'];
+      case 'barRoll': return [c.bar.roll ? (c.bar.roll > 0 ? 'right' : 'left') : 'level', !!c.bar.roll];
+      case 'barPush': return [c.bar.pitch > 0 ? 'out' : '', c.bar.pitch > 0];
+      case 'barPull': return [c.bar.pitch < 0 ? 'in' : '', c.bar.pitch < 0];
+      case 'steer': return [c.steer ? (c.steer > 0 ? 'right' : 'left') : 'straight', !!c.steer];
+      case 'ground': { const l = plane.view.launch; if (!l) return ['', false]; return [['flying', 'ground', 'landed'].includes(l.phase) ? l.phase : `${l.phase} ${Math.round((l.cycle ?? 0) * 100)}%`, l.phase !== 'flying']; }
+      default: return ['', false];
+    }
+  }
   if (modelId === 'bobbin') {
     const w = wingControlsFrom(state.held);
     switch (a) {
@@ -462,10 +490,11 @@ function statusOf(a) {
   }
 }
 // the indicator bar: Needle's elevator trim, Whorl's searchlight turn, Bobbin's brakes (left - right)
-const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers. The trim tab moves opposite the elevator; that is how it pushes the elevator.'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'], bobbin: ['L BRAKE', 'R BRAKE', 'Brakes: left and right arrows'] };
+const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers. The trim tab moves opposite the elevator; that is how it pushes the elevator.'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'], bobbin: ['L BRAKE', 'R BRAKE', 'Brakes: left and right arrows'], tatting: ['ROLL L', 'ROLL R', 'Control bar: ← → roll (the bar moves the other way: the pilot shifts his weight), ↑ push out to climb, ↓ pull in to dive'] };
 function barValue() {
   if (modelId === 'whorl') return plane.view.searchlight.pan;
   if (modelId === 'bobbin') { const b = plane.view.brakes; return b.right - b.left; }
+  if (modelId === 'tatting') return plane.view.bar?.roll || 0;
   return state.trim;
 }
 const lodBody = $('lodTable').tBodies[0];
@@ -489,7 +518,7 @@ function panels() {
 }
 // Bobbin's takeoff / landing row (0.6.8)
 function flightRow() {
-  const row = $('flight'); row.hidden = modelId !== 'bobbin';
+  const row = $('flight'); row.hidden = !(modelId === 'bobbin' || (modelId === 'tatting' && plane.view.launch));
   if (row.hidden) return;
   const l = plane.view.launch || {};
   $('launchBtn').textContent = state.ground ? 'Take off' : 'Land';
@@ -536,7 +565,7 @@ function step(dt) {
   simulate(dt);
   const st = planeState();
   if (state.lineup) for (const p of lineup) p.update(st, dt); else plane.update(st, dt);
-  marks.visible = modelId === 'bobbin' && !state.lineup;
+  marks.visible = (modelId === 'bobbin' || modelId === 'tatting') && !state.lineup;
   if (marks.visible) { travel = (travel + (plane.view.launch?.speed || 0) * dt) % 2; marks.position.set(0, (plane.floorY ?? 0), travel); }
 }
 function tick(dt) {

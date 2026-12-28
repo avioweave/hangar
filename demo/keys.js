@@ -12,6 +12,7 @@ export const VIEWS_BY_MODEL = {
   needle: ['nose', 'tail', 'wing', 'cabin', 'quarter', 'top'],
   whorl: ['nose', 'tail', 'rotor', 'cabin', 'quarter', 'top'],
   bobbin: ['pilot', 'lines', 'canopy', 'motor', 'quarter', 'top'],
+  tatting: ['pilot', 'cart', 'wing', 'engine', 'quarter', 'top'],
 };
 export const VIEWS = VIEWS_BY_MODEL.needle;
 export const MODEL_IDS = Object.keys(VIEWS_BY_MODEL);
@@ -103,7 +104,23 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['3'], shift: false, action: 'light:strobe' },
     ...COMMON('bobbin'),
   ],
+  tatting: [
+    { keys: [' '], action: 'engine' },
+    { keys: ['e'], action: 'variant' },   // trike -> hang glider -> cart (0.6.9)
+    { keys: ['g'], action: 'ground' },
+    { keys: ['arrowleft'], shift: false, action: 'barRoll', hold: true },
+    { keys: ['arrowright'], shift: false, action: 'barRoll', hold: true },
+    { keys: ['arrowup'], shift: false, action: 'barPush', hold: true },
+    { keys: ['arrowdown'], shift: false, action: 'barPull', hold: true },
+    { keys: ['z', 'x'], action: 'steer', hold: true },
+    { keys: ['1'], shift: false, action: 'light:nav' },
+    { keys: ['3'], shift: false, action: 'light:strobe' },
+    ...COMMON('tatting'),
+  ],
 };
+/** Tatting's variants in the order E steps through them (0.6.9). */
+export const TATTING_VARIANTS = ['trike', 'hangglider', 'cart'];
+export const VARIANT_LABELS = { trike: 'Trike', hangglider: 'Hang glider', cart: 'Cart only' };
 export const BINDINGS = BINDINGS_BY_MODEL.needle;
 
 /**
@@ -118,6 +135,7 @@ export const LOOK_HINTS = {
   needle: LOOK.hint,
   whorl: 'Show systems: the rotor disc tilts twice as far and the searchlight shows its aim. Light helicopters have no rotor de-ice, so nothing glows.',
   bobbin: 'Show systems: each line group gets its own color so you can follow it from the canopy to the risers.',
+  tatting: 'Show systems: the wing moves 1.5 times further on the control bar and the propeller\'s arc is ringed.',
 };
 const VIEW_ROWS = [['V 0', 'Detail level', 'lod'], ['S', 'Side by side', 'lineup'], ['N', 'Day / dim', 'night'], ['O', 'Reset camera', 'camera'], ['⇧1-6', 'Views', 'view'], ['= −', 'Zoom', 'zoom'], ['⇧ arrows', 'Pan camera', 'pan']];
 export const ICE_NOTE = 'Visible in Show systems; realistic look shows nothing, like a real plane.';
@@ -156,6 +174,14 @@ export const LEGEND_GROUPS = {
     { id: 'controls', title: 'Flight controls', open: true, rows: [['G', 'Take off / land', 'ground'], ['←', 'Left brake', 'brakeLeft'], ['→', 'Right brake', 'brakeRight'], ['↓', 'Both brakes', 'flare'], ['↑', 'Speed bar', 'speedbar']] },
     { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Nav lights', 'light:nav'], ['3', 'Strobe', 'light:strobe']] },
   ],
+  tatting: [
+    { ...LOOK, hint: 'Show systems: the wing moves 1.5 times further on the control bar and the propeller\'s arc is ringed.' },
+    { id: 'paint', title: 'Paint', open: true, rows: [['P', 'Sail paint', 'pattern'], ['W', 'Underside', 'wingPattern'], ['K L', 'Colors', 'palette'], ['Y', 'Scheme', 'preset'], ['R', 'Tail number', 'registration']] },
+    { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
+    { id: 'engine', title: 'Engine and type', open: true, rows: [['Space', 'Engine', 'engine'], ['E', 'Trike / hang glider / cart', 'variant']] },
+    { id: 'controls', title: 'Control bar and feet', open: true, rows: [['G', 'Take off / land', 'ground'], ['← →', 'Roll (bar the other way)', 'barRoll'], ['↑', 'Push out: climb', 'barPush'], ['↓', 'Pull in: dive', 'barPull'], ['Z X', 'Steer nose wheel', 'steer']] },
+    { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Wingtip lights', 'light:nav'], ['3', 'Strobe', 'light:strobe']] },
+  ],
 };
 /** Every row of a model's key list, flat (the groups in order). */
 export const LEGENDS = Object.fromEntries(Object.entries(LEGEND_GROUPS).map(([id, gs]) => [id, gs.flatMap((g) => g.rows)]));
@@ -178,6 +204,7 @@ export function initialState(model = 'needle') {
       lights: { nav: true, beacon: true, strobe: false, searchlight: false, landing: false, panel: false }, avionics: false, avionicsBus1: false, avionicsBus2: false };
   }
   if (model === 'bobbin') return { ...common, engine: false, paramotor: true, ground: false, pilot: true, lights: { nav: false, strobe: true } };
+  if (model === 'tatting') return { ...common, engine: false, variant: 0, ground: true, pilot: true, lights: { nav: false, strobe: true } };   // parked on its wheels
   return {
     ...common, engine: false, gearDown: true, doors: false, cowl: false, flapNotch: 0, trim: 0,
     lights: { nav: true, beacon: true, strobe: false, taxi: false, landing: false, panel: false },
@@ -207,8 +234,9 @@ export function press(s, key, shift = false, code = '', counts = {}) {
     case 'cowl': n.cowl = !n.cowl; break;
     case 'paramotor': n.paramotor = !n.paramotor; if (!n.paramotor) n.engine = false; break;
     case 'ground': n.ground = !n.ground; break;
+    case 'variant': n.variant = ((n.variant || 0) + 1) % TATTING_VARIANTS.length; if (TATTING_VARIANTS[n.variant] !== 'trike') n.engine = false; break;
     case 'flaps': n.flapNotch = Math.max(0, Math.min(FLAP_NOTCHES, n.flapNotch + (shift ? -1 : 1))); break;
-    case 'aileron': case 'elevator': case 'rudder': case 'brakeLeft': case 'brakeRight': case 'flare': case 'speedbar': n.held[k] = true; break;
+    case 'aileron': case 'elevator': case 'rudder': case 'brakeLeft': case 'brakeRight': case 'flare': case 'speedbar': case 'barRoll': case 'barPush': case 'barPull': case 'steer': n.held[k] = true; break;
     case 'trim': n.trim = Math.max(-1, Math.min(1, r1(n.trim + (k === ']' || k === '}' ? TRIM_STEP : -TRIM_STEP)))); break;
     case 'trimCenter': n.trim = 0; break;
     case 'aim:pan': n.aimPan = Math.max(-1, Math.min(1, r2(n.aimPan + (k === ']' ? AIM_STEP : -AIM_STEP)))); break;
@@ -253,4 +281,11 @@ export function controlsFrom(held = {}) {
 export function wingControlsFrom(held = {}) {
   const both = held.arrowdown ? 1 : 0;
   return { brakes: { left: Math.max(both, held.arrowleft ? 1 : 0), right: Math.max(both, held.arrowright ? 1 : 0) }, speedbar: held.arrowup ? 1 : 0 };
+}
+
+/** Weight-shift controls from the held keys (0.6.9): the bar's pitch (up = push out, +1) and roll (right = +1), the
+ * feet's steering (Z left, X right). */
+export function barControlsFrom(held = {}) {
+  const v = (neg, pos) => (held[pos] ? 1 : 0) - (held[neg] ? 1 : 0);
+  return { bar: { pitch: v('arrowdown', 'arrowup'), roll: v('arrowleft', 'arrowright') }, steer: v('z', 'x') };
 }
