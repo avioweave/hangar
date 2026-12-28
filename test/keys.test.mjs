@@ -139,3 +139,18 @@ test('grouped key list: Look (Realistic / Show systems), Ice protection with hin
   assert.ok(g.ice.open && g.lights.open && g.look.open);
   for (const id of ['whorl', 'bobbin']) { assert.equal(LEGEND_GROUPS[id][0].id, 'look'); assert.ok(LEGEND_GROUPS[id].some((x) => x.id === 'lights')); }
 });
+
+test('Darner keys (0.8.0): engines, take off, walk mode (arrows walk instead of flying), door, passengers, cabin light', async () => {
+  const { blimpControlsFrom, walkInputFrom } = await import('../demo/keys.js');
+  let s = initialState('darner');
+  assert.equal(s.walk, false); assert.equal(s.door, false); assert.equal(s.crew, 2);
+  s = press(s, ' '); assert.equal(s.engine, true);
+  s = press(s, 'g'); assert.equal(s.ground, false); assert.equal(s.auto, true);
+  s = press(s, 'ArrowUp'); assert.deepEqual(blimpControlsFrom(s.held), { rudder: 0, elevator: -1 });
+  s = press(s, 'i'); assert.equal(s.walk, true); assert.deepEqual(s.held, {}, 'walk mode lets go of the held keys');
+  s = press(s, 'ArrowUp'); s = press(s, 'x'); assert.deepEqual(walkInputFrom(s.held), { forward: 1, turn: 0, strafe: 1 });
+  s = press(s, 'd'); assert.equal(s.door, true);
+  for (let i = 0; i < 5; i++) s = press(s, 'c'); assert.equal(s.crew, 0, 'passengers 0..6 wrap');
+  s = press(s, '6'); assert.equal(s.lights.cabin, true);
+  assert.equal(actionFor('e', false, '', 'darner'), 'sit');
+});

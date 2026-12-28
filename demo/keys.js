@@ -14,6 +14,7 @@ export const VIEWS_BY_MODEL = {
   bobbin: ['pilot', 'lines', 'canopy', 'motor', 'quarter', 'top'],
   tatting: ['pilot', 'cart', 'wing', 'engine', 'quarter', 'top'],
   skein: ['basket', 'burner', 'mouth', 'envelope', 'quarter', 'top'],
+  darner: ['gondola', 'cabin', 'tail', 'engine', 'quarter', 'top'],
 };
 export const VIEWS = VIEWS_BY_MODEL.needle;
 export const MODEL_IDS = Object.keys(VIEWS_BY_MODEL);
@@ -130,6 +131,21 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['6'], shift: false, action: 'light:panel' },
     ...COMMON('skein'),
   ],
+  darner: [
+    { keys: [' '], action: 'engine' },
+    { keys: ['g'], action: 'ground' },                 // cruise: take off and fly a slow circle, or land
+    { keys: ['i'], action: 'walk' },                   // walk inside the gondola (0.8.0): the arrows walk instead
+    { keys: ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'], shift: false, action: 'fly', hold: true },   // (walking: they walk and turn)
+    { keys: ['z', 'x'], action: 'strafe', hold: true },
+    { keys: ['e'], action: 'sit' },
+    { keys: ['d'], action: 'door' },
+    { keys: ['c'], action: 'crew' },
+    { keys: ['1'], shift: false, action: 'light:nav' },
+    { keys: ['2', 'b'], shift: false, action: 'light:beacon' },
+    { keys: ['3'], shift: false, action: 'light:strobe' },
+    { keys: ['6'], shift: false, action: 'light:cabin' },
+    ...COMMON('darner'),
+  ],
 };
 /** Tatting's variants in the order E steps through them (0.6.9). */
 export const TATTING_VARIANTS = ['trike', 'hangglider', 'cart'];
@@ -150,6 +166,7 @@ export const LOOK_HINTS = {
   bobbin: 'Show systems: each line group gets its own color so you can follow it from the canopy to the risers.',
   tatting: 'Show systems: the wing moves 1.5 times further on the control bar and the propeller\'s arc is ringed.',
   skein: 'Show systems: the envelope glows a little even with the burner off, so you can see where the heat goes.',
+  darner: 'Show systems: the walk space shows inside the gondola: green where feet can go, orange boxes you bump into.',
 };
 const VIEW_ROWS = [['V 0', 'Detail level', 'lod'], ['S', 'Side by side', 'lineup'], ['N', 'Day / dim', 'night'], ['O', 'Reset camera', 'camera'], ['⇧1-6', 'Views', 'view'], ['= −', 'Zoom', 'zoom'], ['⇧ arrows', 'Pan camera', 'pan']];
 export const ICE_NOTE = 'Visible in Show systems; realistic look shows nothing, like a real plane.';
@@ -204,6 +221,14 @@ export const LEGEND_GROUPS = {
     { id: 'crew', title: 'Basket', open: true, rows: [['C', 'Passengers', 'crew'], ['D', 'Standing / seated', 'pose']] },
     { id: 'lights', title: 'Lights', open: true, rows: [['3', 'Strobe', 'light:strobe'], ['6', 'Instrument light', 'light:panel']] },
   ],
+  darner: [
+    { ...LOOK, hint: 'Show systems: the walk space shows inside the gondola: green where feet can go, orange boxes you bump into.' },
+    { id: 'paint', title: 'Paint', open: true, rows: [['P', 'Envelope paint', 'pattern'], ['W', 'Fins', 'wingPattern'], ['K L', 'Colors', 'palette'], ['Y', 'Scheme', 'preset'], ['R', 'Registration', 'registration']] },
+    { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
+    { id: 'engine', title: 'Engines and flight', open: true, rows: [['Space', 'Engines', 'engine'], ['G', 'Take off / land', 'ground'], ['← → ↑ ↓', 'Rudders, elevators', 'fly']] },
+    { id: 'walk', title: 'Walk inside', open: true, rows: [['I', 'Walk inside', 'walk'], ['↑ ↓ ← →', 'Walk, turn', 'walkMove'], ['Z X', 'Step sideways', 'strafe'], ['E', 'Sit / stand', 'sit'], ['D', 'Door', 'door'], ['C', 'Passengers', 'crew']] },
+    { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Nav lights', 'light:nav'], ['2 B', 'Beacons', 'light:beacon'], ['3', 'Strobes', 'light:strobe'], ['6', 'Cabin light', 'light:cabin']] },
+  ],
 };
 /** Every row of a model's key list, flat (the groups in order). */
 export const LEGENDS = Object.fromEntries(Object.entries(LEGEND_GROUPS).map(([id, gs]) => [id, gs.flatMap((g) => g.rows)]));
@@ -227,6 +252,7 @@ export function initialState(model = 'needle') {
   }
   if (model === 'bobbin') return { ...common, engine: false, paramotor: true, ground: false, pilot: true, lights: { nav: false, strobe: true } };
   if (model === 'skein') return { ...common, ground: true, pilot: true, pilotLight: true, crew: 2, pose: 'standing', lights: { strobe: false, panel: false } };
+  if (model === 'darner') return { ...common, engine: false, ground: true, auto: false, walk: false, door: false, crew: 2, pilot: true, lights: { nav: true, beacon: true, strobe: false, cabin: false } };
   if (model === 'tatting') return { ...common, engine: false, variant: 0, ground: true, pilot: true, lights: { nav: false, strobe: true } };   // parked on its wheels
   return {
     ...common, engine: false, gearDown: true, doors: false, cowl: false, flapNotch: 0, trim: 0,
@@ -256,13 +282,15 @@ export function press(s, key, shift = false, code = '', counts = {}) {
     case 'pilotDoors': n.pilotDoors = !n.pilotDoors; break;
     case 'cowl': n.cowl = !n.cowl; break;
     case 'paramotor': n.paramotor = !n.paramotor; if (!n.paramotor) n.engine = false; break;
-    case 'ground': n.ground = !n.ground; if (model === 'skein') n.auto = true; break;   // (the balloon: the sightseeing autopilot takes over)
+    case 'ground': n.ground = !n.ground; if (model === 'skein' || model === 'darner') n.auto = true; if (model === 'darner' && !n.ground) n.engine = true; break;   // (the balloon: the sightseeing autopilot takes over)
     case 'pilotLight': n.pilotLight = !n.pilotLight; break;
-    case 'crew': n.crew = ((n.crew ?? 0) + 1) % 4; break;
+    case 'crew': n.crew = ((n.crew ?? 0) + 1) % (model === 'darner' ? 7 : 4); break;
+    case 'walk': n.walk = !n.walk; n.held = {}; break;   // (0.8.0) the arrows walk while this is on
+    case 'door': n.door = !n.door; break;
     case 'pose': n.pose = n.pose === 'seated' ? 'standing' : 'seated'; break;
     case 'variant': n.variant = ((n.variant || 0) + 1) % TATTING_VARIANTS.length; if (TATTING_VARIANTS[n.variant] !== 'trike') n.engine = false; break;
     case 'flaps': n.flapNotch = Math.max(0, Math.min(FLAP_NOTCHES, n.flapNotch + (shift ? -1 : 1))); break;
-    case 'aileron': case 'elevator': case 'rudder': case 'brakeLeft': case 'brakeRight': case 'flare': case 'speedbar': case 'barRoll': case 'barPush': case 'barPull': case 'steer': case 'burner': case 'vent': case 'turn': n.held[k] = true; break;
+    case 'aileron': case 'elevator': case 'rudder': case 'brakeLeft': case 'brakeRight': case 'flare': case 'speedbar': case 'barRoll': case 'barPush': case 'barPull': case 'steer': case 'burner': case 'vent': case 'turn': case 'fly': case 'strafe': n.held[k] = true; break;
     case 'trim': n.trim = Math.max(-1, Math.min(1, r1(n.trim + (k === ']' || k === '}' ? TRIM_STEP : -TRIM_STEP)))); break;
     case 'trimCenter': n.trim = 0; break;
     case 'aim:pan': n.aimPan = Math.max(-1, Math.min(1, r2(n.aimPan + (k === ']' ? AIM_STEP : -AIM_STEP)))); break;
@@ -319,4 +347,13 @@ export function barControlsFrom(held = {}) {
 /** Balloon controls from the held keys (0.7.0): burner (Space), parachute vent (down), turning vents (left / right). */
 export function balloonControlsFrom(held = {}) {
   return { burner: held[' '] ? 1 : 0, vent: held.arrowdown ? 1 : 0, turn: (held.arrowright ? 1 : 0) - (held.arrowleft ? 1 : 0) };
+}
+
+/** Blimp controls from the held keys (0.8.0): rudders (left / right) and elevators (up = nose down, like a stick). */
+export function blimpControlsFrom(held = {}) {
+  return { rudder: (held.arrowright ? 1 : 0) - (held.arrowleft ? 1 : 0), elevator: (held.arrowdown ? 1 : 0) - (held.arrowup ? 1 : 0) };
+}
+/** Walking from the held keys (0.8.0): up / down walk, left / right turn, Z / X step sideways. */
+export function walkInputFrom(held = {}) {
+  return { forward: (held.arrowup ? 1 : 0) - (held.arrowdown ? 1 : 0), turn: (held.arrowright ? 1 : 0) - (held.arrowleft ? 1 : 0), strafe: (held.x ? 1 : 0) - (held.z ? 1 : 0) };
 }
