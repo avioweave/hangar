@@ -56,7 +56,7 @@ test('side patterns: Needle\'s six plus checker-band and belly-band; each paints
 
 test('Whorl schemes are generic: AvioWeave, rescue, medical, police, news, Charcoal & Gold; no words painted on', () => {
   assert.deepEqual(WHORL_PRESETS.map((p) => p.name), ['AvioWeave', 'rescue', 'medical', 'police', 'news', 'Charcoal & Gold']);
-  for (const p of WHORL_PRESETS) assert.deepEqual(Object.keys(p).sort(), ['colors', 'name', 'pattern', 'second'], p.name);
+  for (const p of WHORL_PRESETS) assert.deepEqual(Object.keys(p).filter((k) => k !== 'finish').sort(), ['colors', 'name', 'pattern', 'second'], p.name);   // (finish: optional, 0.6.3)
   assert.deepEqual(Object.keys(TIP_COLORS), WHORL_PAINT.second.patterns);
   // distinct looks: no two schemes share both pattern and base color
   assert.equal(new Set(WHORL_PRESETS.map((p) => p.pattern + p.colors.base)).size, WHORL_PRESETS.length);

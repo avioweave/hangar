@@ -15,6 +15,9 @@ page.setDefaultTimeout(180000);
 const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
 await page.goto(url);
 await page.waitForFunction(() => window.demo && demo.plane);
+// this suite checks where the mask paint lands; the surface-detail reflections (0.6.3) would put the studio's soft
+// boxes on the sampled spots, so it runs with the plain paint (browser-surface.mjs covers the detail layer)
+await page.evaluate(() => demo.setSurfaceDetail?.(false));
 await page.evaluate(() => { demo.stop(); demo.state.night = false; Object.assign(demo.state.lights, { nav: false, beacon: false, strobe: false, landing: false, taxi: false }); demo.state.lineup = false; demo.plane.setLevel('high'); demo.render(0.1); });
 
 const VIEWS = {

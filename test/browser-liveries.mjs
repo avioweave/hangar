@@ -83,6 +83,7 @@ const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
 async function openHangar(url) {
   await page.goto(url);
   await page.waitForFunction(() => window.demo && demo.liveries);
+  await page.evaluate(() => demo.setSurfaceDetail?.(false));   // paint placement checks: plain paint (no studio reflections)
   await page.evaluate(async () => {
     demo.stop(); await demo.liveries.ready;
     demo.state.night = false; Object.assign(demo.state.lights, { nav: false, beacon: false, strobe: false, landing: false, taxi: false });
