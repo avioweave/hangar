@@ -20,21 +20,28 @@ dependency: you bring your own copy).
 
 | Id | Name (working name) | What it is | Status |
 | --- | --- | --- | --- |
-| `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a one-piece bubble canopy that slides back over a two-seat side-by-side cockpit, wheel fairings, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, a rounded cowl with two air intakes beside a round spinner, a sculpted two-blade propeller, every outside light, a lit cabin with seats, pitot heat, inflating de-ice boots and propeller heat. Sim and demo modes. Three levels of detail. | Ready (0.5.1) |
-| `whorl` | **Whorl** | A generic light single-engine helicopter: a three-blade main rotor and a two-blade tail rotor that turn at the rate you ask (`rotor`), blades that droop at rest and cone up at speed, a disc you tilt with the cyclic, skids, a cabin with hinged pilot doors and sliding cabin doors, seats and a panel inside, nav lights, two beacons, strobes, a landing light and a steerable searchlight that lights a spot on the ground. Rescue, medical, police, news and private paint schemes (generic). Sim and demo modes. Three levels of detail. | Ready (0.4.0) |
-| `bobbin` | **Bobbin** | A generic paraglider: an arched ram-air canopy with 48 cells (puffed between the ribs, open cell mouths at the front), suspension lines cascading in A, B, C and D rows down to four risers, brake lines to the pilot's hands, a speed bar, a pilot seated in a harness (a pod harness in free flight) and an optional paramotor: back-mounted engine, fuel tank, two-blade propeller and a round cage with a net. Brakes bend the trailing edge and bank the glider; the speed bar shortens the front risers. Canopy patterns: alternating cells, colored tips, sunburst, chevrons and more. Sim and demo modes. Three levels of detail. | Ready (0.5.0) |
+| `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a one-piece bubble canopy that slides back over a two-seat side-by-side cockpit, wheel fairings, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, a nose bowl that curves into an ogive spinner with two air intakes set into it, wheel wells with doors, a sculpted two-blade propeller, every outside light, a lit cabin with seats, pitot heat, inflating de-ice boots and propeller heat. Realistic and Show systems looks. Three levels of detail. | Ready (0.6.1) |
+| `whorl` | **Whorl** | A generic light single-engine helicopter: a three-blade main rotor and a two-blade tail rotor that turn at the rate you ask (`rotor`), blades that droop at rest and cone up at speed, a disc you tilt with the cyclic, skids, a cabin with hinged pilot doors and sliding cabin doors, seats and a panel inside, nav lights, two beacons, strobes, a landing light and a steerable searchlight that lights a spot on the ground. Rescue, medical, police, news and private paint schemes (generic). Realistic and Show systems looks. Three levels of detail. | Ready (0.4.0) |
+| `bobbin` | **Bobbin** | A generic paraglider: an arched ram-air canopy with 48 cells (puffed between the ribs, open cell mouths at the front), suspension lines cascading in A, B, C and D rows down to four risers, brake lines to the pilot's hands, a speed bar, a pilot seated in a harness (a pod harness in free flight) and an optional paramotor: back-mounted engine, fuel tank, two-blade propeller and a round cage with a net. Brakes bend the trailing edge and bank the glider; the speed bar shortens the front risers. Canopy patterns: alternating cells, colored tips, sunburst, chevrons and more. Realistic and Show systems looks. Three levels of detail. | Ready (0.5.0) |
 | `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
 
 ### Planned models
 
-Not built yet; all working names and generic designs. Each name comes from thread, spinning or weaving.
+Not built yet; all working names and generic designs. Each name comes from sewing, spinning or weaving.
 
-- **Twine**: a two-wing (biplane) trainer of the kind flown in the 1940s.
-- **Heddle**: a tilt-rotor that takes off straight up, then tips its rotors forward to fly like an airplane.
-- **Silk**: a sailplane (a glider with long, thin wings and no engine).
-- **Sampler**: an experimental lightweight aircraft.
-- **Doily**: a flying saucer, just for fun.
-- A hot-air balloon and a blimp (AvioWeave Liveries types `balloon` and `blimp`), approved and next in line.
+- **Darner** (next, 0.8.0): a blimp. A darner is a darning egg, the smooth egg-shaped form you stretch a sock over to
+  mend it.
+- **Skein** (0.7.0): a hot-air balloon. A skein is a loosely coiled length of yarn, as round and soft as an envelope.
+- **Spool**: a private jet. A spool holds thread wound tight for speed at the machine.
+- **Thimble**: a light experimental airplane. A thimble is the small cap that protects the finger that pushes the needle.
+- **Bodkin**: a fighter jet. A bodkin is a blunt, heavy needle for threading tape through a channel.
+- **Heddle**: a tilt-rotor that takes off straight up, then tips its rotors forward to fly like an airplane. A heddle
+  lifts and lowers warp threads on a loom.
+- **Pincushion**: a target-practice drone. The cushion you stick pins into.
+- **Twine**: a two-wing (biplane) trainer of the kind flown in the 1940s. Twine is two strands twisted together.
+- **Silk**: a sailplane (a glider with long, thin wings and no engine). Silk is the lightest, smoothest thread.
+- **Doily**: a flying saucer, just for fun. A doily is a round piece of lace.
+- **Spindle** (low priority): a high-wing trainer with fixed gear (see the table above).
 
 Every model goes into the same `MODELS` registry (`{ name, kind, description, modes, paint, build }`, where `kind` is
 `'airplane'`, `'helicopter'`, `'glider'` and so on) and takes the same paint (`{ registration, pattern, second,
@@ -123,6 +130,47 @@ by cell on all 48 cells (`canopyPaintAt`, `drawCanopy`); the underside `matching
 harness and speed bar take the stripe color, the cage and risers the accent color, the canopy, helmet and paramotor
 frame the base. Schemes: `AvioWeave`, `sunrise`, `high-vis`, `cross-country`, `forest` (`BOBBIN_PRESETS`). No tail
 number: paragliders and paramotors carry none.
+
+## Needle: how believable it is
+
+Lewis asked whether Needle would fly. Its proportions sit in the normal light-single range (span 10 m, aspect ratio
+about 7.1, taper 0.65, 15 % to 12 % thick foils, 6 degrees of dihedral, tail volumes about 0.52 horizontal and 0.041
+vertical, a 1.86 m propeller). 0.6.1 fixed the rest; each item has a test in test/needle-061.test.mjs:
+
+- **Propeller ground clearance** 23.6 cm static (14 CFR 23.925 asks at least 18 cm, 7 in, for a nose-wheel
+  airplane): longer main and nose legs (0.79 m) and a 0.93 m propeller radius.
+- **Incidence and washout**: the wing sits at +1.5 degrees at the root and -1.0 degrees at the tip (2.5 degrees of
+  washout, turned about the quarter chord); the stabilizer at 0, 1.5 degrees below the root.
+- **Cabin**: the wing stops at the fuselage side wall, 1 cm inside the skin, and the spar runs under a carpeted
+  carry-through hump below the front seats, as on real low-wing singles; no wing is visible inside the cabin.
+- **Wheel wells and doors**: the main wheels fold inward into a recess in each wing underside (a wheel bay and a slot
+  for the leg, the lower skin cut away over them, dark unpainted walls), covered by an inner door and a door on the
+  leg; the nose wheel folds back into a well in the lower nose behind two doors. The nose wheel steers with the
+  rudder pedals (25 degrees each way, gear down only).
+- **Nose and spinner**: the cowl's nose bowl curves into a round lip 1 cm outside a 50 cm ogive spinner; the
+  spinner's base continues the bowl's line, and the two cooling inlets sit in the curved bowl.
+- **Lights** follow the real coverage (14 CFR 23.1385-23.1401: red and green forward through 110 degrees to their own
+  side, the white tail light 140 degrees aft, strobes and the beacon wide) and the airframe hides them; from the
+  cockpit the pilot sees no tail light, tail strobe or beacon, and the wingtip lights only as small dim points, with
+  the strobe flash lighting the wing. The beacon is a slim housing no wider than the fin tip with a 5 cm lens.
+- **Mass and balance** (`src/models/needle/balance.js`): the first estimate put the center of gravity at -13 % to +5 %
+  of the mean aerodynamic chord (MAC): far too nose-heavy. Shortening the nose 0.4 m (engine, cowl and propeller moved
+  aft) and putting the battery in the tail cone was not enough on its own (4 % to 17 %), so the wing also moved 0.2 m
+  forward and the main wheels sit at 50 % of the local chord. Result:
+
+| Occupants | Fuel | Mass (kg) | CG (% MAC) | Tip-back angle | On the nose wheel |
+| --- | --- | --- | --- | --- | --- |
+| 1 | full (130 kg) | 802 | 15.4 | 24.0 deg | 18.8 % |
+| 1 | minimum (25 kg) | 697 | 13.7 | 24.6 deg | 19.8 % |
+| 4 | full | 1033 | 26.5 | 16.0 deg | 12.6 % |
+| 4 | minimum | 928 | 26.5 | 15.7 deg | 12.6 % |
+
+The masses are generic estimates, not data for a real airplane: propeller and spinner 25 kg, engine (a 180 hp
+four-cylinder, dry with accessories) 150 kg, mount, cowl, firewall and oil 30 kg, fuselage structure and interior 130
+kg, wing structure 135 kg (at 40 % MAC), tail surfaces 32 kg, main gear 40 kg, nose gear 18 kg, avionics and systems
+20 kg, battery 15 kg (aft, in the tail cone, as many retractables do for balance), occupants 77 kg each (the FAA
+standard adult, AC 120-27F), 180 L of fuel in the inboard wings. MAC 1.42 m, its leading edge at z -1.44. The test
+keeps every loading within 12-32 % MAC, the tip-back angle at least 15 degrees and the nose wheel's share 8-20 %.
 
 ## Mask liveries (AeroWeave designs) on Needle
 
@@ -240,10 +288,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.6.0
+npm install three github:lewismoten/avioweave-hangar#v0.6.1
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.0"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.1"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -276,23 +324,29 @@ Every frame you hand `update()` what the airplane *should* be doing; the model m
 speed (flaps take about three seconds to go all the way down, the canopy about two seconds). Leave a field out and it uses
 the default (gear down, everything off, controls centered).
 
-## Sim and demo modes
+## Looks: Realistic and Show systems (`mode`)
 
-Every hangar model has two looks, chosen with the `mode` option or live with `plane.setMode('sim' | 'demo')`:
+Every hangar model has two looks, chosen with the `mode` option or live with `plane.setMode('sim' | 'demo')`. The demo
+calls them **Realistic** (`'sim'`) and **Show systems** (`'demo'`), in the **Look** group at the top of the side panel
+(key M): "Show systems: heaters glow and control surfaces move farther so you can see them." It is a display choice,
+not a heat switch; the API values stay `'sim'` and `'demo'`.
 
-| | `'sim'` (default) | `'demo'` |
+| | `'sim'` Realistic (default) | `'demo'` Show systems |
 | --- | --- | --- |
 | Meant for | A game or simulator: only what you would see on the real airplane | Teaching and device demos: extra visuals that explain what a switch does |
 | Pitot heat | Nothing to see (a real heated pitot tube looks the same hot or cold) | The tube glows orange, with heat shimmer |
-| De-ice | The rubber boots inflate and deflate | The boots inflate *and* glow blue, the windshield tints blue |
+| De-ice boots | The rubber boots on the wings, stabilizer and fin inflate and deflate | The boots inflate *and* glow blue, the windshield tints blue |
+| Prop heat (`propHeat`) | Plain black heater boots on the inboard leading edge of each blade | The blade boots glow blue, stopped or turning, with a blue ring on the blur disc |
 | Trim tab, ailerons, elevator, rudder | Their real angles | Swung 1.5 times further (`DEMO_SWING`), so small moves are easy to see. `view.surfaceDeg` and `view.tabDeg` still report the real angles; `view.shownDeg` has what is drawn |
 | Flaps, gear, lights, flash rates | Real | The same (never exaggerated) |
 
-`view.highlights` tells which demo-only visuals are showing (`{ pitotGlow, deIceGlow }`). The AvioWeave device demos
+`view.highlights` tells which demo-only visuals are showing (`{ pitotGlow, deIceGlow }`). Prop heat and de-ice are separate
+switches: the boots switch lights the wing and tail boots only. The AvioWeave device demos
 (switch panel, throttle quadrant) build in demo mode; the hangar demo starts in sim mode.
 
 Model frame: meters; the nose points toward **-Z**, up is **+Y**, the right wing is **+X**. The wheels touch at
-`plane.groundY` (about -0.31 m), so move the group up by `-groundY` to stand it on the floor. Span 10 m, length 8.3 m.
+`plane.groundY` (about 0.08 m), so move the group by `-groundY` to stand it on the floor. Span 10 m, length 7.85 m with
+the spinner.
 
 ## The parts of an airplane, in plain words
 
@@ -399,9 +453,18 @@ airplane inside one `THREE.LOD`, and three.js picks one each frame by distance f
 
 | Level | Triangles | Draw calls | What it has |
 | --- | --- | --- | --- |
-| `high` | 27,626 | 133 | Everything: smooth curves, the cabin under the canopy (seats, instrument panel, radio stack, control wheels, lining), inflating de-ice boots, wheel fairings, canopy rails, antennas, rim details, a 14-station sculpted propeller. |
-| `medium` | 5,892 | 71 | Same shape with about a quarter of the segments; no cabin (dark tinted glass over a dark floor instead), no antennas, a 6-station propeller; parts that never move merged into one mesh per material. Keeps the paint, the tail number and the boots. |
-| `low` | 986 | 19 | Simple tapered shapes; the body keeps its paint and the wings and tail keep the wing paint picture, the rest has colors baked in. Still moves its gear, propeller (a few-point version of the same blade), flaps, control surfaces and trim tab, and shows every light as a glow. The canopy hood slides. No tail number, cowl flaps, pitot tube, wheel fairings or boots. |
+| `high` | 26,818 | 167 | Everything: smooth curves, the cabin under the canopy (seats, instrument panel, radio stack, control wheels, lining, spar carry-through), inflating de-ice boots on the wings, stabilizer and fin, wheel wells and doors, a steerable nose wheel, canopy rails, antennas, rim details, a 14-station sculpted propeller with heater boots. |
+| `medium` | 7,512 | 105 | Same shape with about a quarter of the segments; a simple cabin in the same colors under the same clear glass (no white skin, nothing sunk into it), no antennas, a 6-station propeller; parts that never move merged into one mesh per material. Keeps the paint, the tail number, the wells and the boots. |
+| `low` | 1,246 | 22 | Simple tapered shapes; the body keeps its paint and the wings and tail keep the wing paint picture (the same upper and lower pictures, never stretched across the leading or trailing edge), the black boot bands (matte rubber, their own mesh) and prop boots, the rest has colors baked in; the canopy is opaque tinted glass shaded to match the detailed levels' glass over the cabin. Still moves its gear, propeller, flaps, control surfaces and trim tab, and shows every light as a glow. The canopy hood slides. No tail number, cowl flaps, pitot tube or wheel fairings. |
+
+Every level shows the same colors in the same places (0.6.1): the boot bands come from one description
+(`boots.js`), the wing pictures are chosen per triangle, and test/browser-needle.mjs renders high, medium and low from
+the same camera for every scheme, wing pattern and two Fleet liveries and compares the mean color per region.
+0.6.2 is a Whorl review release; 0.6.3 will cut the draw calls and add two far levels.
+
+One visibility source per light (`halo.js` over `visibility.js`) drives the halo, its bright core and the lens' lit
+color on every level, once per frame and camera; halos are never frustum-culled, so `view.lightSeen` (per level) is
+always what the last camera saw. A light the airframe or the seat back hides shows no halo and no lit lens.
 
 Counted with the demo's starting state (gear down, nav lights and beacon on); each lit light adds a sprite or two,
 so the numbers change a little with what is switched on. `plane.lodStats()` gives the live numbers.
@@ -445,42 +508,49 @@ Guidance:
 (or `#whorl` / `#bobbin` in the address), driven only by the keyboard and not wired to any hardware. Each model has its own key
 list in the side panel; Needle's keys:
 
-| Key | Does |
-| --- | --- |
-| Space | Start / stop the engine |
-| G | Landing gear up / down |
-| D | Slide the canopy open / shut |
-| C | Cowl flaps open / shut |
-| F / Shift+F | Flaps down / up one notch |
-| ← → | Ailerons (hold) |
-| ↑ ↓ | Elevator: nose down / up (hold) |
-| Z X | Rudder: nose left / right (hold) |
-| [ ] / T | Trim nose down / up / center (the side panel's NOSE DN .. NOSE UP bar shows it) |
-| 1 | Navigation lights |
-| 2 or B | Beacon (B only ever toggles the beacon) |
-| 3 | Strobes |
-| 4 5 6 | Taxi, landing, panel lights |
-| 7 8 9 | Avionics, pitot heat, de-ice boots |
-| H | Propeller heat |
-| M | Sim / demo mode (also the switch at the top of the side panel) |
-| P / W / K / L | Next body pattern / next wing pattern / next color set / next named scheme |
-| R | Edit the tail number (paints as you type; Enter or leaving the box applies; Esc leaves) |
-| V / 0 | Detail level: cycle high, medium, low / back to automatic |
-| S | The three levels side by side |
-| N | Dim hangar / daylight |
-| J | Jacks under the wings |
-| Shift+1 .. Shift+6 | Camera: nose close-up, tail and elevator, left wing, cabin, three-quarter view, top view |
-| Shift+arrows | Pan the camera |
-| = / − | Zoom in (down to 0.8 m) / out |
-| O | Reset the camera |
+The keys are in outlined groups in the side panel (each heading opens and closes its group):
 
-Whorl's keys: Space starts or stops the engine (the rotor spools up and coasts down), D slides the cabin doors,
+| Group | Key | Does |
+| --- | --- | --- |
+| **Look** (top) | M | Realistic / Show systems: "Show systems: heaters glow and control surfaces move farther so you can see them." |
+| **Engine** | Space | Start / stop the engine |
+| | 7 | Avionics |
+| **Gear and doors** | G | Landing gear up / down (the doors open and close around it) |
+| | D | Slide the canopy open / shut |
+| | C | Cowl flaps open / shut |
+| | J | Jacks under the wings |
+| **Flight controls** | ← → | Ailerons (hold) |
+| | ↑ ↓ | Elevator: nose down / up (hold) |
+| | Z X | Rudder: nose left / right (hold; also steers the nose wheel) |
+| | F / Shift+F | Flaps down / up one notch |
+| | [ ] / T | Trim nose down / up / center (the NOSE DN .. NOSE UP bar shows it) |
+| **Ice protection** | 8 | Pitot heat: heats the airspeed probe |
+| | H | Prop heat: heats the propeller blades |
+| | 9 | De-ice boots: inflates rubber boots on wings and tail |
+| | | Visible in Show systems; realistic look shows nothing, like a real plane. |
+| **Lights** | 1 | Navigation lights |
+| | 3 | Strobes |
+| | 2 or B | Beacon (B only ever toggles the beacon) |
+| | 5 | Landing light |
+| | 4 | Taxi light |
+| | 6 | Panel light |
+| **Paint** | P / W / K / L | Next body pattern / next wing pattern / next color set / next named scheme |
+| | R | Edit the tail number (paints as you type; Enter or leaving the box applies; Esc leaves) |
+| **View and camera** | V / 0 | Detail level: cycle high, medium, low / back to automatic |
+| | S | The three levels side by side |
+| | N | Dim hangar / daylight |
+| | Shift+1 .. Shift+6 | Camera: nose close-up, tail and elevator, left wing, cabin, three-quarter view, top view |
+| | Shift+arrows | Pan the camera |
+| | = / − | Zoom in (down to 0.8 m) / out |
+| | O | Reset the camera |
+
+Whorl's groups: Look; Engine; Doors; Flight controls; Searchlight; Lights; Paint; View and camera. Space starts or stops the engine (the rotor spools up and coasts down), D slides the cabin doors,
 Shift+D swings the pilot doors, arrows are the cyclic (they tilt the rotor disc), Z X the pedals, [ ] turn the
 searchlight, { } tilt it, T centers it, 4 lights it, 1 2 3 5 6 7 nav lights, beacons, strobes, landing light, cabin
 light and avionics; the side panel's LIGHT L .. LIGHT R bar shows where it points. P / W / K / L paint it (body
 pattern, blade tips, color set, scheme), and the camera, detail, side-by-side and tail number keys work as for Needle.
 
-Bobbin's keys: ← and → pull the left and right brakes (hold), ↓ both (a flare), ↑ the speed bar, Space starts or
+Bobbin's groups: Look; Engine; Flight controls; Lights; Paint; View and camera. ← and → pull the left and right brakes (hold), ↓ both (a flare), ↑ the speed bar, Space starts or
 stops the paramotor, E takes it off or puts it back, 1 nav lights, 3 strobe; the side panel's L BRAKE .. R BRAKE bar
 shows the brakes. P / W / K / L paint the canopy (pattern, underside, color set, scheme).
 
@@ -508,6 +578,7 @@ NODE_PATH=/path/to/node_modules node test/browser-demo.mjs http://127.0.0.1:1876
 NODE_PATH=/path/to/node_modules node test/browser-models.mjs http://127.0.0.1:18761/ shots/   # Whorl and Bobbin
 NODE_PATH=/path/to/node_modules node test/browser-livery.mjs http://127.0.0.1:18761/ shots/   # mask liveries on Needle
 NODE_PATH=/path/to/node_modules node test/browser-liveries.mjs [liveries folder] shots/       # picker + gallery link
+NODE_PATH=/path/to/node_modules node test/browser-needle.mjs http://127.0.0.1:8080/ shots/    # Needle 0.6.1 review checks
 ```
 
 test/browser-liveries.mjs runs its own server that mimics `lewismoten.github.io`: this repo at `/avioweave-hangar/`
@@ -516,6 +587,13 @@ try all of them) at `/avioweave-liveries/`. It picks designs in the picker and c
 key, colorful and custom palettes, sends selections from a second page over BroadcastChannel and localStorage,
 checks a missing liveries site degrades quietly, and imports the public entry from a page at
 `/avioweave-liveries/` to build every model. The Fleet fixtures are for tests only; the demo never serves them.
+
+test/browser-needle.mjs renders the same camera at high, medium and low for every scheme, wing pattern and two
+Fleet liveries and compares the mean color per region (wing leading edge, mid and trailing edge, tail, fin, fuselage,
+canopy; limit 24 of 255 per channel, worst 15 in 0.6.1); traces every wing-colored pixel seen from the seats back to
+its wing point (none may be inside the cabin); drives prop heat with the M and H keys stopped and running on every
+level; checks which lights a night viewer sees from the cockpit, the front left and behind; and saves the review
+screenshots.
 
 The browser test (Playwright, headless Chromium with SwiftShader) presses every key and checks what moved, checks
 that nothing scrolls at 1440x760 and 1280x700, that triangle counts go strictly down from high to medium to low,

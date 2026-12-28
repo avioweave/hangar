@@ -21,7 +21,7 @@ export {
   invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
   thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
 } from './common/livery-catalog.js';
-export const VERSION = '0.6.0';
+export const VERSION = '0.6.1';
 
 /** Needle's paint, declared for the shared paint system (src/common/paint.js). */
 export const NEEDLE_PAINT = {

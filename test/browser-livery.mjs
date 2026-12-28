@@ -50,7 +50,8 @@ async function colorsAt(points) {
   }, points);
 }
 const redish = ([r, g, b]) => r > 60 && r > g * 2.2 && r > b * 1.8;
-const whitish = ([r, g, b]) => Math.min(r, g, b) > 150 && Math.max(r, g, b) - Math.min(r, g, b) < 40;
+// (0.6.1: the wing root now has 1.5 degrees of incidence and reads a little darker from above: base white is ~150-170)
+const whitish = ([r, g, b]) => Math.min(r, g, b) > 135 && Math.max(r, g, b) - Math.min(r, g, b) < 40;
 
 const DESIGNS = ['C09-Tailored-Tip', 'C02-Spearpoint', 'O37-Monarch'];
 for (const id of DESIGNS) {
@@ -60,7 +61,7 @@ for (const id of DESIGNS) {
   if (id === 'C09-Tailored-Tip') {
     // top view: both wingtips red near the leading edge, wing roots white; left view: body ID box white
     await page.evaluate((v) => { demo.target.set(...v.target); Object.assign(demo.orbit, { az: v.az, el: v.el, dist: v.dist }); demo.placeCamera(); }, VIEWS.top);
-    const [tl, tr, rl, rr] = await colorsAt([[-4.8, 1.5, -0.85], [4.8, 1.5, -0.85], [-1.4, 1.1, -0.6], [1.4, 1.1, -0.6]]);
+    const [tl, tr, rl, rr] = await colorsAt([[-4.8, 1.5, -0.85], [4.8, 1.5, -0.85], [-1.3, 1.1, -1.0], [1.3, 1.1, -1.0]]);
     check('C09 top: both wingtips primary red', redish(tl) && redish(tr), JSON.stringify([tl, tr]));
     check('C09 top: wing roots base white', whitish(rl) && whitish(rr), JSON.stringify([rl, rr]));
     for (const side of ['left', 'right']) {

@@ -22,12 +22,14 @@
   </figure>
   <aside class="side">
     <section class="modebox">
-      <div class="mode" role="radiogroup" aria-label="Visual mode">
-        <span class="label">Mode <kbd>M</kbd></span>
-        <label><input type="radio" name="mode" value="sim" id="modeSim" checked> Sim</label>
-        <label><input type="radio" name="mode" value="demo" id="modeDemo"> Demo</label>
-        <span id="modeNote" class="note">what the real airplane shows</span>
-      </div>
+      <fieldset class="grp look" id="grp-look">
+        <legend>Look <kbd>M</kbd></legend>
+        <div class="mode" role="radiogroup" aria-label="Look">
+          <label><input type="radio" name="mode" value="sim" id="modeSim" checked> Realistic</label>
+          <label><input type="radio" name="mode" value="demo" id="modeDemo"> Show systems</label>
+        </div>
+        <p id="modeNote" class="note">Show systems: heaters glow and control surfaces move farther so you can see them.</p>
+      </fieldset>
       <div class="trim" id="trim" data-trim="0" title="Elevator trim: [ nose down, ] nose up, T centers">
         <span class="end" id="barLo">NOSE DN</span>
         <span class="bar"><span class="mid"></span><span class="mark" id="trimMark"></span></span>
@@ -36,7 +38,7 @@
       </div>
     </section>
     <section class="keys">
-      <h2 class="tabs" role="tablist">
+      <h2 class="tabs" role="tablist" aria-label="Keys and liveries">
         <button type="button" role="tab" id="tabKeys" aria-selected="true" aria-controls="legend">Keys</button>
         <button type="button" role="tab" id="tabLiveries" aria-selected="false" aria-controls="liveries">Liveries <small id="lvCount"></small></button>
       </h2>

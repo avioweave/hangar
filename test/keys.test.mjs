@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BINDINGS, LEGEND, VIEWS, actionFor, bindingFor, initialState, press, release, controlsFrom, FLAP_NOTCHES, LOD_CHOICES, BINDINGS_BY_MODEL, LEGENDS,
-  VIEWS_BY_MODEL, MODEL_IDS, wingControlsFrom, AIM_STEP,
+  VIEWS_BY_MODEL, MODEL_IDS, wingControlsFrom, AIM_STEP, LEGEND_GROUPS, LOOK_LABELS, ICE_NOTE,
 } from '../demo/keys.js';
 import { MODELS } from '../src/index.js';
 
@@ -37,8 +37,9 @@ test('the legend names every action group that has a key, for every model; no ke
   for (const id of MODEL_IDS) {
     const shown = new Set(LEGENDS[id].map((r) => r[2]));
     for (const b of BINDINGS_BY_MODEL[id]) assert.ok(shown.has(groupOf(b.action)), `${id}: ${b.action} missing from the legend`);
-    assert.equal(LEGENDS[id].length % 2, 0, id);   // two full columns
     assert.ok(LEGENDS[id].length <= LEGEND.length, `${id}: no more rows than Needle's (the side panel has no room)`);
+    assert.equal(new Set(LEGENDS[id].map((r) => r[2])).size, LEGENDS[id].length, `${id}: a row in two groups`);
+    assert.equal(LEGEND_GROUPS[id][0].id, 'look', `${id}: Look comes first`);
     const seen = new Set();
     for (const b of BINDINGS_BY_MODEL[id]) for (const k of b.codes || b.keys) for (const sh of b.shift === undefined ? [false, true] : [b.shift]) {
       const key = `${k}|${sh}`; assert.ok(!seen.has(key), `${id} ${key}`); seen.add(key);
@@ -116,4 +117,16 @@ test('paint and level of detail cycle; held keys give stick positions', () => {
   assert.deepEqual(controlsFrom(s.held), { aileron: 0, elevator: 1, rudder: 0 });
   const p = press(initialState(), 'ArrowLeft', true);
   assert.deepEqual(p.held, {}, 'Shift+arrow pans, it does not move the ailerons');
+});
+
+test('grouped key list: Look (Realistic / Show systems), Ice protection with hints and its note, Lights', () => {
+  const g = Object.fromEntries(LEGEND_GROUPS.needle.map((x) => [x.id, x]));
+  assert.deepEqual(LOOK_LABELS, { sim: 'Realistic', demo: 'Show systems' });
+  assert.equal(g.look.hint, 'Show systems: heaters glow and control surfaces move farther so you can see them.');
+  assert.deepEqual(g.ice.rows.map((r) => r[2]), ['pitotHeat', 'propHeat', 'deIce']);
+  assert.deepEqual(g.ice.rows.map((r) => r[3]), ['heats the airspeed probe', 'heats the propeller blades', 'inflates rubber boots on wings and tail']);
+  assert.equal(g.ice.note, ICE_NOTE); assert.match(ICE_NOTE, /Show systems/);
+  assert.deepEqual(g.lights.rows.map((r) => r[2]), ['light:nav', 'light:strobe', 'light:beacon', 'light:landing', 'light:taxi', 'light:panel']);
+  assert.ok(g.ice.open && g.lights.open && g.look.open);
+  for (const id of ['whorl', 'bobbin']) { assert.equal(LEGEND_GROUPS[id][0].id, 'look'); assert.ok(LEGEND_GROUPS[id].some((x) => x.id === 'lights')); }
 });

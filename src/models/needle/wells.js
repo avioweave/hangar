@@ -3,7 +3,7 @@
 // (skin cut-outs, well walls, doors) and the geometry tests.
 import { wingLE, wingChord, wingY, wingSurfaceY, section, clamp } from './shape.js';
 
-export const MAIN_S = 1.85, MAIN_LEG = 0.79, MAIN_X = 0.38;   // (0.79: 23+ cm propeller tip clearance)   // main gear pivot span, leg length, pivot chord fraction
+export const MAIN_S = 1.85, MAIN_LEG = 0.79, MAIN_X = 0.5;   // MAIN_X 0.47: mains far enough aft for a 15+ degree tip-back angle   // (0.79: 23+ cm propeller tip clearance)   // main gear pivot span, leg length, pivot chord fraction
 export const MAIN_PZ = wingLE(MAIN_S) + MAIN_X * wingChord(MAIN_S);
 /** Main wells (per side, |x|): the wheel bay under the folded wheel and the slot the leg lies in. */
 export const MAIN_WELL = {
@@ -11,7 +11,8 @@ export const MAIN_WELL = {
   slot: { x0: 1.36, x1: 1.9, za: MAIN_PZ - 0.085, zb: MAIN_PZ + 0.085 },
 };
 /** The nose well: a box in the lower nose (|x| < hx, za..zb), roof at y. */
-export const NOSE_WELL = { hx: 0.13, za: -3.25, zb: -2.15, roof: 1.42, cut: 0.95 };
+export const NOSE_Z = -3.28;   // the nose gear's pivot (well from 20 cm ahead of it to where the folded wheel ends)
+export const NOSE_WELL = { hx: 0.13, za: NOSE_Z - 0.2, zb: NOSE_Z + 1.1, roof: 1.42, cut: 0.95 };
 export const WELL_ROOF_GAP = 0.01;   // the main well's roof sits this far under the upper skin
 
 const inRect = (r, s, z) => s >= r.x0 && s <= r.x1 && z >= r.za && z <= r.zb;

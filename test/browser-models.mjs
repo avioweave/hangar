@@ -95,7 +95,7 @@ if (models.includes('whorl') && (!only || only === 'whorl')) {
   await page.selectOption('#model', 'whorl');
   let v = await frames(2);
   const head = await page.evaluate(() => ({ model: demo.model, hash: location.hash, legend: document.querySelectorAll('#legend .row').length, mode: demo.plane.mode, aria: document.getElementById('scene').getAttribute('aria-label'), bar: document.getElementById('barLo').textContent }));
-  check('Whorl picked: helicopter shown, its own key list, Sim mode by default, #whorl in the address', head.model === 'whorl' && head.hash === '#whorl' && head.mode === 'sim' && head.legend === 28 && /Whorl helicopter/.test(head.aria) && head.bar === 'LIGHT L', JSON.stringify(head));
+  check('Whorl picked: helicopter shown, its own key list, Sim mode by default, #whorl in the address', head.model === 'whorl' && head.hash === '#whorl' && head.mode === 'sim' && head.legend === 27 && /Whorl helicopter/.test(head.aria) && head.bar === 'LIGHT L', JSON.stringify(head));
   await layout('Whorl');
   await shot(`${out}/whorl-quarter.png`);
   // rotor: Space spools it to 100 % in about 8 s; the blades turn at exactly the rotor rate
@@ -201,7 +201,7 @@ if (models.includes('bobbin') && (!only || only === 'bobbin')) {
   await page.selectOption('#model', 'bobbin');
   let v = await frames(2);
   const head = await page.evaluate(() => ({ model: demo.model, hash: location.hash, legend: document.querySelectorAll('#legend .row').length, mode: demo.plane.mode, aria: document.getElementById('scene').getAttribute('aria-label'), bar: document.getElementById('barLo').textContent, reg: document.getElementById('reg').disabled, note: document.getElementById('regNote').textContent }));
-  check('Bobbin picked: paraglider shown, its own key list, Sim by default, #bobbin, no tail number box', head.model === 'bobbin' && head.hash === '#bobbin' && head.mode === 'sim' && head.legend === 20 && /Bobbin paraglider/.test(head.aria) && head.bar === 'L BRAKE' && head.reg && /no tail number/.test(head.note), JSON.stringify(head));
+  check('Bobbin picked: paraglider shown, its own key list, Sim by default, #bobbin, no tail number box', head.model === 'bobbin' && head.hash === '#bobbin' && head.mode === 'sim' && head.legend === 19 && /Bobbin paraglider/.test(head.aria) && head.bar === 'L BRAKE' && head.reg && /no tail number/.test(head.note), JSON.stringify(head));
   await layout('Bobbin');
   await page.evaluate(() => { demo.setView('quarter'); demo.render(0.0); });
   await shot(`${out}/bobbin-quarter.png`);
@@ -288,7 +288,7 @@ if (models.includes('bobbin') && (!only || only === 'bobbin')) {
   // and back to Needle: its own keys and paint again
   await page.selectOption('#model', 'needle');
   const back = await page.evaluate(() => ({ model: demo.model, hash: location.hash, legend: document.querySelectorAll('#legend .row').length, reg: document.getElementById('reg').disabled, gear: demo.plane.view.gear?.nose }));
-  check('back to Needle: its 32-entry key list, tail number box, gear down', back.model === 'needle' && back.hash === '' && back.legend === 32 && !back.reg && back.gear === 1, JSON.stringify(back));
+  check('back to Needle: its 31-row key list (Look is the switch at the top), tail number box, gear down', back.model === 'needle' && back.hash === '' && back.legend === 31 && !back.reg && back.gear === 1, JSON.stringify(back));
 }
 
 check('no console errors', errors.length === 0, errors.slice(0, 5).join(' | '));

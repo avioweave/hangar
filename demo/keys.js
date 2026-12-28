@@ -101,55 +101,53 @@ export const BINDINGS_BY_MODEL = {
 };
 export const BINDINGS = BINDINGS_BY_MODEL.needle;
 
-/** What the side panel's key list shows, two columns: [keys, text, status]. status = which state the row shows. */
-export const LEGENDS = {
+/**
+ * The side panel's key list, in outlined groups (fieldset + legend), each row [keys, text, status, hint?]. status =
+ * which state the row shows. `wide` groups take one row per line with the hint beside it; the others use two
+ * columns. `open` = shown expanded at first (the rest can be opened by their heading). The 'look' group is the
+ * Realistic / Show systems switch (key M).
+ */
+const LOOK = { id: 'look', title: 'Look', open: true, rows: [['M', 'Look', 'mode']], hint: 'Show systems: heaters glow and control surfaces move farther so you can see them.' };
+const VIEW_ROWS = [['V 0', 'Detail level', 'lod'], ['S', 'Side by side', 'lineup'], ['N', 'Day / dim', 'night'], ['O', 'Reset camera', 'camera'], ['⇧1-6', 'Views', 'view'], ['= −', 'Zoom', 'zoom'], ['⇧ arrows', 'Pan camera', 'pan']];
+export const ICE_NOTE = 'Visible in Show systems; realistic look shows nothing, like a real plane.';
+export const LEGEND_GROUPS = {
   needle: [
-    ['Space', 'Engine', 'engine'], ['G', 'Gear', 'gear'],
-    ['D', 'Canopy', 'doors'], ['C', 'Cowl flaps', 'cowl'],
-    ['F ⇧F', 'Flaps', 'flaps'], ['[ ] T', 'Trim', 'trim'],
-    ['← →', 'Ailerons', 'aileron'], ['↑ ↓', 'Elevator', 'elevator'],
-    ['Z X', 'Rudder', 'rudder'], ['M', 'Sim / Demo', 'mode'],
-    ['1', 'Nav lights', 'light:nav'], ['2 B', 'Beacon', 'light:beacon'],
-    ['3', 'Strobes', 'light:strobe'], ['4', 'Taxi light', 'light:taxi'],
-    ['5', 'Landing light', 'light:landing'], ['6', 'Panel light', 'light:panel'],
-    ['7', 'Avionics', 'avionics'], ['8', 'Pitot heat', 'pitotHeat'],
-    ['9', 'De-ice boots', 'deIce'], ['H', 'Prop heat', 'propHeat'],
-    ['P', 'Body paint', 'pattern'], ['W', 'Wing paint', 'wingPattern'],
-    ['K L', 'Colors', 'palette'], ['R', 'Tail number', 'registration'],
-    ['V 0', 'Detail level', 'lod'], ['S', 'Side by side', 'lineup'],
-    ['N', 'Day / dim', 'night'], ['J', 'Jacks', 'jacks'],
-    ['⇧1-6', 'Views', 'view'], ['O', 'Reset camera', 'camera'],
-    ['⇧ arrows', 'Pan camera', 'pan'], ['= −', 'Zoom', 'zoom'],
+    LOOK,
+    { id: 'engine', title: 'Engine', open: true, rows: [['Space', 'Engine', 'engine'], ['7', 'Avionics', 'avionics']] },
+    { id: 'gear', title: 'Gear and doors', open: true, rows: [['G', 'Gear', 'gear'], ['D', 'Canopy', 'doors'], ['C', 'Cowl flaps', 'cowl'], ['J', 'Jacks', 'jacks']] },
+    { id: 'controls', title: 'Flight controls', open: true, rows: [['← →', 'Ailerons', 'aileron'], ['↑ ↓', 'Elevator', 'elevator'], ['Z X', 'Rudder', 'rudder'], ['F ⇧F', 'Flaps', 'flaps'], ['[ ] T', 'Trim', 'trim']] },
+    { id: 'ice', title: 'Ice protection', open: true, wide: true, note: ICE_NOTE, rows: [
+      ['8', 'Pitot heat', 'pitotHeat', 'heats the airspeed probe'],
+      ['H', 'Prop heat', 'propHeat', 'heats the propeller blades'],
+      ['9', 'De-ice boots', 'deIce', 'inflates rubber boots on wings and tail'],
+    ] },
+    { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Nav lights', 'light:nav'], ['3', 'Strobes', 'light:strobe'], ['2 B', 'Beacon', 'light:beacon'], ['5', 'Landing light', 'light:landing'], ['4', 'Taxi light', 'light:taxi'], ['6', 'Panel light', 'light:panel']] },
+    { id: 'paint', title: 'Paint', open: false, rows: [['P', 'Body paint', 'pattern'], ['W', 'Wing paint', 'wingPattern'], ['K L', 'Colors', 'palette'], ['R', 'Tail number', 'registration']] },
+    { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
   ],
   whorl: [
-    ['Space', 'Engine, rotor', 'engine'], ['M', 'Sim / Demo', 'mode'],
-    ['D', 'Cabin doors', 'doors'], ['⇧D', 'Pilot doors', 'pilotDoors'],
-    ['← →', 'Cyclic roll', 'aileron'], ['↑ ↓', 'Cyclic pitch', 'elevator'],
-    ['Z X', 'Pedals', 'rudder'], ['[ ]', 'Light: turn', 'aim:pan'],
-    ['{ }', 'Light: tilt', 'aim:tilt'], ['4', 'Searchlight', 'light:searchlight'],
-    ['1', 'Nav lights', 'light:nav'], ['2 B', 'Beacons', 'light:beacon'],
-    ['3', 'Strobes', 'light:strobe'], ['5', 'Landing light', 'light:landing'],
-    ['6', 'Cabin light', 'light:panel'], ['7', 'Avionics', 'avionics'],
-    ['P', 'Body paint', 'pattern'], ['W', 'Blade tips', 'wingPattern'],
-    ['K L', 'Colors', 'palette'], ['R', 'Tail number', 'registration'],
-    ['V 0', 'Detail level', 'lod'], ['S', 'Side by side', 'lineup'],
-    ['N', 'Day / dim', 'night'], ['O', 'Reset camera', 'camera'],
-    ['⇧1-6', 'Views', 'view'], ['= −', 'Zoom', 'zoom'],
-    ['⇧ arrows', 'Pan camera', 'pan'], ['T', 'Light: center', 'aimCenter'],
+    LOOK,
+    { id: 'engine', title: 'Engine', open: true, rows: [['Space', 'Engine, rotor', 'engine'], ['7', 'Avionics', 'avionics']] },
+    { id: 'gear', title: 'Doors', open: true, rows: [['D', 'Cabin doors', 'doors'], ['⇧D', 'Pilot doors', 'pilotDoors']] },
+    { id: 'controls', title: 'Flight controls', open: true, rows: [['← →', 'Cyclic roll', 'aileron'], ['↑ ↓', 'Cyclic pitch', 'elevator'], ['Z X', 'Pedals', 'rudder']] },
+    { id: 'searchlight', title: 'Searchlight', open: true, rows: [['4', 'Searchlight', 'light:searchlight'], ['[ ]', 'Light: turn', 'aim:pan'], ['{ }', 'Light: tilt', 'aim:tilt'], ['T', 'Light: center', 'aimCenter']] },
+    { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Nav lights', 'light:nav'], ['3', 'Strobes', 'light:strobe'], ['2 B', 'Beacons', 'light:beacon'], ['5', 'Landing light', 'light:landing'], ['6', 'Cabin light', 'light:panel']] },
+    { id: 'paint', title: 'Paint', open: true, rows: [['P', 'Body paint', 'pattern'], ['W', 'Blade tips', 'wingPattern'], ['K L', 'Colors', 'palette'], ['R', 'Tail number', 'registration']] },
+    { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
   ],
   bobbin: [
-    ['Space', 'Engine', 'engine'], ['E', 'Paramotor', 'paramotor'],
-    ['←', 'Left brake', 'brakeLeft'], ['→', 'Right brake', 'brakeRight'],
-    ['↓', 'Both brakes', 'flare'], ['↑', 'Speed bar', 'speedbar'],
-    ['1', 'Nav lights', 'light:nav'], ['3', 'Strobe', 'light:strobe'],
-    ['M', 'Sim / Demo', 'mode'], ['P', 'Canopy paint', 'pattern'],
-    ['W', 'Underside', 'wingPattern'], ['K L', 'Colors', 'palette'],
-    ['V 0', 'Detail level', 'lod'], ['S', 'Side by side', 'lineup'],
-    ['N', 'Day / dim', 'night'], ['O', 'Reset camera', 'camera'],
-    ['⇧1-6', 'Views', 'view'], ['= −', 'Zoom', 'zoom'],
-    ['⇧ arrows', 'Pan camera', 'pan'], ['R', 'Tail number', 'registration'],
+    LOOK,
+    { id: 'engine', title: 'Engine', open: true, rows: [['Space', 'Engine', 'engine'], ['E', 'Paramotor', 'paramotor']] },
+    { id: 'controls', title: 'Flight controls', open: true, rows: [['←', 'Left brake', 'brakeLeft'], ['→', 'Right brake', 'brakeRight'], ['↓', 'Both brakes', 'flare'], ['↑', 'Speed bar', 'speedbar']] },
+    { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Nav lights', 'light:nav'], ['3', 'Strobe', 'light:strobe']] },
+    { id: 'paint', title: 'Paint', open: true, rows: [['P', 'Canopy paint', 'pattern'], ['W', 'Underside', 'wingPattern'], ['K L', 'Colors', 'palette'], ['R', 'Tail number', 'registration']] },
+    { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
   ],
 };
+/** Every row of a model's key list, flat (the groups in order). */
+export const LEGENDS = Object.fromEntries(Object.entries(LEGEND_GROUPS).map(([id, gs]) => [id, gs.flatMap((g) => g.rows)]));
+/** The Look switch's labels (the API values stay 'sim' and 'demo'). */
+export const LOOK_LABELS = { sim: 'Realistic', demo: 'Show systems' };
 export const LEGEND = LEGENDS.needle;
 
 /** The binding for a key press, or null. key = KeyboardEvent.key, code = KeyboardEvent.code. */

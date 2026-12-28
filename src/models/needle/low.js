@@ -8,19 +8,21 @@ import * as THREE from 'three';
 import {
   lerp, Z0, Z1, bodyPoint, paintUV, canopyEdge, glassY, CABIN, DIHEDRAL, WING, wingChord, wingLE, wingY, wingSurfaceY,
   wingHingePoint, GAP, FLAP, AILERON, STAB, ELEV, TAB, FIN, RUDDER, stabPlace, finPlace, loft, wingRings, tailLoft,
-  surfacePatch, makeHinge, surfaceUV, SPINNER,
+  surfacePatch, makeHinge, surfaceUV, SPINNER, THRUST_Y, spinnerProfile,
 } from './shape.js';
 import { propDiscTexture, glowSprite } from './textures.js';
-import { bladeGeometry, tintBladeTips } from './prop.js';
+import { bladeGeometry, tintBladeTips, propBootGeometry, PROP_BOOT } from './prop.js';
 import { CANOPY_FRONT, CANOPY_REAR, CANOPY_SPLIT, CANOPY_SLIDE, hoodOffset, glassGeometry } from './canopy.js';
 import { mergeGeometries } from './lod.js';
 import { fixture, BEACON_X } from './lights.js';
-import { MAIN_S, MAIN_LEG, MAIN_X } from './wells.js';
+import { MAIN_S, MAIN_LEG, MAIN_X, NOSE_Z } from './wells.js';
+import { haloDriver } from './halo.js';
+import { bootRings } from './boots.js';
 import { addLiveryShader } from '../../common/livery-design.js';
 import { NOSE_END } from './livery-uv.js';
 
 const DEG = Math.PI / 180;
-const FIXED = { glass: 0x24303b, metal: 0xc9ced5, tire: 0x3c4046, dark: 0x2a2e33, lensClear: 0xdfe6ec, navRed: 0xc0241c, navGreen: 0x1f9a40, beaconRed: 0xb01a1a };
+const FIXED = { boot: 0x26292d, glass: 0x56616c, metal: 0xc9ced5, tire: 0x3c4046, dark: 0x2a2e33, lensClear: 0xdfe6ec, navRed: 0xc0241c, navGreen: 0x1f9a40, beaconRed: 0xb01a1a };
 const UV_WING = surfaceUV('wing'), UV_TAIL = surfaceUV('tail'), UV_FIN = surfaceUV('fin');
 
 export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
@@ -53,8 +55,13 @@ export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
   still.push(key(glassGeometry(CANOPY_FRONT, CANOPY_SPLIT, 2, 4), 'glass'));   // windscreen
   // the sliding hood: its own small mesh, moved by pose()
   const hood = new THREE.Mesh(paintable(key(glassGeometry(CANOPY_SPLIT, CANOPY_REAR, 3, 4), 'glass')), mat); hood.name = 'canopy-hood'; group.add(hood);
-  const spin = new THREE.ConeGeometry(SPINNER.r, SPINNER.len, 8); spin.rotateX(-Math.PI / 2); spin.translate(0, 1.25, -3.92 - SPINNER.len / 2);
+  const spin = new THREE.LatheGeometry(spinnerProfile(3).reverse(), 6); spin.rotateX(Math.PI / 2); spin.translate(0, THRUST_Y, SPINNER.z);   // the same ogive
   still.push(key(spin, 'spinner'));
+  // de-ice boots: the same black leading-edge bands as the other levels (boots.js), flat
+  // the black de-ice boots: their own small mesh in the same rubber material as the other levels (a matte 0.85
+  // roughness; baked into the shinier still-parts mesh they read 20 levels lighter than high), glowing in Show systems
+  const bootMat = new THREE.MeshStandardMaterial({ color: FIXED.boot, roughness: 0.85, metalness: 0.08, emissive: 0x000000 });
+  { const bg = mergeGeometries(bootRings({ rows: 1, n: 8 }).map((b) => loft(b.rings))); bg.computeVertexNormals(); const bm = new THREE.Mesh(bg, bootMat); bm.name = 'deice-boot'; group.add(bm); }
   const stillMesh = new THREE.Mesh(combine(still), mat); stillMesh.name = 'still-parts'; group.add(stillMesh);
   still.forEach((g) => g.dispose());
 
@@ -69,7 +76,7 @@ export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
     fixed.push(tailLoft({ place: stabPlace(side), s1: STAB.span, chord: STAB.chord, le: STAB.le, t: STAB.t, steps: 1, n: 3, uv: UV_TAIL }));
   }
   fixed.push(tailLoft({ place: finPlace, s1: FIN.span, chord: FIN.chord, le: FIN.le, t: FIN.t, steps: 1, n: 3, uv: UV_FIN }));
-  const fixedMesh = new THREE.Mesh(mergeGeometries(fixed), surf); fixedMesh.geometry.computeVertexNormals(); fixedMesh.name = 'wings-and-tail'; group.add(fixedMesh);
+  const fixedMesh = new THREE.Mesh(mergeGeometries(fixed), surf); fixedMesh.name = 'wings-and-tail'; group.add(fixedMesh);
   fixed.forEach((g) => g.dispose());
 
   // ---- moving surfaces (same hinge lines as the other levels)
@@ -91,7 +98,7 @@ export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
     if (side > 0) h.add(new THREE.Mesh(piece(0, STAB.span, 0, 1), surf)).name = 'elevator';
     else {
       const ps = [piece(0, TAB.s0, 0, 1), piece(TAB.s0, TAB.s1, 0, TAB.x - GAP / 2), piece(TAB.s1, STAB.span, 0, 1)];
-      const e = new THREE.Mesh(mergeGeometries(ps), surf); e.geometry.computeVertexNormals(); e.name = 'elevator'; h.add(e);
+      const e = new THREE.Mesh(mergeGeometries(ps), surf); e.name = 'elevator'; h.add(e);
       ps.forEach((g) => g.dispose());
       const x0 = TAB.x + GAP / 2, s0 = TAB.s0 + 0.01, s1 = TAB.s1 - 0.01, mid = (s0 + s1) / 2;
       tab = makeHinge(h.group, place(s0, ELEV.le(s0) + x0 * ELEV.chord(s0), 0), place(s1, ELEV.le(s1) + x0 * ELEV.chord(s1), 0), place(mid, ELEV.le(mid) + ELEV.chord(mid), 0), new THREE.Vector3(0, -1, 0), 'trim-tab-hinge', a);
@@ -104,7 +111,7 @@ export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
   rudder.add(new THREE.Mesh(tailLoft({ place: finPlace, s1: FIN.span, chord: RUDDER.chord, le: RUDDER.le, t: RUDDER.t, steps: 1, n: 3, uv: UV_FIN }), surf)).name = 'rudder';
 
   // ---- gear: a box leg and a short 8-sided wheel per leg (same pivots and lengths as the other levels)
-  const WHEEL_R = 0.21, NOSE_R = 0.17, NOSE_Z = -3.05;
+  const WHEEL_R = 0.21, NOSE_R = 0.17;
   const legGeo = (len, wheelR, wheelX, w) => {
     const leg = key(new THREE.BoxGeometry(0.06, len, 0.06), 'metal'); leg.translate(0, -len / 2, 0);
     const wh = key(new THREE.CylinderGeometry(wheelR, wheelR, w, 8), 'tire'); wh.rotateZ(Math.PI / 2); wh.translate(wheelX, -len, 0);
@@ -123,7 +130,7 @@ export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
   { const m = new THREE.Mesh(legGeo(noseLeg, NOSE_R, 0, 0.1), mat); m.name = 'gear-nose'; nosePivot.add(m); }
 
   // ---- propeller: the same sculpted blade with very few points (prop.js), and the blur disc when it turns fast
-  const prop = new THREE.Group(); prop.name = 'propeller'; prop.position.set(0, 1.25, -3.92); group.add(prop);
+  const prop = new THREE.Group(); prop.name = 'propeller'; prop.position.set(0, THRUST_Y, SPINNER.z); group.add(prop);
   const blades = new THREE.Group(); blades.position.z = -0.12; prop.add(blades);
   let bladesGeo = null;
   {
@@ -135,14 +142,21 @@ export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
   }
   const discMat = new THREE.MeshBasicMaterial({ map: propDiscTexture(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   const disc = new THREE.Mesh(new THREE.CircleGeometry(0.97, 12), discMat); disc.position.z = -0.12; disc.visible = false; prop.add(disc);
+  // the propeller's heater boots (both blades, one small mesh) and the prop-heat ring on the disc, as on the other levels
+  const propBoot = new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.95, emissive: 0x000000 });
+  { const a = propBootGeometry({ stations: 1, half: 2 }), b = a.clone(); b.rotateZ(Math.PI); const m = new THREE.Mesh(mergeGeometries([a, b]), propBoot); m.name = 'prop-boot'; blades.add(m); }
+  const heatRingMat = new THREE.MeshBasicMaterial({ color: 0x4fc3ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false });
+  const heatRing = new THREE.Mesh(new THREE.RingGeometry(PROP_BOOT.r0, PROP_BOOT.r1, 8), heatRingMat); heatRing.position.z = -0.122; heatRing.visible = false; heatRing.name = 'prop-heat-ring'; prop.add(heatRing);
 
   // ---- lights: the same fixtures as the other levels (lights.js), coarse and with their colors baked in (clear
   // covers read as pale glass, the red and green lamps inside them, the red beacon dome), plus a glow when lit
   const fixtures = [];
+  const view = { lightSeen: {}, lightWhy: {} }, halos = haloDriver(group, view);
   const lamp = (name, kind, pos, color, size, parent = group, side = 1, lampKey = 'lensClear') => {
     const f = fixture(kind, { seg: 4, side, coarse: true });
     if (parent === group) for (const [g, k] of [[f.cover, 'lensClear'], [f.base, 'dark'], [lampKey !== 'lensClear' ? f.lamp : null, lampKey]]) if (g && (k !== 'lensClear' || g === f.cover || kind === 'beacon')) { g.translate(pos.x, pos.y, pos.z); fixtures.push(key(g, k)); }
     const glow = glowSprite(color, size * 1.4); glow.position.copy(pos).add(f.lampAt); parent.add(glow);
+    glow.material.depthTest = true; halos.attach(name, [glow]);
     LAMP[name] = { glow, color };
   };
   const tipZ = (k) => wingLE(WING.span) + k * wingChord(WING.span);
@@ -180,6 +194,11 @@ export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
     blades.rotation.z = -p.bladeAngle;
     blades.visible = p.blur < 0.95;
     disc.visible = p.blur > 0.01; discMat.opacity = 0.9 * p.blur;
+    const heat = p.mode === 'demo' && p.propHeat;   // prop heat: same look as the other levels
+    propBoot.color.setHex(heat ? 0x4fc3ff : 0x141518); propBoot.emissive.setHex(heat ? 0x1a8fd6 : 0x000000);
+    const ice = p.mode === 'demo' && p.deIce;   // de-ice boots: the same blue as the other levels in Show systems
+    bootMat.color.setHex(ice ? 0x4fc3ff : FIXED.boot); bootMat.emissive.setHex(ice ? 0x1a8fd6 : 0x000000);
+    heatRing.visible = heat && p.blur > 0.01; heatRingMat.opacity = 0.55 * p.blur;
     const A = p.angles;
     parts.ailerons.right.set(A.aileron * DEG); parts.ailerons.left.set(-A.aileron * DEG);
     parts.elevators.right.set(A.elevator * DEG); parts.elevators.left.set(A.elevator * DEG);
@@ -187,8 +206,8 @@ export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
     parts.flaps.right.set(A.flaps * DEG); parts.flaps.left.set(A.flaps * DEG);
     tab.set(A.tab * DEG);
     const o = hoodOffset(p.motion.canopy); hood.position.set(0, o.y, o.z);
-    for (const [name, on] of Object.entries(p.lit)) if (LAMP[name]) LAMP[name].glow.visible = !!on;
+    for (const [name, on] of Object.entries(p.lit)) if (LAMP[name]) { LAMP[name].glow.visible = !!on; halos.set(name, on); }
   }
 
-  return { group, anchors, lamps: LAMP, groundY, jacks: null, pose, setLivery, placeMarks: () => {}, parts: { ...parts, rudder, tab, hood } };
+  return { group, anchors, lamps: LAMP, view, groundY, jacks: null, pose, setLivery, placeMarks: () => {}, materials: { propBoot, boot: bootMat }, parts: { ...parts, rudder, tab, hood } };
 }

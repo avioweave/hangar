@@ -142,7 +142,7 @@ export function buildNeedle({ registration, pattern, wingPattern, colors, paint,
     const boots = n.deIce ? bootInflation(time - deIceSince) : 0;
     const angles = surfaceAngles(motion, visualMode), realAngles = surfaceAngles(motion, 'sim');
     const p = { legs, gearDoors, bladeAngle: blur > 0 ? apparent : propAngle, blur, motion, angles, lit, time, mode: visualMode, boots,
-      cabin: { panel: Lt.panel, avionics: n.avionics, bright: n.cabinBright }, pitotHeat: n.pitotHeat, deIce: n.deIce };
+      cabin: { panel: Lt.panel, avionics: n.avionics, bright: n.cabinBright }, pitotHeat: n.pitotHeat, deIce: n.deIce, propHeat: n.propHeat };
     for (const k of built) L[k].pose(p);
     // what is shown, for apps and tests
     Object.assign(view, {
