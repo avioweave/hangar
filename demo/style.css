@@ -63,7 +63,8 @@ kbd { font: 10.5px/12px ui-monospace, monospace; background: #1d242c; border: 1p
 #lodTable { width: 100%; border-collapse: collapse; font-size: 11.5px; }
 #lodTable th { text-align: left; color: #8a96a3; font-weight: 400; }
 #lodTable td, #lodTable th { padding: 0 4px; line-height: 15px; }
-#lodTable tr.now td { color: #7ee2a8; font-weight: 600; }
+#lodTable tr.now td, #lodTable .now { color: #7ee2a8; font-weight: 600; }
+#lodTable td:not(:first-child), #lodTable th:not(:first-child) { text-align: right; }
 /* Keys | Liveries tabs: the picker sits in the key list's space (absolute, same height), so nothing grows */
 .tabs { display: flex; gap: 2px; }
 .tabs button { font: inherit; font-weight: 600; color: #8a96a3; background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 6px 1px; cursor: pointer; }

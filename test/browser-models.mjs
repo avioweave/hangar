@@ -186,7 +186,7 @@ if (models.includes('whorl') && (!only || only === 'whorl')) {
   await page.evaluate(() => demo.plane.setLevel('auto'));
   await key('s', 1);
   const lu = await page.evaluate(() => ({ n: demo.lineup?.length, levels: demo.lineup?.map((p) => p.level), vis: demo.plane.group.visible }));
-  check('S: three Whorls side by side at high, medium and low', lu.n === 3 && lu.levels.join() === 'high,medium,low' && !lu.vis, JSON.stringify(lu));
+  check('S: one Whorl per stage side by side (high, medium, low, far, dot)', lu.n === 5 && lu.levels.join() === 'high,medium,low,far,dot' && !lu.vis, JSON.stringify(lu));
   await frames(1); await shot(`${out}/whorl-lineup.png`);
   await key('s', 1);
   // the tail number box paints the boom
@@ -274,13 +274,13 @@ if (models.includes('bobbin') && (!only || only === 'bobbin')) {
     await key('p', 1);
   }
   await page.evaluate(() => { demo.setView('quarter'); demo.render(0.0); });
-  const bobLod = await lodChecks('Bobbin', [12, 60, 160, 15]);
+  const bobLod = await lodChecks('Bobbin', [12, 80, 220, 15]);   // (0.6.6: switching by screen size; the demo's 35-degree lens stretches 40 / 110 m to about 59 / 163 m)
   check('Bobbin low level stays light (under 1,600 triangles)', bobLod.low.triangles < 1600, `${bobLod.low.triangles}`);
   for (const lv of ['high', 'medium', 'low']) { await page.evaluate((lv) => { demo.plane.setLevel(lv); demo.setView('quarter'); demo.render(0.02); }, lv); await shot(`${out}/bobbin-lod-${lv}.png`); }
   await page.evaluate(() => demo.plane.setLevel('auto'));
   await key('s', 1);
   const lu = await page.evaluate(() => ({ n: demo.lineup?.length, levels: demo.lineup?.map((p) => p.level), vis: demo.plane.group.visible }));
-  check('S: three Bobbins side by side at high, medium and low', lu.n === 3 && lu.levels.join() === 'high,medium,low' && !lu.vis, JSON.stringify(lu));
+  check('S: one Bobbin per stage side by side (high, medium, low, far, dot)', lu.n === 5 && lu.levels.join() === 'high,medium,low,far,dot' && !lu.vis, JSON.stringify(lu));
   await frames(1); await shot(`${out}/bobbin-lineup.png`);
   await key('s', 1);
   await page.keyboard.press('r');
