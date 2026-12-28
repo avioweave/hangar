@@ -120,11 +120,20 @@ export function foilLoop(t, camber, from = 0, to = 1, n = 14) {
   return out;
 }
 /** Wing surface y at span s (>= 0) and chord fraction x: upper or lower. */
+/**
+ * Wing incidence (degrees, leading edge up): +1.5 at the root washing out to -1.0 at the tip (2.5 degrees of
+ * washout), each section turned about its quarter chord. The stabilizer stays at 0, so it sits 1.5 degrees below
+ * the wing root (decalage).
+ */
+export const INCIDENCE = { root: 1.5, tip: -1.0, stab: 0 };
+export const wingIncidence = (s) => INCIDENCE.root + (INCIDENCE.tip - INCIDENCE.root) * Math.min(1, Math.max(0, s / WING.span));
+/** How far a point at chord fraction x moves up (m) from the section's twist. */
+export const twistDy = (s, x, c = wingChord(s)) => -(x - 0.25) * c * Math.tan(wingIncidence(s) * Math.PI / 180);
 export function wingSurfaceY(s, x, upper) {
-  return wingY(s) + wingChord(s) * foil(x, wingT(s))[upper ? 0 : 1];
+  return wingY(s) + wingChord(s) * foil(x, wingT(s))[upper ? 0 : 1] + twistDy(s, x);
 }
 /** A point on the wing's camber line (where hinges go) at span s, chord fraction x, on `side` (-1 left, 1 right). */
-export const wingHingePoint = (side, s, x) => new THREE.Vector3(side * s, wingY(s) + wingChord(s) * camberY(x), wingLE(s) + x * wingChord(s));
+export const wingHingePoint = (side, s, x) => new THREE.Vector3(side * s, wingY(s) + wingChord(s) * camberY(x) + twistDy(s, x), wingLE(s) + x * wingChord(s));
 
 // ------------------------------------------------------------------ mesh builders
 /** An indexed tube from rings of equal length (closed around), optional end caps. Flips the winding if it came out
@@ -167,7 +176,7 @@ export function wingRings(side, s0, s1, steps, { tipRound = false, from = 0, to 
     const s = lerp(s0, s1, i / steps);
     const k = tipRound ? Math.sqrt(Math.max(0.05, 1 - ((s - s0) / (s1 - s0)) ** 2)) : 1;
     const c = wingChord(s) * (tipRound ? lerp(1, 0.72, (s - s0) / (s1 - s0)) : 1), le = wingLE(s) + (wingChord(s) - c) * 0.35;
-    rings.push(foilLoop(wingT(s) * k, 0.02, from, to, n).map(([x, y]) => new THREE.Vector3(side * s, wingY(s) + y * c, le + x * c)));
+    rings.push(foilLoop(wingT(s) * k, 0.02, from, to, n).map(([x, y]) => new THREE.Vector3(side * s, wingY(s) + y * c + twistDy(s, x, c), le + x * c)));
   }
   return rings;
 }

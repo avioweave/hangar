@@ -39,7 +39,11 @@ export function buildCabin(mesh, std0) {
   for (let i = 0; i <= 12; i++) { const z = lerp(CABIN.za, CABIN.zb, i / 12); rings.push(Array.from({ length: 40 }, (_, j) => bodyPoint(z, (j / 40) * Math.PI * 2, -0.02))); }
   mesh(loft(rings, { capStart: true, capEnd: true }), lining, group, 'cabin-lining');
   const floorY = 0.98;
-  box(0.94, 0.02, CABIN.zb - CABIN.za - 0.05, std(0x3d3a35, { roughness: 0.95 }), 0, floorY, (CABIN.za + CABIN.zb) / 2, group, 'cabin-floor');
+  const floorMat = std(0x3d3a35, { roughness: 0.95 });
+  box(0.94, 0.02, CABIN.zb - CABIN.za - 0.05, floorMat, 0, floorY, (CABIN.za + CABIN.zb) / 2, group, 'cabin-floor');
+  // the wing spar's carry-through cover: a carpeted hump across the cabin under the front seats (the spar runs
+  // through the body below it; the wing itself stops at the side wall), as on real low-wing singles
+  box(0.92, CARRY.h, CARRY.d, floorMat, 0, floorY + CARRY.h / 2, CARRY.z, group, 'carry-through');
   // seats: dark gray upholstery
   group.add(buildSeats(std(0x34383e, { roughness: 0.55 }), std(0x1f2226, { roughness: 0.7 }), floorY));   // dark seats
   // instrument panel (faces back toward the seats), radio stack in its middle, glareshield on top
@@ -84,6 +88,8 @@ export function buildCabin(mesh, std0) {
 // Two front seats and a rear bench: [name, x, z, width, back height]. buildSeats shrinks a seat (lower back, then
 // narrower) until every corner is at least SEAT_MARGIN inside the body (the lining sits 2 cm inside the skin), so no
 // seat can poke through the fuselage whatever the numbers here say.
+/** The spar carry-through cover under the front seats: height above the floor, depth, center station. */
+export const CARRY = { h: 0.16, d: 0.3, z: -0.95 };
 export const SEATS = [['seat-left', -0.21, -1.05, 0.3, 0.5], ['seat-right', 0.21, -1.05, 0.3, 0.5], ['rear-bench', 0, -0.25, 0.8, 0.36]];
 export const SEAT_MARGIN = 0.025;
 const FLOOR_Y = 0.98;

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { foil, lerp, clamp } from './shape.js';
 
 // root: inside the spinner; shank: the round neck ends (just outside the spinner skin); blend: full airfoil from here
-export const PROP = { radius: 0.95, root: 0.07, shank: 0.22, blend: 0.31, tipPaint: 0.9 };
+export const PROP = { radius: 0.93, root: 0.07, shank: 0.22, blend: 0.31, tipPaint: 0.9 };
 export const BLADE_DARK = 0x23262a, BLADE_TIP = 0xffd640;
 
 /** Blade chord (m) at radius r: widest a little out from the hub, tapering, rounded over the last 8%. */

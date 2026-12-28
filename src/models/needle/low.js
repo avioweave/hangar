@@ -14,7 +14,8 @@ import { propDiscTexture, glowSprite } from './textures.js';
 import { bladeGeometry, tintBladeTips } from './prop.js';
 import { CANOPY_FRONT, CANOPY_REAR, CANOPY_SPLIT, CANOPY_SLIDE, hoodOffset, glassGeometry } from './canopy.js';
 import { mergeGeometries } from './lod.js';
-import { fixture } from './lights.js';
+import { fixture, BEACON_X } from './lights.js';
+import { MAIN_S, MAIN_LEG, MAIN_X } from './wells.js';
 import { addLiveryShader } from '../../common/livery-design.js';
 import { NOSE_END } from './livery-uv.js';
 
@@ -103,7 +104,7 @@ export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
   rudder.add(new THREE.Mesh(tailLoft({ place: finPlace, s1: FIN.span, chord: RUDDER.chord, le: RUDDER.le, t: RUDDER.t, steps: 1, n: 3, uv: UV_FIN }), surf)).name = 'rudder';
 
   // ---- gear: a box leg and a short 8-sided wheel per leg (same pivots and lengths as the other levels)
-  const MAIN_S = 1.85, MAIN_LEG = 0.74, MAIN_X = 0.38, WHEEL_R = 0.21, NOSE_R = 0.17, NOSE_Z = -3.05;
+  const WHEEL_R = 0.21, NOSE_R = 0.17, NOSE_Z = -3.05;
   const legGeo = (len, wheelR, wheelX, w) => {
     const leg = key(new THREE.BoxGeometry(0.06, len, 0.06), 'metal'); leg.translate(0, -len / 2, 0);
     const wh = key(new THREE.CylinderGeometry(wheelR, wheelR, w, 8), 'tire'); wh.rotateZ(Math.PI / 2); wh.translate(wheelX, -len, 0);
@@ -151,7 +152,7 @@ export function buildLow({ trimTabColor = null, liveryU = null } = {}) {
   lamp('strobeRight', 'strobe', new THREE.Vector3(WING.span - 0.003, wingY(WING.span) + 0.004, tipZ(0.58)), 0xffffff, 1.6, group, 1);
   lamp('tail', 'tail', new THREE.Vector3(0, 1.48, 3.91).sub(ra), 0xffffff, 0.8, rudder.group);
   lamp('strobeTail', 'tail', new THREE.Vector3(0, 1.64, 3.95).sub(ra), 0xffffff, 1.4, rudder.group);
-  lamp('beacon', 'beacon', new THREE.Vector3(0, FIN.y + FIN.span - 0.005, FIN.le(FIN.span) + 0.42 * FIN.chord(FIN.span)), 0xff1a1a, 1.4, group, 1, 'beaconRed');
+  lamp('beacon', 'beacon', new THREE.Vector3(0, FIN.y + FIN.span - 0.001, FIN.le(FIN.span) + BEACON_X * FIN.chord(FIN.span)), 0xff1a1a, 1.4, group, 1, 'beaconRed');
   const LL = 2.5, leAt = (side) => new THREE.Vector3(side * LL, wingY(LL) + 0.012 * wingChord(LL), wingLE(LL) + 0.012);
   lamp('landing', 'landing', leAt(-1), 0xfff6d8, 1.2);
   lamp('taxi', 'taxi', leAt(1), 0xffe8bc, 0.8);
