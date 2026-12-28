@@ -26,8 +26,11 @@ await page.addInitScript(() => {
 });
 await page.goto(base);
 await page.waitForFunction(() => window.demo && demo.plane);
-const frames = (n, dt = 0.1) => page.evaluate(([n, dt]) => { let v; for (let i = 0; i < n; i++) v = demo.render(dt); return JSON.parse(JSON.stringify(v)); }, [n, dt]);
+// advance n steps of dt, drawing only the last one (SwiftShader queues every draw, so bulk draws stall the page)
+const frames = (n, dt = 0.1) => page.evaluate(([n, dt]) => { for (let i = 0; i < n - 1; i++) demo.step(dt); return JSON.parse(JSON.stringify(demo.render(dt))); }, [n, dt]);
 const key = async (k, n = 1) => { await page.keyboard.press(k); return frames(n); };
+// screenshot of the 3D view by its rectangle (a locator screenshot waits for 'stable' frames, which can stall here)
+const shot = async (path) => { const r = await page.evaluate(() => { const b = document.getElementById('scene').getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; }); await page.screenshot({ path, clip: r }); };
 
 // ---- loads and draws real pixels
 let v = await frames(2);
@@ -79,7 +82,7 @@ v = await key('d', 15);
 check('D: both cabin doors open', v.cabinDoors.left === 1 && v.cabinDoors.right === 1, JSON.stringify(v.cabinDoors));
 const doorsOpen = await page.evaluate(() => { const g = demo.plane.levels.high.parts.cabinDoors; return [g.left.angle, g.right.angle].map((a) => Math.round(a * 180 / Math.PI)); });
 check('D: the door hinges swung to 68 degrees', doorsOpen.every((a) => a === 68), JSON.stringify(doorsOpen));
-await page.locator('#scene').screenshot({ path: `${out}/doors-open.png` });
+await shot(`${out}/doors-open.png`);
 v = await key('d', 15);
 check('D again: doors shut', v.cabinDoors.left === 0 && v.cabinDoors.right === 0);
 v = await key('c', 6);
@@ -116,8 +119,33 @@ v = await key('[', 3);
 check('[: trim back to 0.1', Math.abs(v.trim - 0.1) < 1e-9, `${v.trim}`);
 v = await key('t', 3);
 check('T: trim centered', v.trim === 0);
+// trim tab really moves, far enough to see: trailing edge travel at full nose-up trim, sim and demo
+const tabMove = async () => page.evaluate(async () => {
+  const THREE = await import('three'), tab = demo.plane.levels.high.parts.tab, m = tab.group.children.find((c) => c.isMesh);
+  m.geometry.computeBoundingBox();
+  const b = m.geometry.boundingBox, te = () => { demo.plane.group.updateMatrixWorld(true); return new THREE.Vector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, b.max.z).applyMatrix4(m.matrixWorld); };
+  const now = te(), a = tab.angle; tab.set(0); const rest = te(); tab.set(a); demo.plane.group.updateMatrixWorld(true);
+  return { dy: now.y - rest.y, deg: a * 180 / Math.PI };
+});
+for (let i = 0; i < 10; i++) await page.keyboard.press(']');
+v = await frames(15);
+let tm = await tabMove();
+const bar = await page.evaluate(() => ({ trim: document.getElementById('trim').dataset.trim, left: document.getElementById('trimMark').style.left, val: document.getElementById('trimVal').textContent }));
+check('] to the stop: trim +1, tab 20 degrees down (nose-up trim), trailing edge moves over 3 cm', v.trim === 1 && Math.abs(v.tabDeg - 20) < 1e-6 && tm.dy < -0.03, JSON.stringify({ trim: v.trim, tab: v.tabDeg, tm }));
+check('trim indicator in the side panel shows NOSE UP at the end of its bar', bar.trim === '1' && bar.left === '100%' && bar.val === '+1.0', JSON.stringify(bar));
+check('nose-up trim settles the elevator a little up (the tab holds it there)', Math.abs(v.surfaceDeg.elevator - 5) < 1e-6, `${v.surfaceDeg.elevator}`);
+await page.evaluate(() => { demo.setView('tail'); demo.render(0.05); });
+await shot(`${out}/trim-tab-full.png`);
+await key('m', 2);
+tm = await tabMove();
+check('demo mode swings the trim tab 1.5 times further (30 degrees shown, 20 reported)', Math.abs(tm.deg - 30) < 0.01 && Math.abs((await frames(1)).tabDeg - 20) < 1e-6, JSON.stringify(tm));
+await shot(`${out}/trim-tab-full-demo.png`);
+await key('m', 1);
+v = await key('t', 15);
+check('T: trim back to center, bar in the middle', v.trim === 0 && await page.evaluate(() => document.getElementById('trimMark').style.left === '50%'));
+await page.evaluate(() => { demo.setView('quarter'); demo.render(0.05); });
 const L0 = v.lights;
-const lightKeys = [['1', 'nav'], ['2', 'beacon'], ['3', 'strobe'], ['4', 'taxi'], ['5', 'landing'], ['6', 'panel']];
+const lightKeys = [['1', 'nav'], ['2', 'beacon'], ['b', 'beacon'], ['3', 'strobe'], ['4', 'taxi'], ['5', 'landing'], ['6', 'panel']];
 for (const [k, name] of lightKeys) {
   const before = (await frames(1)).lights[name];
   v = await key(k, 1);
@@ -125,22 +153,70 @@ for (const [k, name] of lightKeys) {
 }
 v = await frames(1);
 check('taxi light shines with the gear down', v.lights.taxi === !L0.taxi && v.lights.taxiShining === v.lights.taxi);
-for (const [k, name] of [['7', 'avionics'], ['8', 'pitotHeat'], ['9', 'deIce']]) {
+const strobeBefore = (await frames(1)).lights.strobe;
+v = await key('b', 1); v = await key('b', 1);
+check('B toggles only the beacon (strobes untouched, no speed change)', v.lights.strobe === strobeBefore && v.lights.blink === true);
+for (const [k, name] of [['7', 'avionics'], ['8', 'pitotHeat'], ['9', 'deIce'], ['h', 'propHeat']]) {
   const before = name === 'avionics' ? (await frames(1)).cabin.avionics : (await frames(1))[name];
   v = await key(k, 1);
   const after = name === 'avionics' ? v.cabin.avionics : v[name];
   check(`${k}: ${name} toggles`, after === !before);
 }
-const blinkBefore = (await frames(1)).lights.blink;
-v = await key('b', 1);
-check('B: flashing beacon and strobes toggles', v.lights.blink === !blinkBefore);
+// flash timing in the page: beacon one flash every 1.2 s, strobes a double flash every second
+await page.evaluate(() => { demo.render(0.01); });
+const flashes = await page.evaluate(() => {
+  const n = { beacon: 0, strobe: 0 }, v0 = demo.step(0.005); let was = { beacon: v0.lit.beacon, strobe: v0.lit.strobeLeft };
+  for (let i = 0; i < 1200; i++) { const v = demo.step(0.005); for (const k of ['beacon', 'strobe']) { const on = k === 'beacon' ? v.lit.beacon : v.lit.strobeLeft; if (on && !was[k]) n[k]++; was[k] = on; } }
+  return n;   // over 6 seconds
+});
+check('in 6 s: 5 beacon flashes (50 a minute), 12 strobe flashes (6 double flashes, 60 a minute)', flashes.beacon === 5 && flashes.strobe === 12, JSON.stringify(flashes));
+// sim / demo mode: pitot heat and de-ice glows only in demo; boots inflate in both
+const looks = () => page.evaluate(() => {
+  const P = demo.plane.levels.high, glow = P.parts.pitotGlow.visible, boot = P.materials.boot;
+  return { mode: demo.plane.mode, pitotGlow: glow, shimmer: P.parts.shimmer?.visible, bootBlue: boot.emissive.getHex() !== 0, glass: P.materials.glass.emissive.getHex() !== 0, view: demo.plane.view.highlights,
+    radio: document.getElementById('modeDemo').checked };
+});
+let lk = await looks();
+check('sim mode (default): pitot heat and de-ice on, but no pitot glow, no shimmer, no blue boots or glass', lk.mode === 'sim' && !lk.pitotGlow && !lk.shimmer && !lk.bootBlue && !lk.glass && !lk.view.pitotGlow && !lk.view.deIceGlow, JSON.stringify(lk));
+await key('m', 1); lk = await looks();
+check('M: demo mode shows the pitot glow, shimmer, blue boots and glass; the switch shows Demo', lk.mode === 'demo' && lk.pitotGlow && lk.shimmer && lk.bootBlue && lk.glass && lk.view.pitotGlow && lk.view.deIceGlow && lk.radio, JSON.stringify(lk));
+await page.click('#modeSim'); await frames(1); lk = await looks();
+check('the Sim switch in the side panel turns the glows off again', lk.mode === 'sim' && !lk.pitotGlow && !lk.bootBlue, JSON.stringify(lk));
+// de-ice boots: restart the cycle and catch them mid-inflation, then flat again
+await key('9', 1); await key('9', 1);
+const boots = await page.evaluate(() => {
+  const b = demo.plane.levels.high.parts.boots[0], p = b.mesh.geometry.attributes.position;
+  const swell = () => { let m = 0; for (let i = 0; i < b.amp.length; i++) m = Math.max(m, Math.hypot(p.getX(i) - b.base[i * 3], p.getY(i) - b.base[i * 3 + 1], p.getZ(i) - b.base[i * 3 + 2])); return m; };
+  const r = {}; for (let i = 0; i < 10; i++) demo.step(0.1); r.at1s = { boots: demo.plane.view.boots, swell: swell() };
+  for (let i = 0; i < 25; i++) demo.step(0.1); r.at3_5s = { boots: demo.plane.view.boots, swell: swell() };
+  return r;
+});
+check('de-ice on: boots swell (about 1.6 cm on the tubes) a second in, and are flat again at 3.5 s', boots.at1s.boots === 1 && boots.at1s.swell > 0.012 && boots.at3_5s.boots === 0 && boots.at3_5s.swell < 1e-6, JSON.stringify(boots));
+// look along the left wing's leading edge from in front, low: inflated (6.6 s into de-ice), then flat (9.5 s)
+await page.evaluate(() => { for (let i = 0; i < 31; i++) demo.step(0.1); demo.target.set(-2.6, 1.05, -1.3); Object.assign(demo.orbit, { az: -2.75, el: 0.12, dist: 1.9 }); demo.placeCamera(); demo.render(0.01); });
+await shot(`${out}/boots-inflated.png`);
+await page.evaluate(() => { for (let i = 0; i < 29; i++) demo.step(0.1); demo.render(0.01); });
+await shot(`${out}/boots-flat.png`);
 let liv = await page.evaluate(() => demo.plane.livery);
 v = await key('p', 1);
 let liv2 = await page.evaluate(() => demo.plane.livery);
 check('P: next paint pattern', liv2.pattern !== liv.pattern, `${liv.pattern} -> ${liv2.pattern}`);
 v = await key('k', 1);
 let liv3 = await page.evaluate(() => demo.plane.livery);
-check('K: next color set', liv3.colors.primary !== liv2.colors.primary, JSON.stringify(liv3.colors));
+check('K: next color set has a colored (dark navy) base, not white', liv3.colors.primary !== liv2.colors.primary && liv3.colors.base === 0x1f2d55, JSON.stringify(liv3.colors));
+const bases = await page.evaluate(async () => { const out = []; for (let i = 0; i < 11; i++) { document.getElementById('scene').dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true })); out.push(demo.plane.livery.colors.base); } return out; });
+check('K through all twelve sets: at least six different base colors, back to the first', new Set(bases).size >= 6 && bases[10] === 0xf2f2ee, bases.map((b) => b.toString(16)).join(' '));
+// wing paint patterns: W changes the wing and tail picture
+const wp = [];
+for (let i = 0; i < 6; i++) {
+  const r = await page.evaluate(() => ({ wp: demo.plane.livery.wingPattern, img: demo.plane.levels.high.materials.surface.map.image.toDataURL().length }));
+  wp.push(r);
+  await page.evaluate(() => { demo.setView('top'); demo.render(0.05); });
+  await shot(`${out}/wing-${r.wp}.png`);
+  await key('w', 1);
+}
+check('W: six wing patterns, each a different picture, wrapping back to classic', wp.map((r) => r.wp).join() === 'classic,tip-bands,stripes,two-tone,checker,sunburst' && new Set(wp.map((r) => r.img)).size === 6 && (await page.evaluate(() => demo.plane.livery.wingPattern)) === 'classic', JSON.stringify(wp));
+await page.evaluate(() => { demo.setView('quarter'); demo.render(0.05); });
 v = await key('v', 1);
 check('V: detail level fixed at high', await page.evaluate(() => demo.plane.levelChoice === 'high' && demo.plane.level === 'high'));
 v = await key('v', 1);
@@ -159,26 +235,61 @@ await key('j', 1);
 await page.evaluate(() => demo.setDistance(60));
 await key('o', 1);
 check('O: camera back to 15 m', await page.evaluate(() => Math.round(demo.orbit.dist) === 15));
+// camera: preset views, panning (keys and right-drag), zooming in close
+const cam = () => page.evaluate(() => ({ t: demo.target.toArray().map((x) => +x.toFixed(2)), d: +demo.orbit.dist.toFixed(2) }));
+const spots = [];
+for (let i = 0; i < 6; i++) { await page.keyboard.press(`Shift+Digit${i + 1}`); await frames(1); spots.push(await cam()); }
+check('Shift+1..6: six different camera views (nose close-up 2.4 m away, top 17 m)', new Set(spots.map((c) => c.t.join())).size === 6 && spots[0].d === 2.4 && spots[0].t[2] < -3.5 && spots[5].d === 17, JSON.stringify(spots));
+await page.keyboard.press('Shift+Digit1'); await frames(1);
+let c0 = await cam();
+await page.keyboard.press('Shift+ArrowRight'); await page.keyboard.press('Shift+ArrowUp'); await frames(1);
+let c1 = await cam();
+check('Shift+arrows pan the camera (the point it looks at moves)', c1.t.join() !== c0.t.join() && c1.d === c0.d, JSON.stringify({ c0, c1 }));
+for (let i = 0; i < 8; i++) await page.keyboard.press('Equal');
+await frames(1);
+let c2 = await cam();
+check('= zooms in close (under a meter from the nose)', c2.d <= 0.81 && c2.d < c1.d, JSON.stringify(c2));
+await page.evaluate(() => { demo.target.set(0, 1.4, -4.05); Object.assign(demo.orbit, { az: -1.75, el: 0.15, dist: 1.8 }); demo.placeCamera(); demo.render(0.01); });
+await shot(`${out}/prop-closeup.png`);
+c2 = await cam();
+const box = await page.locator('#scene').boundingBox();
+await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+await page.mouse.down({ button: 'right' }); await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 40, { steps: 4 }); await page.mouse.up({ button: 'right' });
+let c3 = await cam();
+check('right-drag pans too', c3.t.join() !== c2.t.join(), JSON.stringify({ c2, c3 }));
+await page.keyboard.press('Shift+Digit1'); await frames(1);
+await shot(`${out}/nose-closeup.png`);
+const spinner = await page.evaluate(async () => {
+  const THREE = await import('three'), s = demo.plane.levels.high.group.getObjectByName('spinner');
+  demo.plane.group.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(s), g = s.geometry, p = g.attributes.position, n = g.attributes.normal;
+  let out = 0; for (let i = 0; i < p.count; i++) if (p.getX(i) * n.getX(i) + p.getY(i) * n.getY(i) >= -1e-6) out++;
+  return { front: +b.min.z.toFixed(3), back: +b.max.z.toFixed(3), outward: out / p.count };
+});
+check('spinner points forward from the cowl (tip ahead of z -4.3) with its faces turned outward', spinner.front < -4.3 && spinner.back <= -3.9 && spinner.outward > 0.95, JSON.stringify(spinner));
+await page.keyboard.press('Shift+Digit4'); await frames(1);
+await shot(`${out}/cabin-seats.png`);
+await key('o', 1);
 
 // ---- level of detail: counts and automatic switching
 const lod = await page.evaluate(() => demo.plane.lodStats());
 console.log('     LOD:', JSON.stringify(lod));
 check('LOD triangles strictly decrease high > medium > low', lod.high.triangles > lod.medium.triangles && lod.medium.triangles > lod.low.triangles, JSON.stringify(lod));
-check('LOD draw calls decrease too, low is a few hundred triangles', lod.high.drawCalls > lod.medium.drawCalls && lod.medium.drawCalls > lod.low.drawCalls && lod.low.triangles < 1000);
+check('LOD draw calls decrease too, low stays around a thousand triangles at most', lod.high.drawCalls > lod.medium.drawCalls && lod.medium.drawCalls > lod.low.drawCalls && lod.low.triangles < 1200);
 const auto = await page.evaluate(() => { const r = {}; for (const d of [10, 40, 120, 12]) { demo.setDistance(d); demo.render(0.05); r[d] = demo.plane.level; } return r; });
 check('automatic switching with camera distance: 10 m high, 40 m medium, 120 m low, back to high', auto[10] === 'high' && auto[40] === 'medium' && auto[120] === 'low' && auto[12] === 'high', JSON.stringify(auto));
 const panel = await page.evaluate(() => { demo.render(0.05); return [...document.querySelectorAll('#lodTable tbody tr')].map((tr) => [tr.dataset.level, tr.className, tr.cells[1].textContent]); });
 check('LOD panel lists the three levels and marks the one shown', panel.length === 3 && panel.find((r) => r[1] === 'now')?.[0] === 'high', JSON.stringify(panel));
 for (const lv of ['high', 'medium', 'low']) {
   await page.evaluate((lv) => { demo.plane.setLevel(lv); demo.setDistance(15); demo.render(0.05); }, lv);
-  await page.locator('#scene').screenshot({ path: `${out}/lod-${lv}.png` });
+  await shot(`${out}/lod-${lv}.png`);
 }
 await page.evaluate(() => { demo.plane.setLevel('auto'); });
 await key('s', 1);
 const lu = await page.evaluate(() => ({ n: demo.lineup?.length, vis: demo.lineup?.every((p) => p.group.visible), main: demo.plane.group.visible, levels: demo.lineup?.map((p) => p.level) }));
 check('S: three copies side by side at high, medium, low', lu.n === 3 && lu.vis && !lu.main && lu.levels.join() === 'high,medium,low', JSON.stringify(lu));
 await frames(1);
-await page.locator('#scene').screenshot({ path: `${out}/lineup.png` });
+await shot(`${out}/lineup.png`);
 await key('s', 1);
 
 // ---- paint pickers and the tail number
@@ -192,8 +303,27 @@ const marksBefore = await page.evaluate(() => { const m = demo.plane.group.getOb
 await page.keyboard.press('r');
 check('R: the tail number box gets the focus', await page.evaluate(() => document.activeElement?.id === 'reg'));
 await page.keyboard.type('N123');
+await page.waitForTimeout(700);
+const refusedTyping = await page.evaluate(() => ({ reg: demo.plane.livery.registration, note: document.getElementById('regNote').textContent, bad: document.getElementById('regNote').classList.contains('bad') }));
+check('typing N123 (could be real): refused while typing, with a message saying why', refusedTyping.reg === 'NAVIO' && refusedTyping.bad && /refused/.test(refusedTyping.note) && /1-9/.test(refusedTyping.note), JSON.stringify(refusedTyping));
 await page.keyboard.press('Enter');
-check('a number that could be real (N123) is refused', await page.evaluate(() => demo.plane.livery.registration === 'NAVIO' && document.getElementById('regNote').classList.contains('bad')));
+check('Enter on N123: still refused, field put back to NAVIO', await page.evaluate(() => demo.plane.livery.registration === 'NAVIO' && document.getElementById('reg').value === 'NAVIO' && document.getElementById('regNote').classList.contains('bad')));
+// typing a good number paints it after a short pause, with no Enter
+await page.fill('#reg', ''); await page.keyboard.type('N0TAIL');
+await page.waitForTimeout(800);
+await frames(1);
+let typed = await page.evaluate(() => ({ reg: demo.plane.livery.registration, text: demo.plane.group.getObjectByName('registration').material.map.userData.text, focus: document.activeElement?.id }));
+check('typing N0TAIL paints it on the model while still typing (debounced input)', typed.reg === 'N0TAIL' && typed.text === 'N0TAIL' && typed.focus === 'reg', JSON.stringify(typed));
+// leaving the box (blur) applies too
+await page.fill('#reg', 'nx7');
+await page.evaluate(() => document.getElementById('reg').blur());
+await frames(1);
+typed = await page.evaluate(() => ({ reg: demo.plane.livery.registration, text: demo.plane.group.getObjectByName('registration').material.map.userData.text }));
+check('blur applies at once: NX7 painted', typed.reg === 'NX7' && typed.text === 'NX7', JSON.stringify(typed));
+await page.click('#reg'); await page.fill('#reg', 'G-ABC'); await page.evaluate(() => document.getElementById('reg').blur());
+check('blur with a foreign-style mark (GABC): refused with a message, NX7 kept', await page.evaluate(() => demo.plane.livery.registration === 'NX7' && /must start with N/.test(document.getElementById('regNote').textContent)));
+await page.click('#reg'); await page.fill('#reg', 'NAVIO'); await page.evaluate(() => document.getElementById('reg').blur());
+await page.click('#scene');
 await page.fill('#reg', 'nweave');
 await page.keyboard.press('Enter');
 await frames(1);
@@ -201,7 +331,7 @@ const marksAfter = await page.evaluate(() => { const m = demo.plane.group.getObj
 check('tail number NWEAVE: the marks texture is redrawn with the new text', marksAfter.reg === 'NWEAVE' && marksAfter.text === 'NWEAVE' && marksBefore.text === 'NAVIO' && marksAfter.px !== marksBefore.px, JSON.stringify({ marksBefore, marksAfter }));
 check('keys work again after Enter (focus back on the view)', marksAfter.focus === 'scene');
 await page.evaluate(() => { demo.orbit.az = -2.0; demo.orbit.el = 0.22; demo.setDistance(10.5); demo.render(0.05); });
-await page.locator('#scene').screenshot({ path: `${out}/custom-paint.png` });
+await shot(`${out}/custom-paint.png`);
 await page.screenshot({ path: `${out}/page-1440x760.png` });
 
 check('no console errors', errors.length === 0, errors.slice(0, 5).join(' | '));

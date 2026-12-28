@@ -11,8 +11,9 @@
 <header>
   <h1>AvioWeave Hangar <small>demo</small></h1>
   <label class="model">Model <select id="model"></select></label>
-  <p class="lede">Everything runs from the keyboard (list on the right). Drag to turn the camera, scroll to zoom.
-    Free 3D models for your own three.js games. <a href="https://github.com/lewismoten/avioweave-hangar#readme">How to use it</a></p>
+  <p class="lede">Everything runs from the keyboard (list on the right). Drag to turn the camera, right-drag or
+    Shift-drag to pan, scroll to zoom. Free 3D models for your own three.js games.
+    <a href="https://github.com/lewismoten/avioweave-hangar#readme">How to use it</a></p>
 </header>
 <main>
   <figure class="view" id="view">
@@ -20,9 +21,23 @@
     <p class="nogl" hidden>This browser can't draw 3D (no WebGL), so the model can't be shown.</p>
   </figure>
   <aside class="side">
+    <section class="modebox">
+      <div class="mode" role="radiogroup" aria-label="Visual mode">
+        <span class="label">Mode <kbd>M</kbd></span>
+        <label><input type="radio" name="mode" value="sim" id="modeSim" checked> Sim</label>
+        <label><input type="radio" name="mode" value="demo" id="modeDemo"> Demo</label>
+        <span id="modeNote" class="note">what the real airplane shows</span>
+      </div>
+      <div class="trim" id="trim" data-trim="0" title="Elevator trim: [ nose down, ] nose up, T centers">
+        <span class="end">NOSE DN</span>
+        <span class="bar"><span class="mid"></span><span class="mark" id="trimMark"></span></span>
+        <span class="end">NOSE UP</span>
+        <span class="val" id="trimVal">0</span>
+      </div>
+    </section>
     <section class="keys">
       <h2>Keys</h2>
-      <table id="legend"></table>
+      <div id="legend" class="legend"></div>
     </section>
     <section class="paint">
       <h2>Paint</h2>
@@ -31,10 +46,10 @@
         <label>Primary <input type="color" id="cPrimary"></label>
         <label>Accent <input type="color" id="cAccent"></label>
       </div>
-      <p class="line"><span id="patternName"></span> · <span id="paletteName"></span></p>
+      <p class="line"><span id="patternName"></span> · <span id="wingName"></span> · <span id="paletteName"></span></p>
       <form id="regForm" class="reg" autocomplete="off">
-        <label>Tail number <input id="reg" maxlength="6" spellcheck="false"></label>
-        <span id="regNote" class="note">N, then a letter or 0 (never a real US number)</span>
+        <label>Tail number <input id="reg" maxlength="8" spellcheck="false"></label>
+        <span id="regNote" class="note" role="status">N, then a letter or 0 (never a real US number)</span>
       </form>
     </section>
     <section class="lodbox">

@@ -1,7 +1,7 @@
 // Needle's update(state) input: cleaned up and clamped, and the moving parts' travel. Pure logic, no browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normState, stepMotion, restMotion, approach, flashOn, LIMITS, RATES, LIGHT_NAMES } from '../src/models/needle/state.js';
+import { normState, stepMotion, restMotion, approach, flashOn, flashesPerMinute, FLASH, bootInflation, BOOT_CYCLE, MODES, normMode, surfaceAngles, DEMO_SWING, LIMITS, RATES, LIGHT_NAMES } from '../src/models/needle/state.js';
 
 test('defaults: gear down, everything off, centered, doors shut', () => {
   const n = normState();
@@ -10,7 +10,7 @@ test('defaults: gear down, everything off, centered, doors shut', () => {
   assert.deepEqual(n.lights, { nav: false, beacon: false, strobe: false, taxi: false, landing: false, panel: false });
   assert.deepEqual(n.controls, { aileron: 0, elevator: 0, rudder: 0 });
   assert.equal(n.flaps, 0); assert.equal(n.trim, 0); assert.deepEqual(n.doors, { left: 0, right: 0 });
-  assert.equal(n.cowlOpen, 0); assert.equal(n.cabinBright, 1); assert.equal(n.blink, false);
+  assert.equal(n.cowlOpen, 0); assert.equal(n.cabinBright, 1); assert.equal(n.blink, false); assert.equal(n.propHeat, false);
   assert.deepEqual(LIGHT_NAMES, ['nav', 'beacon', 'strobe', 'taxi', 'landing', 'panel']);
 });
 
@@ -52,8 +52,37 @@ test('motion travels at its rate and never overshoots; instant jumps', () => {
   assert.equal(LIMITS.flapDeg, 30); assert.equal(LIMITS.trimTabDeg, 20);
 });
 
-test('flashing: beacon a quarter second each second, strobe a double flash; steady when blink is off', () => {
-  assert.equal(flashOn('beacon', 0.1), true); assert.equal(flashOn('beacon', 0.5), false); assert.equal(flashOn('beacon', 3.1), true);
-  assert.equal(flashOn('strobe', 0.03), true); assert.equal(flashOn('strobe', 0.1), false); assert.equal(flashOn('strobe', 0.19), true); assert.equal(flashOn('strobe', 0.6), false);
+test('flashing: real rates inside the 40-100 a minute rule; beacon 50, strobe double flash 60; steady when blink is off', () => {
+  assert.equal(flashesPerMinute('beacon'), 50); assert.equal(flashesPerMinute('strobe'), 60);
+  for (const k of ['beacon', 'strobe']) assert.ok(flashesPerMinute(k) >= 40 && flashesPerMinute(k) <= 100, k);
+  // measure the period from the function itself: rising edges over 12 s, sampled every 5 ms
+  const rises = (kind) => { const r = []; let was = false; for (let t = 0; t < 12; t += 0.005) { const on = flashOn(kind, t); if (on && !was) r.push(t); was = on; } return r; };
+  const b = rises('beacon');
+  assert.equal(b.length, 10);
+  b.slice(1).forEach((t, i) => assert.ok(Math.abs(t - b[i] - 1.2) < 0.011, `beacon gap ${t - b[i]}`));
+  const s = rises('strobe');
+  assert.equal(s.length, 24);                                   // two flashes a second
+  assert.ok(Math.abs(s[2] - s[0] - 1.0) < 0.011 && Math.abs(s[1] - s[0] - 0.13) < 0.011);
   assert.equal(flashOn('strobe', 0.6, false), true); assert.equal(flashOn('nav', 0.6), true);
+  assert.equal(FLASH.beacon.flashes[0][1], 0.2);
+});
+
+test('de-ice boots: inflate for about two seconds, then rest, repeating every 6 s', () => {
+  assert.equal(bootInflation(-1), 0); assert.equal(bootInflation(0), 0);
+  assert.ok(bootInflation(0.2) > 0.3 && bootInflation(0.2) < 0.7);
+  assert.equal(bootInflation(1), 1); assert.equal(bootInflation(1.9), 1);
+  assert.equal(bootInflation(3), 0); assert.equal(bootInflation(5.9), 0);
+  assert.equal(bootInflation(7), 1);                            // next cycle
+  assert.equal(BOOT_CYCLE.period, 6);
+});
+
+test('modes: sim shows real angles; demo swings the trim tab and control surfaces further, never the flaps', () => {
+  assert.deepEqual(MODES, ['sim', 'demo']);
+  assert.equal(normMode('demo'), 'demo'); assert.equal(normMode('x'), 'sim'); assert.equal(normMode(), 'sim');
+  const m = { ...restMotion(), aileron: 1, elevator: 0, rudder: -1, trim: 1, flaps: 1 };
+  const sim = surfaceAngles(m, 'sim'), demo = surfaceAngles(m, 'demo');
+  assert.equal(sim.tab, 20); assert.equal(sim.aileron, 18); assert.equal(sim.rudder, -25); assert.equal(sim.flaps, 30);
+  assert.equal(sim.elevator, LIMITS.trimElevatorDeg);           // nose-up trim lifts the elevator a little
+  assert.equal(demo.tab, 20 * DEMO_SWING); assert.equal(demo.aileron, 18 * DEMO_SWING); assert.equal(demo.flaps, 30);
+  assert.equal(surfaceAngles({ ...m, elevator: 1 }, 'sim').elevator, 22);   // never past full travel
 });

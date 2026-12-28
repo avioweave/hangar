@@ -1,66 +1,102 @@
 // keys.js - the demo's keyboard: which key does what, and the pure state changes behind them (unit tested in
 // test/keys.test.mjs). Nothing here touches the page or three.js.
-import { LIVERY_PATTERNS, LIVERY_PALETTES } from '../src/models/needle/livery.js';   // the pure part, so node can test this file
+import { LIVERY_PATTERNS, LIVERY_PALETTES, WING_PATTERNS } from '../src/models/needle/livery.js';   // the pure part, so node can test this file
 
 export const FLAP_NOTCHES = 3;          // flaps: up, 10, 20, 30 degrees
 export const TRIM_STEP = 0.1;
 export const LOD_CHOICES = ['auto', 'high', 'medium', 'low'];
+// camera views on Shift+1 .. Shift+6 (the page knows where each one looks)
+export const VIEWS = ['nose', 'tail', 'wing', 'cabin', 'quarter', 'top'];
 
-/** One row per key, in the order the legend shows them. `hold` keys act while held down. */
-export const KEYS = [
-  { keys: [' '], label: 'Space', action: 'engine', text: 'Start / stop the engine' },
-  { keys: ['g'], label: 'G', action: 'gear', text: 'Landing gear up / down' },
-  { keys: ['d'], label: 'D', action: 'doors', text: 'Cabin doors open / shut' },
-  { keys: ['c'], label: 'C', action: 'cowl', text: 'Cowl flaps open / shut' },
-  { keys: ['f'], label: 'F / ⇧F', action: 'flaps', text: 'Flaps down / up one notch' },
-  { keys: ['arrowleft', 'arrowright'], label: '← →', action: 'aileron', hold: true, text: 'Ailerons: roll left / right' },
-  { keys: ['arrowup', 'arrowdown'], label: '↑ ↓', action: 'elevator', hold: true, text: 'Elevator: nose down / up' },
-  { keys: ['z', 'x'], label: 'Z X', action: 'rudder', hold: true, text: 'Rudder: nose left / right' },
-  { keys: ['[', ']'], label: '[ ]', action: 'trim', text: 'Trim: nose down / up (T centers)' },
-  { keys: ['t'], label: 'T', action: 'trimCenter', text: 'Center the trim', hidden: true },
-  { keys: ['1'], label: '1', action: 'light:nav', text: 'Navigation lights' },
-  { keys: ['2'], label: '2', action: 'light:beacon', text: 'Beacon' },
-  { keys: ['3'], label: '3', action: 'light:strobe', text: 'Strobes' },
-  { keys: ['4'], label: '4', action: 'light:taxi', text: 'Taxi light (gear down)' },
-  { keys: ['5'], label: '5', action: 'light:landing', text: 'Landing light' },
-  { keys: ['6'], label: '6', action: 'light:panel', text: 'Panel (cabin) light' },
-  { keys: ['7'], label: '7', action: 'avionics', text: 'Avionics (red radio glow)' },
-  { keys: ['8'], label: '8', action: 'pitotHeat', text: 'Pitot heat' },
-  { keys: ['9'], label: '9', action: 'deIce', text: 'De-ice (blue glow)' },
-  { keys: ['b'], label: 'B', action: 'blink', text: 'Flashing beacon and strobes' },
-  { keys: ['p'], label: 'P', action: 'pattern', text: 'Next paint pattern' },
-  { keys: ['k'], label: 'K', action: 'palette', text: 'Next color set' },
-  { keys: ['r'], label: 'R', action: 'registration', text: 'Edit the tail number' },
-  { keys: ['v'], label: 'V / 0', action: 'lod', text: 'Detail level: cycle / auto' },
-  { keys: ['0'], label: '0', action: 'lodAuto', text: 'Automatic detail level', hidden: true },
-  { keys: ['s'], label: 'S', action: 'lineup', text: 'Three levels side by side' },
-  { keys: ['n'], label: 'N', action: 'night', text: 'Dim hangar / daylight' },
-  { keys: ['j'], label: 'J', action: 'jacks', text: 'Jacks under the wings' },
-  { keys: ['o'], label: 'O', action: 'camera', text: 'Reset the camera' },
+/**
+ * Key bindings. keys = KeyboardEvent.key values (lower case); shift: true = only with Shift, false = only without,
+ * missing = either. code = KeyboardEvent.code (for Shift+digit, whose key is '!' or '@' on most keyboards).
+ * repeat: the action repeats while the key is held (camera moves); hold: the state follows the key being down.
+ */
+export const BINDINGS = [
+  { keys: [' '], action: 'engine' },
+  { keys: ['g'], action: 'gear' },
+  { keys: ['d'], action: 'doors' },
+  { keys: ['c'], action: 'cowl' },
+  { keys: ['f'], action: 'flaps' },
+  { keys: ['arrowleft', 'arrowright'], shift: false, action: 'aileron', hold: true },
+  { keys: ['arrowup', 'arrowdown'], shift: false, action: 'elevator', hold: true },
+  { keys: ['z', 'x'], action: 'rudder', hold: true },
+  { keys: ['[', ']', '{', '}'], action: 'trim' },
+  { keys: ['t'], action: 'trimCenter' },
+  { keys: ['1'], shift: false, action: 'light:nav' },
+  { keys: ['2', 'b'], shift: false, action: 'light:beacon' },
+  { keys: ['3'], shift: false, action: 'light:strobe' },
+  { keys: ['4'], shift: false, action: 'light:taxi' },
+  { keys: ['5'], shift: false, action: 'light:landing' },
+  { keys: ['6'], shift: false, action: 'light:panel' },
+  { keys: ['7'], action: 'avionics' },
+  { keys: ['8'], action: 'pitotHeat' },
+  { keys: ['9'], action: 'deIce' },
+  { keys: ['h'], action: 'propHeat' },
+  { keys: ['m'], action: 'mode' },
+  { keys: ['p'], action: 'pattern' },
+  { keys: ['w'], action: 'wingPattern' },
+  { keys: ['k'], action: 'palette' },
+  { keys: ['r'], action: 'registration' },
+  { keys: ['v'], action: 'lod' },
+  { keys: ['0'], shift: false, action: 'lodAuto' },
+  { keys: ['s'], action: 'lineup' },
+  { keys: ['n'], action: 'night' },
+  { keys: ['j'], action: 'jacks' },
+  { keys: ['o'], action: 'camera' },
+  { keys: ['arrowleft'], shift: true, action: 'pan:left', repeat: true },
+  { keys: ['arrowright'], shift: true, action: 'pan:right', repeat: true },
+  { keys: ['arrowup'], shift: true, action: 'pan:up', repeat: true },
+  { keys: ['arrowdown'], shift: true, action: 'pan:down', repeat: true },
+  { keys: ['=', '+'], action: 'zoom:in', repeat: true },
+  { keys: ['-', '_'], action: 'zoom:out', repeat: true },
+  ...VIEWS.map((v, i) => ({ codes: [`Digit${i + 1}`], shift: true, action: `view:${v}` })),
 ];
 
-/** The action for a key (KeyboardEvent.key), or null. */
-export function actionFor(key) {
+/** What the side panel's key list shows, two columns. status = which state the row's right-hand text shows. */
+export const LEGEND = [
+  ['Space', 'Engine', 'engine'], ['G', 'Gear', 'gear'],
+  ['D', 'Cabin doors', 'doors'], ['C', 'Cowl flaps', 'cowl'],
+  ['F ⇧F', 'Flaps', 'flaps'], ['[ ] T', 'Trim', 'trim'],
+  ['← →', 'Ailerons', 'aileron'], ['↑ ↓', 'Elevator', 'elevator'],
+  ['Z X', 'Rudder', 'rudder'], ['M', 'Sim / Demo', 'mode'],
+  ['1', 'Nav lights', 'light:nav'], ['2 B', 'Beacon', 'light:beacon'],
+  ['3', 'Strobes', 'light:strobe'], ['4', 'Taxi light', 'light:taxi'],
+  ['5', 'Landing light', 'light:landing'], ['6', 'Panel light', 'light:panel'],
+  ['7', 'Avionics', 'avionics'], ['8', 'Pitot heat', 'pitotHeat'],
+  ['9', 'De-ice boots', 'deIce'], ['H', 'Prop heat', 'propHeat'],
+  ['P', 'Body paint', 'pattern'], ['W', 'Wing paint', 'wingPattern'],
+  ['K', 'Color set', 'palette'], ['R', 'Tail number', 'registration'],
+  ['V 0', 'Detail level', 'lod'], ['S', 'Side by side', 'lineup'],
+  ['N', 'Day / dim', 'night'], ['J', 'Jacks', 'jacks'],
+  ['⇧1-6', 'Camera views', 'view'], ['O', 'Reset camera', 'camera'],
+  ['⇧ arrows', 'Pan camera', 'pan'], ['= −', 'Zoom', 'zoom'],
+];
+
+/** The binding for a key press, or null. key = KeyboardEvent.key, code = KeyboardEvent.code. */
+export function bindingFor(key, shift = false, code = '') {
   const k = String(key || '').toLowerCase();
-  const row = KEYS.find((r) => r.keys.includes(k));
-  return row ? row.action : null;
+  return BINDINGS.find((b) => (b.codes ? b.codes.includes(code) : b.keys.includes(k)) && (b.shift === undefined || b.shift === !!shift)) || null;
 }
+/** The action for a key press, or null. */
+export const actionFor = (key, shift = false, code = '') => bindingFor(key, shift, code)?.action ?? null;
 
 export function initialState() {
   return {
     engine: false, gearDown: true, doors: false, cowl: false, flapNotch: 0, trim: 0,
     lights: { nav: true, beacon: true, strobe: false, taxi: false, landing: false, panel: false },
-    avionics: false, pitotHeat: false, deIce: false, blink: true,
-    pattern: 0, palette: 0, lod: 'auto', lineup: false, night: true, jacks: true,
+    avionics: false, pitotHeat: false, deIce: false, propHeat: false, mode: 'sim',
+    pattern: 0, wingPattern: 0, palette: 0, lod: 'auto', lineup: false, night: true, jacks: true,
     held: {},
   };
 }
 
 const r1 = (x) => Math.round(x * 10) / 10;
 
-/** The state after pressing `key` (shift = Shift held). Returns a new object; unknown keys change nothing. */
-export function press(s, key, shift = false) {
-  const k = String(key || '').toLowerCase(), a = actionFor(k);
+/** The state after pressing a key. Returns a new object; unknown keys (and page-only actions) change nothing. */
+export function press(s, key, shift = false, code = '') {
+  const k = String(key || '').toLowerCase(), a = actionFor(k, shift, code);
   const n = { ...s, lights: { ...s.lights }, held: { ...s.held } };
   if (!a) return n;
   if (a.startsWith('light:')) { const l = a.slice(6); n.lights[l] = !n.lights[l]; return n; }
@@ -71,14 +107,16 @@ export function press(s, key, shift = false) {
     case 'cowl': n.cowl = !n.cowl; break;
     case 'flaps': n.flapNotch = Math.max(0, Math.min(FLAP_NOTCHES, n.flapNotch + (shift ? -1 : 1))); break;
     case 'aileron': case 'elevator': case 'rudder': n.held[k] = true; break;
-    case 'trim': n.trim = Math.max(-1, Math.min(1, r1(n.trim + (k === ']' ? TRIM_STEP : -TRIM_STEP)))); break;
+    case 'trim': n.trim = Math.max(-1, Math.min(1, r1(n.trim + (k === ']' || k === '}' ? TRIM_STEP : -TRIM_STEP)))); break;
     case 'trimCenter': n.trim = 0; break;
-    case 'avionics': case 'pitotHeat': case 'deIce': case 'blink': case 'night': case 'jacks': case 'lineup': n[a] = !n[a]; break;
+    case 'avionics': case 'pitotHeat': case 'deIce': case 'propHeat': case 'night': case 'jacks': case 'lineup': n[a] = !n[a]; break;
+    case 'mode': n.mode = n.mode === 'demo' ? 'sim' : 'demo'; break;
     case 'pattern': n.pattern = (n.pattern + 1) % LIVERY_PATTERNS.length; break;
+    case 'wingPattern': n.wingPattern = (n.wingPattern + 1) % WING_PATTERNS.length; break;
     case 'palette': n.palette = (n.palette + 1) % LIVERY_PALETTES.length; break;
     case 'lod': n.lod = LOD_CHOICES[(LOD_CHOICES.indexOf(n.lod) + 1) % LOD_CHOICES.length]; break;
     case 'lodAuto': n.lod = 'auto'; break;
-    default: break;   // registration and camera are handled by the page
+    default: break;   // registration, camera views, pan and zoom are handled by the page
   }
   return n;
 }

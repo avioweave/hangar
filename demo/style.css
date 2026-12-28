@@ -13,24 +13,38 @@ main { display: flex; height: calc(100vh - 40px); }
 .view canvas { display: block; width: 100%; height: 100%; outline: none; cursor: grab; }
 .view canvas:active { cursor: grabbing; }
 .nogl { position: absolute; inset: 40% 10% auto; text-align: center; }
-.side { width: 330px; flex: none; overflow-y: auto; border-left: 1px solid #222a33; padding: 4px 12px 8px; }
+.side { width: 372px; flex: none; overflow-y: auto; border-left: 1px solid #222a33; padding: 4px 10px 6px; }
 .side h2 { font-size: 13px; margin: 5px 0 2px; color: #f0f3f6; }
 .side h2 small { color: #8a96a3; font-weight: 400; }
-#legend { width: 100%; border-collapse: collapse; font-size: 12px; }
-#legend td { padding: 0 4px 0 0; line-height: 13.5px; vertical-align: top; }
-#legend td:first-child { white-space: nowrap; width: 52px; }
-#legend kbd { font: 10.5px/12px ui-monospace, monospace; background: #1d242c; border: 1px solid #34404c; border-radius: 3px; padding: 0 3px; }
-#legend td.st { text-align: right; color: #8a96a3; white-space: nowrap; }
-#legend td.st.on { color: #7ee2a8; }
+kbd { font: 10.5px/12px ui-monospace, monospace; background: #1d242c; border: 1px solid #34404c; border-radius: 3px; padding: 0 3px; color: #d9dee5; }
+.note { color: #8a96a3; font-size: 11px; }
+/* mode switch and trim indicator */
+.mode { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-top: 4px; }
+.mode .label { font-weight: 600; color: #f0f3f6; }
+.mode label { display: flex; align-items: center; gap: 3px; padding: 1px 7px; border: 1px solid #34404c; border-radius: 10px; cursor: pointer; }
+.mode label:has(input:checked) { background: #1f3b2c; border-color: #3f8f62; color: #b9f3cf; }
+.mode input { margin: 0; }
+.trim { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: #9aa6b2; margin: 5px 0 1px; }
+.trim .bar { position: relative; flex: 1; height: 10px; border: 1px solid #34404c; border-radius: 5px; background: linear-gradient(90deg, #22303d, #1a2128 50%, #22303d); }
+.trim .mid { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: #6b7783; }
+.trim .mark { position: absolute; top: -3px; width: 6px; height: 14px; margin-left: -3px; left: 50%; border-radius: 2px; background: #ffd640; transition: left 0.1s; }
+.trim .val { width: 30px; text-align: right; font: 11px ui-monospace, monospace; color: #d9dee5; }
+/* key list: two columns of [keys] [what] [state] */
+.legend { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; font-size: 11.5px; }
+.legend .row { display: grid; grid-template-columns: 50px 1fr auto; align-items: center; line-height: 15px; min-width: 0; }
+.legend .row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.legend .st { text-align: right; color: #8a96a3; padding-left: 3px; max-width: 64px; }
+.legend .st.on { color: #7ee2a8; }
 .pickers { display: flex; gap: 10px; }
 .pickers label { display: flex; align-items: center; gap: 4px; font-size: 12px; }
-.pickers input { width: 30px; height: 22px; padding: 0; border: 1px solid #34404c; background: none; }
-.line { margin: 3px 0; color: #9aa6b2; font-size: 12px; }
+.pickers input { width: 30px; height: 20px; padding: 0; border: 1px solid #34404c; background: none; }
+.line { margin: 2px 0; color: #9aa6b2; font-size: 11.5px; }
 .reg { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 12px; }
 .reg input { width: 80px; font: 13px ui-monospace, monospace; text-transform: uppercase; background: #161c23; color: inherit; border: 1px solid #34404c; border-radius: 3px; padding: 1px 4px; }
-.reg .note { color: #8a96a3; font-size: 11px; }
+.reg input.bad { border-color: #ff8a4a; }
 .reg .note.bad { color: #ffb27a; }
-#lodTable { width: 100%; border-collapse: collapse; font-size: 12px; }
+.reg .note.ok { color: #7ee2a8; }
+#lodTable { width: 100%; border-collapse: collapse; font-size: 11.5px; }
 #lodTable th { text-align: left; color: #8a96a3; font-weight: 400; }
-#lodTable td, #lodTable th { padding: 0 4px; }
+#lodTable td, #lodTable th { padding: 0 4px; line-height: 15px; }
 #lodTable tr.now td { color: #7ee2a8; font-weight: 600; }

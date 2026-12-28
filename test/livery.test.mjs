@@ -3,28 +3,46 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LIVERY_PATTERNS, LIVERY_PALETTES, DEFAULT_LIVERY, normLivery, marksColor, luminance, partColors, patternBands, paintAt, drawPaint, PAINT_W, PAINT_H } from '../src/models/needle/livery.js';
 
-test('livery contract: five pattern names, six palettes, default stripes + red and navy, NAVIO', () => {
+test('livery contract: five patterns; the original six palettes kept, in order, among twelve; default stripes + red and navy, NAVIO', () => {
   assert.deepEqual(LIVERY_PATTERNS, ['stripes', 'swoosh', 'two-tone', 'ribbon', 'chevron']);
-  assert.deepEqual(LIVERY_PALETTES.map((p) => [p.name, p.base, p.primary, p.accent]), [
+  const original = [
     ['red and navy', 0xf2f2ee, 0x9c0d12, 0x1d2a58], ['blue and gold', 0xf4f4ef, 0x1d3c78, 0xc9a227],
     ['teal and ochre', 0xf5f7f4, 0x176b72, 0xd0a446], ['brown and harvest gold', 0xf3ead2, 0x6e3a1c, 0xd9a22b],
     ['green and copper', 0xeeeae0, 0x2f5c3c, 0xb06a30], ['charcoal and orange', 0xf0f0ee, 0x363b42, 0xe0702a],
-  ]);
-  assert.deepEqual(normLivery({}), { registration: 'NAVIO', pattern: 'stripes', colors: { base: 0xf2f2ee, primary: 0x9c0d12, accent: 0x1d2a58 } });
+  ];
+  assert.equal(LIVERY_PALETTES.length, 12);
+  assert.deepEqual(LIVERY_PALETTES.filter((_, i) => i % 2 === 0).map((p) => [p.name, p.base, p.primary, p.accent]), original);
+  assert.deepEqual(normLivery({}), { registration: 'NAVIO', pattern: 'stripes', wingPattern: 'classic', colors: { base: 0xf2f2ee, primary: 0x9c0d12, accent: 0x1d2a58 } });
   assert.equal(normLivery({ pattern: 'toString' }).pattern, 'stripes');      // unknown names fall back
+  assert.equal(normLivery({ wingPattern: 'nope' }).wingPattern, 'classic');
   // made up on purpose: a real US mark has a digit 1-9 right after the N, so the default can never be a real airplane
   assert.match(DEFAULT_LIVERY.registration, /^N/);
   assert.doesNotMatch(DEFAULT_LIVERY.registration, /^N[1-9]/);
   assert.equal(PAINT_W, 1024); assert.equal(PAINT_H, 256);
 });
 
-test('registration marks contrast with the base of every palette (luminance difference > 0.45)', () => {
+test('color sets: stepping through them alternates light and colored bases, with at least five different bases', () => {
+  LIVERY_PALETTES.forEach((p, i) => {
+    if (i % 2 === 0) assert.ok(luminance(p.base) > 0.85, `${p.name} should be a light base`);
+    else assert.ok(luminance(p.base) < 0.8, `${p.name} should be a colored base`);
+  });
+  const hues = new Set(LIVERY_PALETTES.filter((_, i) => i % 2).map((p) => p.base));
+  assert.ok(hues.size >= 5);
+  // no two neighbors (including the wrap from last to first) are both light
+  for (let i = 0; i < LIVERY_PALETTES.length; i++) {
+    const a = LIVERY_PALETTES[i], b = LIVERY_PALETTES[(i + 1) % LIVERY_PALETTES.length];
+    assert.ok(!(luminance(a.base) > 0.85 && luminance(b.base) > 0.85), `${a.name} -> ${b.name}`);
+  }
+});
+
+test('registration marks contrast with the base of every palette (dark marks on light bases, light on dark)', () => {
   for (const p of LIVERY_PALETTES) {
     const m = marksColor(p);
-    assert.ok(luminance(p.base) - luminance(m) > 0.45, `${p.name}: ${m.toString(16)}`);
-    assert.ok([p.primary, p.accent, 0x1d2a58].includes(m));
+    assert.ok(Math.abs(luminance(p.base) - luminance(m)) > 0.45, `${p.name}: ${m.toString(16)}`);
+    assert.ok([p.primary, p.accent, 0x1d2a58, 0xf2f2ee].includes(m));
   }
-  assert.equal(marksColor({ base: 0x202020, primary: 0x303030, accent: 0x404040 }), 0x1d2a58);   // nothing contrasts: fallback
+  assert.equal(marksColor({ base: 0xf0f0f0, primary: 0xe0e0e0, accent: 0xd0d0d0 }), 0x1d2a58);   // nothing contrasts: navy
+  assert.equal(marksColor({ base: 0x202020, primary: 0x303030, accent: 0x404040 }), 0xf2f2ee);   // dark base: off-white
 });
 
 test('part colors: tips, elevator, rudder primary; swoosh fin; swoosh/two-tone spinner', () => {
@@ -89,4 +107,25 @@ test('parseColor: numbers, #rrggbb, #rgb, 0xRRGGBB, rgb(); unknown -> fallback',
   assert.equal(parseColor(null, 7), 7); assert.equal(parseColor({}, 7), 7);
   const l = normLivery({ colors: { base: '#ffffff', primary: 'rgb(0,128,0)', accent: 'nonsense' } });
   assert.deepEqual(l.colors, { base: 0xffffff, primary: 0x008000, accent: 0x1d2a58 });   // bad accent -> default
+});
+
+import { WING_PATTERNS, SURFACE_W, SURFACE_H, SURFACE_REGIONS, drawSurfacePaint } from '../src/models/needle/livery.js';
+
+test('wing and tail paint: six patterns, each draws inside the 1024 x 512 picture and differs from classic', () => {
+  assert.deepEqual(WING_PATTERNS, ['classic', 'tip-bands', 'stripes', 'two-tone', 'checker', 'sunburst']);
+  assert.equal(SURFACE_W, 1024); assert.equal(SURFACE_H, 512);
+  assert.deepEqual(Object.keys(SURFACE_REGIONS), ['wingTop', 'wingBottom', 'tail', 'fin']);
+  const record = (wingPattern) => {
+    const calls = [], g = new Proxy({}, { get: (_, k) => (...a) => calls.push([k, ...a]), set: (_, k, v) => { calls.push(['set ' + k, v]); return true; } });
+    drawSurfacePaint(g, { wingPattern });
+    return calls;
+  };
+  const classic = JSON.stringify(record('classic'));
+  for (const wp of WING_PATTERNS) {
+    const calls = record(wp);
+    for (const [k, x, y, w, h] of calls) if (k === 'fillRect') assert.ok(x >= -0.01 && y >= -0.01 && x + w <= 1024.01 && y + h <= 512.01, `${wp}: ${x},${y},${w},${h}`);
+    if (wp !== 'classic') assert.notEqual(JSON.stringify(calls), classic, wp);
+    // every pattern uses the primary color somewhere
+    assert.ok(calls.some(([k, v]) => k === 'set fillStyle' && v === '#9c0d12'), wp);
+  }
 });
