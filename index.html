@@ -36,8 +36,27 @@
       </div>
     </section>
     <section class="keys">
-      <h2>Keys</h2>
-      <div id="legend" class="legend"></div>
+      <h2 class="tabs" role="tablist">
+        <button type="button" role="tab" id="tabKeys" aria-selected="true" aria-controls="legend">Keys</button>
+        <button type="button" role="tab" id="tabLiveries" aria-selected="false" aria-controls="liveries">Liveries <small id="lvCount"></small></button>
+      </h2>
+      <div class="panes">
+        <div id="legend" class="legend" role="tabpanel" aria-labelledby="tabKeys"></div>
+        <div id="liveries" class="liveries" role="tabpanel" aria-labelledby="tabLiveries" hidden>
+          <div class="lvbar">
+            <input id="lvSearch" type="search" placeholder="Search id, name, series" spellcheck="false" aria-label="Search liveries">
+            <button type="button" id="lvOff" title="Back to the procedural patterns">Off</button>
+          </div>
+          <div class="lvpal" role="radiogroup" aria-label="Livery colors">
+            <label><input type="radio" name="lvPal" value="default" checked> Key colors</label>
+            <label><input type="radio" name="lvPal" value="colorful"> Colorful</label>
+            <label title="Use the Base / Primary / Accent pickers below"><input type="radio" name="lvPal" value="custom"> Custom</label>
+          </div>
+          <p id="lvStatus" class="note" role="status">Loading liveries…</p>
+          <div id="lvGrid" class="lvgrid"></div>
+          <ol id="lvLog" class="lvlog" aria-label="Livery link log" aria-live="polite"></ol>
+        </div>
+      </div>
     </section>
     <section class="paint">
       <h2>Paint</h2>

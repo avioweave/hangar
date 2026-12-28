@@ -34,6 +34,7 @@ Not built yet; all working names and generic designs. Each name comes from threa
 - **Silk**: a sailplane (a glider with long, thin wings and no engine).
 - **Sampler**: an experimental lightweight aircraft.
 - **Doily**: a flying saucer, just for fun.
+- A hot-air balloon and a blimp (AvioWeave Liveries types `balloon` and `blimp`), approved and next in line.
 
 Every model goes into the same `MODELS` registry (`{ name, kind, description, modes, paint, build }`, where `kind` is
 `'airplane'`, `'helicopter'`, `'glider'` and so on) and takes the same paint (`{ registration, pattern, second,
@@ -145,6 +146,71 @@ plane.setDesign(null);                                               // back to 
 - The registration moves into the design's `bodyID` box and is drawn on its own, so it reads left to right on both
   sides. Parts a design does not cover (spinner trim, fairings, gear doors) take its base color.
 - All three levels of detail wear it. `MODELS.needle.paint.livery` declares the surfaces and assets.
+- Both catalog formats work: the first batch (version 1) and **Fleet** (version 2: five aircraft types, a default
+  "key colors" and a `colorful` palette per type, rotations and wrap modes). Transforms follow the Fleet rule: the
+  stored image is rotated clockwise first, then flipped, so `surfaceMatrix(surface)` (display -> source, a 2x3
+  matrix) undoes the flips and then the rotation; a surface's own `matrix` wins. Needle's islands use the standard
+  airplane layout; a design whose airplane surfaces say otherwise is remapped through its matrices
+  (`designRemap`, `remapLiveryUV`).
+
+### The livery picker and the AvioWeave Liveries site
+
+The demo's **Liveries** tab (next to Keys) loads designs live from the AvioWeave Liveries site. Both are project
+sites on `lewismoten.github.io`, so by default it reads `../avioweave-liveries/catalog.json` on the same origin and
+takes thumbnails and masks straight from there: no livery images are copied into the hangar or its Pages.
+
+- Search by id, name, collection or series; the grid shows only designs for the shown model's aircraft type.
+- Colors: **Key colors** (the red / blue / white mask key), **Colorful** (the design's alternate palette) or
+  **Custom** (the Base / Primary / Accent pickers; moving a picker while a design is on switches to custom).
+  **Off**, or any pattern / color set / scheme key, goes back to the procedural paint.
+- Another liveries site: `?liveries=<url>` in the address, `window.AVIOWEAVE_LIVERIES = '<url>'` before the demo
+  loads, or `demo.liveries.setBase(url)`. `?livery=C09&palette=colorful` opens with a design on.
+- If the catalog can't load (for example before the liveries site is public), the tab says "Liveries not
+  available" and everything else keeps working.
+- **Live link with the gallery.** The gallery sends its selection on `BroadcastChannel('avioweave-livery')` and
+  stores it in `localStorage['avioweave.livery.selection']` as `{ id, type, palette | colors: { primary, accent,
+  base }, registration }` (`palette`: `default`/`key`, `colorful` or `custom`). The hangar reads the stored one on
+  load and listens to both; a selection for another aircraft type switches to a model that wears it, if there is
+  one. Each message is noted in the tab's log (and the console).
+- Models: Needle wears `airplane` designs. Whorl (`helicopter`) and Bobbin (`paraglider`) don't yet: Fleet's
+  helicopter and paraglider surfaces need their own UV islands on those models (Bobbin's canopy has 48 cells, Fleet's
+  strips 32), so the tab says so for them.
+
+Pure helpers for other pages: `liveriesBase`, `loadLiveryCatalog`, `filterCatalog`, `findDesign`,
+`designFromRecord(entry, catalogUrl, { type, palette, colors })`, `paletteColors`, `resolveSurface`,
+`thumbnailUrl`, `normSelection`, `LIVERY_CHANNEL`, `LIVERY_SELECTION_KEY`.
+
+## Using the models from another page
+
+`src/index.js` is the public entry, and it has no page or demo dependencies. A page on another path of the same
+site (the AvioWeave Liveries gallery at `/avioweave-liveries/`) can import it straight from the hangar's Pages
+site with no build step. It imports `three` by its bare name, the same way the demo does, so the page **maps
+`three` with an import map**: to its own copy of three.js (0.160 or newer), or to the hangar's. Use one copy of
+three for the page and the models.
+
+```html
+<script type="importmap">{ "imports": { "three": "../avioweave-hangar/demo/vendor/three.module.min.js" } }</script>
+<script type="module">
+  import * as THREE from 'three';
+  import { MODELS, buildModel, loadLiveryCatalog, designFromRecord } from '../avioweave-hangar/src/index.js';
+  const cat = await loadLiveryCatalog('./');                       // this site's catalog.json
+  const model = buildModel('needle', { registration: 'NWEAVE' });  // MODELS.needle.aircraftType === 'airplane'
+  scene.add(model.group);
+  if (model.wearsLiveries) await model.applyDesign(designFromRecord(cat.designs[0], cat.url, { type: MODELS.needle.aircraftType, palette: 'colorful' }));
+  model.setDesign(null);                                           // the procedural paint again
+</script>
+```
+
+- `MODELS[id]`: `{ name, kind, aircraftType, description, modes, paint, build }`; `aircraftType` is the AvioWeave
+  Liveries type (`needle` airplane, `whorl` helicopter, `bobbin` paraglider). `liveryTypeOf(id)` gives the type a
+  model can wear today (or null); `modelForLiveryType(type)` the model for a type.
+- Every built model has `wearsLiveries`, `setDesign(design | null)`, `applyDesign(design | url)` and
+  `setDesignColors(colors)`. On a model that doesn't wear its type yet, `setDesign(null)` is fine and a design is
+  refused with a clear error.
+- test/browser-liveries.mjs checks this from a page served at `/avioweave-liveries/` on the same server.
+
+**Stable from 0.6.0.** The entry's exports, `MODELS` fields, the model factories and the livery methods above keep
+working in every later release; a breaking change to any of them needs a major version bump (to 1.0.0, then 2.0.0).
 
 ## The shared paint system
 
@@ -174,10 +240,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.5.2
+npm install three github:lewismoten/avioweave-hangar#v0.6.0
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.5.2"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.0"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -440,7 +506,16 @@ npm test                                     # unit tests: paint, tail numbers, 
 python3 -m http.server 18761 &
 NODE_PATH=/path/to/node_modules node test/browser-demo.mjs http://127.0.0.1:18761/ shots/
 NODE_PATH=/path/to/node_modules node test/browser-models.mjs http://127.0.0.1:18761/ shots/   # Whorl and Bobbin
+NODE_PATH=/path/to/node_modules node test/browser-livery.mjs http://127.0.0.1:18761/ shots/   # mask liveries on Needle
+NODE_PATH=/path/to/node_modules node test/browser-liveries.mjs [liveries folder] shots/       # picker + gallery link
 ```
+
+test/browser-liveries.mjs runs its own server that mimics `lewismoten.github.io`: this repo at `/avioweave-hangar/`
+and a liveries folder (default `test/fixtures/fleet`, three quarter-size Fleet designs; pass the full Fleet batch to
+try all of them) at `/avioweave-liveries/`. It picks designs in the picker and checks the rendered wingtip colors for
+key, colorful and custom palettes, sends selections from a second page over BroadcastChannel and localStorage,
+checks a missing liveries site degrades quietly, and imports the public entry from a page at
+`/avioweave-liveries/` to build every model. The Fleet fixtures are for tests only; the demo never serves them.
 
 The browser test (Playwright, headless Chromium with SwiftShader) presses every key and checks what moved, checks
 that nothing scrolls at 1440x760 and 1280x700, that triangle counts go strictly down from high to medium to low,

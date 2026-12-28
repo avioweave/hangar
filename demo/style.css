@@ -48,3 +48,32 @@ kbd { font: 10.5px/12px ui-monospace, monospace; background: #1d242c; border: 1p
 #lodTable th { text-align: left; color: #8a96a3; font-weight: 400; }
 #lodTable td, #lodTable th { padding: 0 4px; line-height: 15px; }
 #lodTable tr.now td { color: #7ee2a8; font-weight: 600; }
+/* Keys | Liveries tabs: the picker sits in the key list's space (absolute, same height), so nothing grows */
+.tabs { display: flex; gap: 2px; }
+.tabs button { font: inherit; font-weight: 600; color: #8a96a3; background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 6px 1px; cursor: pointer; }
+.tabs button[aria-selected="true"] { color: #f0f3f6; border-bottom-color: #3f8f62; }
+.tabs small { color: #8a96a3; font-weight: 400; }
+.panes { position: relative; }
+.keys.lv .legend { visibility: hidden; }
+.liveries { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 3px; min-height: 0; font-size: 11.5px; }
+.liveries[hidden] { display: none; }
+.lvbar { display: flex; gap: 6px; }
+.lvbar input { flex: 1; min-width: 0; font: inherit; background: #161c23; color: inherit; border: 1px solid #34404c; border-radius: 3px; padding: 1px 5px; }
+.lvbar button { font: inherit; background: #1d242c; color: inherit; border: 1px solid #34404c; border-radius: 3px; padding: 0 10px; cursor: pointer; }
+.lvbar button:disabled { opacity: 0.45; cursor: default; }
+.lvpal { display: flex; gap: 6px; }
+.lvpal label { display: flex; align-items: center; gap: 3px; padding: 0 7px; border: 1px solid #34404c; border-radius: 10px; cursor: pointer; }
+.lvpal label:has(input:checked) { background: #1f3b2c; border-color: #3f8f62; color: #b9f3cf; }
+.lvpal label:has(input:disabled) { opacity: 0.45; }
+.lvpal input { margin: 0; }
+.liveries .note { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.liveries .note.off { color: #9aa6b2; font-style: italic; }
+.lvgrid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; align-content: start; }
+.lvgrid[hidden] { display: none; }
+.lvgrid .lv { display: flex; flex-direction: column; gap: 1px; padding: 2px; background: #161c23; border: 1px solid #2c3641; border-radius: 3px; color: inherit; font: 10.5px/12px system-ui, sans-serif; cursor: pointer; min-width: 0; }
+.lvgrid .lv img { width: 100%; aspect-ratio: 4 / 1; object-fit: cover; background: #0d1117; display: block; }
+.lvgrid .lv span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.lvgrid .lv[aria-pressed="true"] { border-color: #7ee2a8; background: #1f3b2c; }
+.lvgrid .lv:hover { border-color: #5b6b7b; }
+.lvlog { margin: 0; padding: 0; list-style: none; color: #8a96a3; font-size: 10.5px; line-height: 13px; }
+.lvlog li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

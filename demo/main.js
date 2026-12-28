@@ -1,10 +1,12 @@
 // main.js - the AvioWeave Hangar demo: one model in a hangar, picked from the Model list and driven only by the
-// keyboard (keys.js), with a Sim / Demo mode switch, an indicator bar, paint pickers and a level-of-detail panel beside
-// the view. Not wired to any hardware. #whorl or #bobbin in the address opens that model.
+// the keyboard (keys.js), with a Sim / Demo mode switch, an indicator bar, paint pickers, a livery picker (liveries.js:
+// designs loaded live from the AvioWeave Liveries site) and a level-of-detail panel beside the view. Not wired to any
+// hardware. #whorl or #bobbin in the address opens that model.
 // Test hooks: window.demo = { plane, model, setModel(id), state, render(dt), stop(), start(), camera, orbit, target,
 // setDistance(m), setView(name), stats() }.
 import * as THREE from 'three';
 import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isMadeUpRegistration, VERSION } from '../src/index.js';
+import { initLiveries } from './liveries.js';
 import { LEGENDS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, FLAP_NOTCHES } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
@@ -31,12 +33,15 @@ let modelId = Object.prototype.hasOwnProperty.call(MODELS, fromHash) ? fromHash 
 let state = initialState(modelId);
 const custom = {};   // colors picked by hand (override the color set)
 let registration = 'NAVIO';
+let lv = null;       // the livery picker (set up below)
 const paintDecl = () => MODELS[modelId].paint;
 function livery() {
   const P = paintDecl(), pal = LIVERY_PALETTES[state.palette];
   const preset = state.preset >= 0 ? P.presets[state.preset] : null;
   const base = preset ? preset.colors : pal;
   const second = P.second ? P.second.patterns[state.wingPattern % P.second.patterns.length] : null;
+  const lc = lv?.activeColors();   // a livery design is on: the paint under it takes the design's colors
+  if (lc) return { registration, pattern: P.patterns[state.pattern % P.patterns.length], wingPattern: second, second, colors: lc };
   return {
     registration, pattern: P.patterns[state.pattern % P.patterns.length], wingPattern: second, second,
     colors: { base: custom.base ?? base.base, primary: custom.primary ?? base.primary, accent: custom.accent ?? base.accent },
@@ -207,9 +212,10 @@ function applyLivery() {
   for (const p of planes()) p.setLivery(l);
   const c = plane.livery.colors;
   $('cBase').value = hexCss(c.base); $('cPrimary').value = hexCss(c.primary); $('cAccent').value = hexCss(c.accent);
-  $('patternName').textContent = `${P.patternLabel || 'Body'}: ${l.pattern}`;
-  $('wingName').textContent = P.second ? `${P.second.label}: ${l.second}` : '';
-  $('paletteName').textContent = Object.keys(custom).length ? 'Colors: picked by hand'
+  const on = lv?.active;
+  $('patternName').textContent = on ? `Livery: ${on.id} ${on.name}` : `${P.patternLabel || 'Body'}: ${l.pattern}`;
+  $('wingName').textContent = on ? 'AvioWeave Liveries' : P.second ? `${P.second.label}: ${l.second}` : '';
+  $('paletteName').textContent = on ? `Colors: ${lv.paletteLabel()}` : Object.keys(custom).length ? 'Colors: picked by hand'
     : state.preset >= 0 ? `Scheme: ${P.presets[state.preset].name}` : `Colors: ${LIVERY_PALETTES[state.palette].name}`;
   if (document.activeElement !== $('reg')) $('reg').value = plane.livery.registration || '';
 }
@@ -221,7 +227,10 @@ function applyPreset() {
   state = { ...state, pattern: Math.max(0, pi), wingPattern: Math.max(0, si) };
   applyLivery();
 }
-for (const [id, k] of [['cBase', 'base'], ['cPrimary', 'primary'], ['cAccent', 'accent']]) $(id).addEventListener('input', (e) => { custom[k] = e.target.value; applyLivery(); });
+for (const [id, k] of [['cBase', 'base'], ['cPrimary', 'primary'], ['cAccent', 'accent']]) $(id).addEventListener('input', (e) => {
+  if (lv?.active) { lv.customColor(k, e.target.value); return; }   // a livery is on: its custom colors
+  custom[k] = e.target.value; applyLivery();
+});
 
 // ---- tail number: paints as you type (after a short pause), and on Enter or leaving the box. A mark that could
 // belong to a real US airplane (N then 1-9) is refused with a message.
@@ -262,6 +271,8 @@ function onPress(e) {
   if (a.startsWith('zoom:')) { zoom(a === 'zoom:in' ? 1 / 1.15 : 1.15); return; }
   const before = state;
   state = press(state, e.key, e.shiftKey, e.code, counts());
+  // a pattern, color set or scheme key goes back to the procedural paint
+  if (lv?.active && (state.preset !== before.preset || state.pattern !== before.pattern || state.wingPattern !== before.wingPattern || state.palette !== before.palette)) lv.off();
   if (state.preset !== before.preset && state.preset >= 0) applyPreset();
   else if (state.pattern !== before.pattern || state.wingPattern !== before.wingPattern) applyLivery();
   if (state.palette !== before.palette) { for (const k of Object.keys(custom)) delete custom[k]; applyLivery(); }
@@ -270,7 +281,7 @@ function onPress(e) {
   if (state.night !== before.night) setNight(state.night);
   if (state.jacks !== before.jacks) for (const p of planes()) p.setJacks(state.jacks);
   if (state.lineup !== before.lineup) {
-    if (state.lineup && !lineup) buildLineup();
+    if (state.lineup && !lineup) { buildLineup(); lv?.reapply(); }
     plane.group.visible = !state.lineup; lineup.forEach((p) => { p.group.visible = state.lineup; });
     resetCamera();
   }
@@ -394,6 +405,7 @@ function setModel(id) {
   $('model').value = id;
   canvas.setAttribute('aria-label', `3D view of the ${MODELS[id].name} ${MODELS[id].kind} model`);
   if (location.hash.slice(1) !== id) history.replaceState(null, '', id === 'needle' ? location.pathname + location.search : `#${id}`);
+  lv?.reapply();
   placeFloor(); buildLegend(); applyBar(); applyRegBox(); applyLivery(); applyMode(); resetCamera();
   step(0); panels();
   return plane;
@@ -420,6 +432,20 @@ function loop() {
   raf = requestAnimationFrame(loop);
 }
 
+// ---- livery picker: designs straight from the AvioWeave Liveries site, and the gallery's live selection
+lv = initLiveries({
+  modelId: () => modelId, setModel, planes,
+  pickerColors: () => ({ base: $('cBase').value, primary: $('cPrimary').value, accent: $('cAccent').value }),
+  setRegistration(text) {
+    if (!paintDecl().registration) return `${MODELS[modelId].name} wears no tail number`;
+    const t = cleanRegistration(text);
+    if (!isMadeUpRegistration(t)) { regNote(`"${t}" refused: not a made-up number; kept ${registration}`, 'bad'); return 'not a made-up number (N, then a letter or 0)'; }
+    registration = t; regNote(`Painted ${t}`, 'ok'); applyLivery(); return true;
+  },
+  refreshPaint: () => applyLivery(),
+  focusView: () => canvas.focus(),
+});
+
 $('model').value = modelId;
 setNight(true);
 buildLegend(); applyBar(); applyRegBox();
@@ -434,7 +460,7 @@ canvas.focus();
 window.demo = {
   version: VERSION,
   get views() { return VIEWS_BY_MODEL[modelId]; },
-  get model() { return modelId; }, setModel,
+  get model() { return modelId; }, setModel, liveries: lv,
   get plane() { return plane; }, get lineup() { return lineup; }, get state() { return state; }, get sim() { return sim; }, camera, scene, renderer, orbit, target,
   /** advance the scene by dt seconds and draw once (tests stop the loop and call this) */
   render(dt = 0.1) { last = performance.now(); panelClock = 1; tick(dt); return plane.view; },

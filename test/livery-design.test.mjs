@@ -11,7 +11,8 @@ import { WING, wingLE, wingChord, wingY, STAB, ELEV, FIN, RUDDER, section, Z1 } 
 import { marksPlacement } from '../src/models/needle/livery-uv.js';
 
 const DIR = new URL('./fixtures/liveries/', import.meta.url);
-const FIXTURES = ['C09-Tailored-Tip', 'C02-Spearpoint', 'O37-Monarch'];
+// the first batch (v1) and Fleet (v2, test/fixtures/fleet): both must land on the same islands
+const FIXTURES = ['C09-Tailored-Tip', 'C02-Spearpoint', 'O37-Monarch', '../fleet/C09-Tailored-Tip', '../fleet/O37-Monarch', '../fleet/O12-Greek-Key'];
 const load = (f) => { const url = new URL(f + '/livery.json', DIR); return designFromJson(JSON.parse(readFileSync(url, 'utf8')), url.href); };
 const png = (d, a, kind = 'mask') => readPng(new URL(kind === 'mask' ? d.maskUrls[a] : d.textureUrls[a]));
 
