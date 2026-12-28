@@ -1,0 +1,200 @@
+// Browser test for the demo's other models (Whorl, Bobbin): headless Chromium via Playwright, SwiftShader for WebGL.
+//   NODE_PATH=<a folder with playwright> node test/browser-models.mjs http://127.0.0.1:18761/ [shots-dir]
+// Picks each model with the Model list, checks the layout, presses its keys, checks what moved, the paint system,
+// the levels of detail and the Sim / Demo looks, and saves screenshots (whorl-*.png, bobbin-*.png).
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const base = process.argv[2] || 'http://127.0.0.1:18761/';
+const out = process.argv[3] || '.';
+const only = process.argv[4] || '';
+mkdirSync(out, { recursive: true });
+let pass = 0, fail = 0;
+const check = (name, ok, info = '') => { if (ok) pass++; else fail++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); };
+
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 1440, height: 760 } });
+page.setDefaultTimeout(180000);
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e)));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+await page.addInitScript(() => {
+  const t = setInterval(() => { if (window.demo) { window.demo.stop(); window.demo.start = () => {}; clearInterval(t); } }, 5);
+});
+await page.goto(base);
+await page.waitForFunction(() => window.demo && demo.plane);
+const frames = (n, dt = 0.1) => page.evaluate(([n, dt]) => { for (let i = 0; i < n - 1; i++) demo.step(dt); return JSON.parse(JSON.stringify(demo.render(dt))); }, [n, dt]);
+const key = async (k, n = 1) => { await page.keyboard.press(k); return frames(n); };
+const shot = async (path) => { const r = await page.evaluate(() => { const b = document.getElementById('scene').getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; }); await page.screenshot({ path, clip: r }); };
+const cam = (t, az, el, dist) => page.evaluate(([t, az, el, dist]) => { demo.target.set(...t); Object.assign(demo.orbit, { az, el, dist }); demo.placeCamera(); demo.render(0.0); }, [t, az, el, dist]);
+const status = (what) => page.evaluate((w) => document.querySelector(`[data-what="${w}"]`)?.textContent, what);
+
+const models = await page.$eval('#model', (s) => [...s.options].map((o) => o.value));
+check('model list: Needle first, then the other models', models[0] === 'needle' && models.includes('whorl'), models.join());
+
+async function layout(id) {
+  for (const [w, h] of [[1440, 760], [1280, 700]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await frames(1);
+    const L = await page.evaluate(() => {
+      const c = document.getElementById('scene'), side = document.querySelector('.side'), cr = c.getBoundingClientRect();
+      let covered = 0;
+      for (let i = 1; i < 6; i++) for (let j = 1; j < 6; j++) { const el = document.elementFromPoint(cr.left + cr.width * i / 6, cr.top + cr.height * j / 6); if (el !== c) covered++; }
+      const lod = document.getElementById('lodTable').getBoundingClientRect();
+      return { sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, iw: innerWidth, ih: innerHeight, covered, lodBottom: Math.round(lod.bottom), sideScroll: side.scrollHeight - side.clientHeight, cw: Math.round(cr.width) };
+    });
+    check(`${id} ${w}x${h}: no page scrolling, nothing over the 3D view, side column fits`, L.sh <= L.ih && L.sw <= L.iw && L.covered === 0 && L.sideScroll <= 0 && L.lodBottom <= L.ih && L.cw > 800, JSON.stringify(L));
+  }
+  await page.setViewportSize({ width: 1440, height: 760 });
+  await page.click('#scene');
+}
+
+async function paintChecks(id, prefix) {
+  // P, W, K, L all work on this model through the shared paint system, and the role materials follow the colors
+  const decl = await page.evaluate(() => { const p = demo.plane.paint || null; return p && { patterns: p.patterns, second: p.second?.patterns, presets: p.presets.map((s) => s.name) }; });
+  const seenP = [], seenW = [];
+  for (let i = 0; i < decl.patterns.length; i++) { seenP.push(await page.evaluate(() => demo.plane.livery.pattern)); await key('p', 1); }
+  check(`${id} P: steps through all ${decl.patterns.length} patterns and wraps`, seenP.join() === decl.patterns.join() && (await page.evaluate(() => demo.plane.livery.pattern)) === decl.patterns[0], seenP.join());
+  for (let i = 0; i < decl.second.length; i++) { seenW.push(await page.evaluate(() => demo.plane.livery.second)); await key('w', 1); }
+  check(`${id} W: steps through all ${decl.second.length} second patterns`, seenW.join() === decl.second.join(), seenW.join());
+  const k0 = await page.evaluate(() => demo.plane.livery.colors); await key('k', 1);
+  const k1 = await page.evaluate(() => demo.plane.livery.colors);
+  check(`${id} K: next shared color set (the navy-based one)`, k1.base === 0x14295e && k0.base !== k1.base, JSON.stringify(k1));
+  const roles = await page.evaluate(() => {
+    const L = demo.plane.levels.high, out = {}, c = demo.plane.livery.colors, want = { base: c.base, stripe: c.primary, accent: c.accent };
+    const parts = demo.plane.paintParts();
+    L.group.traverse((o) => { const r = o.isMesh && o.material.userData?.role; if (r && !o.material.map && o.material.color.getHex() !== want[r]) out[o.name] = r; });
+    return { wrong: out, parts };
+  });
+  check(`${id}: every part declared for a role wears that role's color`, Object.keys(roles.wrong).length === 0 && ['base', 'stripe', 'accent'].every((r) => roles.parts[r].length > 0), JSON.stringify(roles));
+  const presets = [];
+  for (let i = 0; i < decl.presets.length; i++) {
+    await key('l', 1);
+    const r = await page.evaluate(() => ({ name: document.getElementById('paletteName').textContent, l: demo.plane.livery }));
+    presets.push(r.name.replace('Scheme: ', ''));
+    await shot(`${out}/${prefix}-scheme-${presets[i].replace(/\s+/g, '-').toLowerCase()}.png`);
+  }
+  check(`${id} L: all ${decl.presets.length} named schemes in turn`, presets.join() === decl.presets.join(), presets.join());
+  await key('l', 1);   // back to the first (the default)
+}
+
+async function lodChecks(id, dists) {
+  const lod = await page.evaluate(() => demo.plane.lodStats());
+  console.log(`     ${id} LOD:`, JSON.stringify(lod));
+  check(`${id}: three levels, triangles and draw calls go down`, lod.high.triangles > lod.medium.triangles && lod.medium.triangles > lod.low.triangles && lod.high.drawCalls > lod.low.drawCalls, JSON.stringify(lod));
+  const auto = await page.evaluate((d) => d.map((x) => { demo.setDistance(x); demo.render(0.02); return [x, demo.plane.level]; }), dists);
+  check(`${id}: automatic level switching with distance`, auto.map((a) => a[1]).join() === 'high,medium,low,high', JSON.stringify(auto));
+  return lod;
+}
+
+// ======================================================================== Whorl
+if (models.includes('whorl') && (!only || only === 'whorl')) {
+  const P = 'whorl';
+  await page.selectOption('#model', 'whorl');
+  let v = await frames(2);
+  const head = await page.evaluate(() => ({ model: demo.model, hash: location.hash, legend: document.querySelectorAll('#legend .row').length, mode: demo.plane.mode, aria: document.getElementById('scene').getAttribute('aria-label'), bar: document.getElementById('barLo').textContent }));
+  check('Whorl picked: helicopter shown, its own key list, Sim mode by default, #whorl in the address', head.model === 'whorl' && head.hash === '#whorl' && head.mode === 'sim' && head.legend === 28 && /Whorl helicopter/.test(head.aria) && head.bar === 'LIGHT L', JSON.stringify(head));
+  await layout('Whorl');
+  await shot(`${out}/whorl-quarter.png`);
+  // rotor: Space spools it to 100 % in about 8 s; the blades turn at exactly the rotor rate
+  v = await key('Space', 40);
+  const mid = { rotor: v.rotor, st: await status('engine') };
+  v = await frames(60);
+  check('Space: the rotor spools up (about 8 s to 100 %), the panel shows it', mid.rotor > 0.4 && mid.rotor < 0.6 && v.rotor === 1 && v.mainRpm === 395 && v.tailRpm === 2370 && /100%/.test(await status('engine')), JSON.stringify({ mid, rotor: v.rotor }));
+  const rate = await page.evaluate(() => { const T = Math.PI * 2, w = (x) => ((x % T) + T) % T, a = demo.plane.view.mainAngle, t = demo.plane.view.tailAngle; demo.step(0.01); const v = demo.plane.view; return { main: w(v.mainAngle - a), tail: w(v.tailAngle - t) }; });
+  const want = 395 / 60 * Math.PI * 2 * 0.01;
+  check('blades advance 395 rpm (main) and 2370 rpm (tail) worth each step', Math.abs(rate.main - want) < 1e-6 && Math.abs(rate.tail - (want * 6) % (Math.PI * 2)) < 1e-6, JSON.stringify(rate));
+  const spin = await page.evaluate(() => { const P = demo.plane.levels.high.parts; return { disc: P.disc.visible, op: +P.disc.material.opacity.toFixed(2), cone: demo.plane.view.coneDeg, ring: P.tipRing.visible }; });
+  check('at speed: the blades blur into a disc and cone upward; no teaching ring in Sim', spin.disc && spin.op > 0.5 && spin.cone > 3 && !spin.ring, JSON.stringify(spin));
+  await shot(`${out}/whorl-rotor-spinning.png`);
+  // cyclic tilts the disc, pedals pitch the tail rotor blades
+  await page.keyboard.down('ArrowRight'); await page.keyboard.down('ArrowDown'); await page.keyboard.down('x');
+  v = await frames(5);
+  const tilt = await page.evaluate(() => { const r = demo.plane.levels.high.parts.rotorTilt.rotation; return { x: r.x, z: r.z }; });
+  await page.keyboard.up('ArrowRight'); await page.keyboard.up('ArrowDown'); await page.keyboard.up('x');
+  check('cyclic right and back: the disc tips right and back 6 degrees; pedal pitches the tail blades 14 degrees', v.discTiltDeg.roll === 6 && v.discTiltDeg.pitch === 6 && v.pedalDeg === 14 && tilt.z < -0.1 && tilt.x > 0.1, JSON.stringify({ d: v.discTiltDeg, p: v.pedalDeg, tilt }));
+  v = await frames(5);
+  // Demo mode: the tip-path ring and the tail ring show, the disc tilts further
+  await key('m', 1);
+  let demoLook = await page.evaluate(() => { const P = demo.plane.levels.high.parts; return { ring: P.tipRing.visible, tail: P.tailRing.visible, mode: demo.plane.mode }; });
+  check('M: Demo mode shows the tip-path and tail rotor rings', demoLook.ring && demoLook.tail && demoLook.mode === 'demo', JSON.stringify(demoLook));
+  await page.keyboard.down('ArrowLeft'); await frames(5);
+  const shown = await page.evaluate(() => demo.plane.view.shownTiltDeg.roll);
+  await shot(`${out}/whorl-demo-tip-path.png`);
+  await page.keyboard.up('ArrowLeft'); await frames(5);
+  check('Demo: the disc tilt is drawn 1.5 times bigger (9 degrees shown, 6 real)', shown === -9, `${shown}`);
+  await key('m', 1);
+  v = await key('Space', 1); v = await frames(250);
+  check('Space again: the rotor coasts down to a stop (about 20 s)', v.rotor === 0 && v.mainDisc === 0 && /off/.test(await status('engine')), JSON.stringify({ r: v.rotor }));
+  // doors
+  v = await key('d', 3);
+  const sliding = await status('doors');
+  v = await frames(20);
+  const door = await page.evaluate(() => demo.plane.levels.high.parts.doors['cabin-left'].pivot.position.toArray().map((x) => +x.toFixed(3)));
+  check('D: both cabin doors slide back 82 cm on their rails; the panel says sliding, then open', v.doorsOpen && door[2] === 0.82 && door[0] < -0.06 && sliding === 'sliding' && (await status('doors')) === 'open', JSON.stringify({ door, sliding }));
+  v = await key('Shift+D', 15);
+  const pd = await page.evaluate(() => +demo.plane.levels.high.parts.doors['pilot-right'].pivot.rotation.y.toFixed(3));
+  check('Shift+D: the hinged pilot doors swing open 72 degrees about their front edges', v.pilotDoorsOpen && Math.abs(pd - 72 * Math.PI / 180) < 0.002, `${pd}`);
+  await page.evaluate(() => { demo.setView('cabin'); demo.render(0.0); });
+  await shot(`${out}/whorl-doors-open.png`);
+  const lowDoor = await page.evaluate(() => demo.plane.levels.low.parts.doors['cabin-left'].pivot.position.z);
+  check('the doors move on the low level too', Math.abs(lowDoor - 0.82) < 1e-6, `${lowDoor}`);
+  v = await key('d', 25); v = await key('Shift+D', 15);
+  check('D and Shift+D again: all doors shut', v.doors.left === 0 && v.pilotDoors.right === 0);
+  // searchlight
+  v = await key('4', 1);
+  const sl0 = await page.evaluate(() => { const S = demo.plane.levels.high.parts.searchlight; return { beam: S.beam.visible, spot: S.spot.visible, aim: S.aimLine.visible }; });
+  check('4: the searchlight lights, its beam and its spot on the ground show; no aim line in Sim', sl0.beam && sl0.spot && !sl0.aim && v.searchlight.on, JSON.stringify(sl0));
+  for (let i = 0; i < 5; i++) await page.keyboard.press(']');
+  for (let i = 0; i < 2; i++) await page.keyboard.press('}');
+  v = await frames(30);
+  const sl1 = await page.evaluate(() => { const S = demo.plane.levels.high.parts.searchlight; return { pan: S.pan.rotation.y, tilt: S.tilt.rotation.x, spot: S.spot.position.toArray().map((x) => +x.toFixed(2)) }; });
+  check('] five times, } twice: the light turns 60 degrees right and tilts to 49 degrees down; the spot moves right', Math.abs(v.searchlight.panDeg - 60) < 1e-6 && Math.abs(v.searchlight.tiltDeg - 49.5) < 1e-6 && sl1.spot[0] > 0.6 && /60/.test(await status('aim:pan')), JSON.stringify({ sl: v.searchlight, sl1 }));
+  await page.evaluate(() => { demo.state.night = true; demo.setView('nose'); demo.render(0.0); });
+  await cam([0.6, 0.6, -1.9], -2.9, 0.18, 6.5);
+  await shot(`${out}/whorl-searchlight.png`);
+  await key('m', 1);
+  const aim = await page.evaluate(() => demo.plane.levels.high.parts.searchlight.aimLine.visible);
+  check('Demo: an aim line from the lamp to the spot', aim);
+  await shot(`${out}/whorl-searchlight-demo.png`);
+  await key('m', 1);
+  v = await key('t', 40);
+  check('T: the searchlight swings back to center, 31.5 degrees down', v.searchlight.pan === 0 && Math.abs(v.searchlight.tiltDeg - 31.5) < 1e-6, JSON.stringify(v.searchlight));
+  // lights
+  for (const [k, n] of [['1', 'nav'], ['2', 'beacon'], ['3', 'strobe'], ['5', 'landing'], ['6', 'panel']]) {
+    const before = (await frames(1)).lights[n]; v = await key(k, 1);
+    check(`${k}: ${n} toggles`, v.lights[n] === !before);
+  }
+  v = await key('7', 1);
+  check('7: avionics on', v.avionics === true);
+  const flashes = await page.evaluate(() => {
+    const n = { beacon: 0, strobe: 0 }; let was = { beacon: false, strobe: false };
+    for (let i = 0; i < 1200; i++) { const v = demo.step(0.005); for (const k of ['beacon', 'strobe']) { const on = k === 'beacon' ? v.lit.beacon : v.lit.strobeLeft; if (on && !was[k]) n[k]++; was[k] = on; } }
+    return n;
+  });
+  check('beacon and strobes flash at the same real rates as Needle (5 and 12 flashes in 6 s) when on', (flashes.beacon === 5 || flashes.beacon === 0) && (flashes.strobe === 12 || flashes.strobe === 0) && flashes.beacon + flashes.strobe > 0, JSON.stringify(flashes));
+  await page.evaluate(() => { demo.setView('quarter'); demo.render(0.0); });
+  await paintChecks('Whorl', P);
+  await page.evaluate(() => { demo.setView('quarter'); demo.render(0.0); });
+  const whorlLod = await lodChecks('Whorl', [10, 40, 120, 12]);
+  check('Whorl low level stays light (under 1,500 triangles)', whorlLod.low.triangles < 1500, `${whorlLod.low.triangles}`);
+  for (const lv of ['high', 'medium', 'low']) { await page.evaluate((lv) => { demo.plane.setLevel(lv); demo.setView('quarter'); demo.render(0.02); }, lv); await shot(`${out}/whorl-lod-${lv}.png`); }
+  await page.evaluate(() => demo.plane.setLevel('auto'));
+  await key('s', 1);
+  const lu = await page.evaluate(() => ({ n: demo.lineup?.length, levels: demo.lineup?.map((p) => p.level), vis: demo.plane.group.visible }));
+  check('S: three Whorls side by side at high, medium and low', lu.n === 3 && lu.levels.join() === 'high,medium,low' && !lu.vis, JSON.stringify(lu));
+  await frames(1); await shot(`${out}/whorl-lineup.png`);
+  await key('s', 1);
+  // the tail number box paints the boom
+  await page.keyboard.press('r');
+  await page.fill('#reg', 'N0HELO'); await page.keyboard.press('Enter'); await frames(1);
+  check('R: the tail number goes on the boom (N0HELO)', await page.evaluate(() => demo.plane.livery.registration === 'N0HELO' && demo.plane.group.getObjectByName('registration').material.map.userData.text === 'N0HELO'));
+  await page.evaluate(() => { demo.setView('quarter'); demo.render(0.0); });
+  await page.screenshot({ path: `${out}/whorl-page-1440x760.png` });
+}
+
+check('no console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+await browser.close();
+console.log(`${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

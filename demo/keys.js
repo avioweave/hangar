@@ -1,49 +1,32 @@
-// keys.js - the demo's keyboard: which key does what, and the pure state changes behind them (unit tested in
-// test/keys.test.mjs). Nothing here touches the page or three.js.
+// keys.js - the demo's keyboard: which key does what for each model, and the pure state changes behind them (unit
+// tested in test/keys.test.mjs). Nothing here touches the page or three.js. The Needle names (BINDINGS, LEGEND,
+// VIEWS, initialState(), press(s, key)) stay as they were; other models pass their id.
 import { LIVERY_PATTERNS, LIVERY_PALETTES, WING_PATTERNS } from '../src/models/needle/livery.js';   // the pure part, so node can test this file
 
 export const FLAP_NOTCHES = 3;          // flaps: up, 10, 20, 30 degrees
 export const TRIM_STEP = 0.1;
+export const AIM_STEP = 0.1;            // searchlight: a press moves the aim this far (of -1..1 pan, 0..1 tilt)
 export const LOD_CHOICES = ['auto', 'high', 'medium', 'low'];
 // camera views on Shift+1 .. Shift+6 (the page knows where each one looks)
-export const VIEWS = ['nose', 'tail', 'wing', 'cabin', 'quarter', 'top'];
+export const VIEWS_BY_MODEL = {
+  needle: ['nose', 'tail', 'wing', 'cabin', 'quarter', 'top'],
+  whorl: ['nose', 'tail', 'rotor', 'cabin', 'quarter', 'top'],
+};
+export const VIEWS = VIEWS_BY_MODEL.needle;
+export const MODEL_IDS = Object.keys(VIEWS_BY_MODEL);
 
-/**
- * Key bindings. keys = KeyboardEvent.key values (lower case); shift: true = only with Shift, false = only without,
- * missing = either. code = KeyboardEvent.code (for Shift+digit, whose key is '!' or '@' on most keyboards).
- * repeat: the action repeats while the key is held (camera moves); hold: the state follows the key being down.
- */
-export const BINDINGS = [
-  { keys: [' '], action: 'engine' },
-  { keys: ['g'], action: 'gear' },
-  { keys: ['d'], action: 'doors' },
-  { keys: ['c'], action: 'cowl' },
-  { keys: ['f'], action: 'flaps' },
-  { keys: ['arrowleft', 'arrowright'], shift: false, action: 'aileron', hold: true },
-  { keys: ['arrowup', 'arrowdown'], shift: false, action: 'elevator', hold: true },
-  { keys: ['z', 'x'], action: 'rudder', hold: true },
-  { keys: ['[', ']', '{', '}'], action: 'trim' },
-  { keys: ['t'], action: 'trimCenter' },
-  { keys: ['1'], shift: false, action: 'light:nav' },
-  { keys: ['2', 'b'], shift: false, action: 'light:beacon' },
-  { keys: ['3'], shift: false, action: 'light:strobe' },
-  { keys: ['4'], shift: false, action: 'light:taxi' },
-  { keys: ['5'], shift: false, action: 'light:landing' },
-  { keys: ['6'], shift: false, action: 'light:panel' },
-  { keys: ['7'], action: 'avionics' },
-  { keys: ['8'], action: 'pitotHeat' },
-  { keys: ['9'], action: 'deIce' },
-  { keys: ['h'], action: 'propHeat' },
+// keys every model has: mode, paint, level of detail, camera
+const COMMON = (model) => [
   { keys: ['m'], action: 'mode' },
   { keys: ['p'], action: 'pattern' },
   { keys: ['w'], action: 'wingPattern' },
   { keys: ['k'], action: 'palette' },
+  { keys: ['l'], action: 'preset' },
   { keys: ['r'], action: 'registration' },
   { keys: ['v'], action: 'lod' },
   { keys: ['0'], shift: false, action: 'lodAuto' },
   { keys: ['s'], action: 'lineup' },
   { keys: ['n'], action: 'night' },
-  { keys: ['j'], action: 'jacks' },
   { keys: ['o'], action: 'camera' },
   { keys: ['arrowleft'], shift: true, action: 'pan:left', repeat: true },
   { keys: ['arrowright'], shift: true, action: 'pan:right', repeat: true },
@@ -51,52 +34,132 @@ export const BINDINGS = [
   { keys: ['arrowdown'], shift: true, action: 'pan:down', repeat: true },
   { keys: ['=', '+'], action: 'zoom:in', repeat: true },
   { keys: ['-', '_'], action: 'zoom:out', repeat: true },
-  ...VIEWS.map((v, i) => ({ codes: [`Digit${i + 1}`], shift: true, action: `view:${v}` })),
+  ...VIEWS_BY_MODEL[model].map((v, i) => ({ codes: [`Digit${i + 1}`], shift: true, action: `view:${v}` })),
 ];
 
-/** What the side panel's key list shows, two columns. status = which state the row's right-hand text shows. */
-export const LEGEND = [
-  ['Space', 'Engine', 'engine'], ['G', 'Gear', 'gear'],
-  ['D', 'Canopy', 'doors'], ['C', 'Cowl flaps', 'cowl'],
-  ['F ⇧F', 'Flaps', 'flaps'], ['[ ] T', 'Trim', 'trim'],
-  ['← →', 'Ailerons', 'aileron'], ['↑ ↓', 'Elevator', 'elevator'],
-  ['Z X', 'Rudder', 'rudder'], ['M', 'Sim / Demo', 'mode'],
-  ['1', 'Nav lights', 'light:nav'], ['2 B', 'Beacon', 'light:beacon'],
-  ['3', 'Strobes', 'light:strobe'], ['4', 'Taxi light', 'light:taxi'],
-  ['5', 'Landing light', 'light:landing'], ['6', 'Panel light', 'light:panel'],
-  ['7', 'Avionics', 'avionics'], ['8', 'Pitot heat', 'pitotHeat'],
-  ['9', 'De-ice boots', 'deIce'], ['H', 'Prop heat', 'propHeat'],
-  ['P', 'Body paint', 'pattern'], ['W', 'Wing paint', 'wingPattern'],
-  ['K', 'Color set', 'palette'], ['R', 'Tail number', 'registration'],
-  ['V 0', 'Detail level', 'lod'], ['S', 'Side by side', 'lineup'],
-  ['N', 'Day / dim', 'night'], ['J', 'Jacks', 'jacks'],
-  ['⇧1-6', 'Camera views', 'view'], ['O', 'Reset camera', 'camera'],
-  ['⇧ arrows', 'Pan camera', 'pan'], ['= −', 'Zoom', 'zoom'],
-];
+/**
+ * Key bindings per model. keys = KeyboardEvent.key values (lower case); shift: true = only with Shift, false = only
+ * without, missing = either. code = KeyboardEvent.code (for Shift+digit, whose key is '!' or '@' on most keyboards).
+ * repeat: the action repeats while the key is held (camera moves); hold: the state follows the key being down.
+ */
+export const BINDINGS_BY_MODEL = {
+  needle: [
+    { keys: [' '], action: 'engine' },
+    { keys: ['g'], action: 'gear' },
+    { keys: ['d'], action: 'doors' },
+    { keys: ['c'], action: 'cowl' },
+    { keys: ['f'], action: 'flaps' },
+    { keys: ['arrowleft', 'arrowright'], shift: false, action: 'aileron', hold: true },
+    { keys: ['arrowup', 'arrowdown'], shift: false, action: 'elevator', hold: true },
+    { keys: ['z', 'x'], action: 'rudder', hold: true },
+    { keys: ['[', ']', '{', '}'], action: 'trim' },
+    { keys: ['t'], action: 'trimCenter' },
+    { keys: ['1'], shift: false, action: 'light:nav' },
+    { keys: ['2', 'b'], shift: false, action: 'light:beacon' },
+    { keys: ['3'], shift: false, action: 'light:strobe' },
+    { keys: ['4'], shift: false, action: 'light:taxi' },
+    { keys: ['5'], shift: false, action: 'light:landing' },
+    { keys: ['6'], shift: false, action: 'light:panel' },
+    { keys: ['7'], action: 'avionics' },
+    { keys: ['8'], action: 'pitotHeat' },
+    { keys: ['9'], action: 'deIce' },
+    { keys: ['h'], action: 'propHeat' },
+    { keys: ['j'], action: 'jacks' },
+    ...COMMON('needle'),
+  ],
+  whorl: [
+    { keys: [' '], action: 'engine' },
+    { keys: ['d'], shift: false, action: 'doors' },
+    { keys: ['d'], shift: true, action: 'pilotDoors' },
+    { keys: ['arrowleft', 'arrowright'], shift: false, action: 'aileron', hold: true },
+    { keys: ['arrowup', 'arrowdown'], shift: false, action: 'elevator', hold: true },
+    { keys: ['z', 'x'], action: 'rudder', hold: true },
+    { keys: ['[', ']'], action: 'aim:pan', repeat: true },
+    { keys: ['{', '}'], action: 'aim:tilt', repeat: true },
+    { keys: ['t'], action: 'aimCenter' },
+    { keys: ['1'], shift: false, action: 'light:nav' },
+    { keys: ['2', 'b'], shift: false, action: 'light:beacon' },
+    { keys: ['3'], shift: false, action: 'light:strobe' },
+    { keys: ['4'], shift: false, action: 'light:searchlight' },
+    { keys: ['5'], shift: false, action: 'light:landing' },
+    { keys: ['6'], shift: false, action: 'light:panel' },
+    { keys: ['7'], action: 'avionics' },
+    ...COMMON('whorl'),
+  ],
+};
+export const BINDINGS = BINDINGS_BY_MODEL.needle;
+
+/** What the side panel's key list shows, two columns: [keys, text, status]. status = which state the row shows. */
+export const LEGENDS = {
+  needle: [
+    ['Space', 'Engine', 'engine'], ['G', 'Gear', 'gear'],
+    ['D', 'Canopy', 'doors'], ['C', 'Cowl flaps', 'cowl'],
+    ['F ⇧F', 'Flaps', 'flaps'], ['[ ] T', 'Trim', 'trim'],
+    ['← →', 'Ailerons', 'aileron'], ['↑ ↓', 'Elevator', 'elevator'],
+    ['Z X', 'Rudder', 'rudder'], ['M', 'Sim / Demo', 'mode'],
+    ['1', 'Nav lights', 'light:nav'], ['2 B', 'Beacon', 'light:beacon'],
+    ['3', 'Strobes', 'light:strobe'], ['4', 'Taxi light', 'light:taxi'],
+    ['5', 'Landing light', 'light:landing'], ['6', 'Panel light', 'light:panel'],
+    ['7', 'Avionics', 'avionics'], ['8', 'Pitot heat', 'pitotHeat'],
+    ['9', 'De-ice boots', 'deIce'], ['H', 'Prop heat', 'propHeat'],
+    ['P', 'Body paint', 'pattern'], ['W', 'Wing paint', 'wingPattern'],
+    ['K L', 'Colors', 'palette'], ['R', 'Tail number', 'registration'],
+    ['V 0', 'Detail level', 'lod'], ['S', 'Side by side', 'lineup'],
+    ['N', 'Day / dim', 'night'], ['J', 'Jacks', 'jacks'],
+    ['⇧1-6', 'Views', 'view'], ['O', 'Reset camera', 'camera'],
+    ['⇧ arrows', 'Pan camera', 'pan'], ['= −', 'Zoom', 'zoom'],
+  ],
+  whorl: [
+    ['Space', 'Engine, rotor', 'engine'], ['M', 'Sim / Demo', 'mode'],
+    ['D', 'Cabin doors', 'doors'], ['⇧D', 'Pilot doors', 'pilotDoors'],
+    ['← →', 'Cyclic roll', 'aileron'], ['↑ ↓', 'Cyclic pitch', 'elevator'],
+    ['Z X', 'Pedals', 'rudder'], ['[ ]', 'Light: turn', 'aim:pan'],
+    ['{ }', 'Light: tilt', 'aim:tilt'], ['4', 'Searchlight', 'light:searchlight'],
+    ['1', 'Nav lights', 'light:nav'], ['2 B', 'Beacons', 'light:beacon'],
+    ['3', 'Strobes', 'light:strobe'], ['5', 'Landing light', 'light:landing'],
+    ['6', 'Cabin light', 'light:panel'], ['7', 'Avionics', 'avionics'],
+    ['P', 'Body paint', 'pattern'], ['W', 'Blade tips', 'wingPattern'],
+    ['K L', 'Colors', 'palette'], ['R', 'Tail number', 'registration'],
+    ['V 0', 'Detail level', 'lod'], ['S', 'Side by side', 'lineup'],
+    ['N', 'Day / dim', 'night'], ['O', 'Reset camera', 'camera'],
+    ['⇧1-6', 'Views', 'view'], ['= −', 'Zoom', 'zoom'],
+    ['⇧ arrows', 'Pan camera', 'pan'], ['T', 'Light: center', 'aimCenter'],
+  ],
+};
+export const LEGEND = LEGENDS.needle;
 
 /** The binding for a key press, or null. key = KeyboardEvent.key, code = KeyboardEvent.code. */
-export function bindingFor(key, shift = false, code = '') {
-  const k = String(key || '').toLowerCase();
-  return BINDINGS.find((b) => (b.codes ? b.codes.includes(code) : b.keys.includes(k)) && (b.shift === undefined || b.shift === !!shift)) || null;
+export function bindingFor(key, shift = false, code = '', model = 'needle') {
+  const k = String(key || '').toLowerCase(), list = BINDINGS_BY_MODEL[model] || BINDINGS;
+  return list.find((b) => (b.codes ? b.codes.includes(code) : b.keys.includes(k)) && (b.shift === undefined || b.shift === !!shift)) || null;
 }
 /** The action for a key press, or null. */
-export const actionFor = (key, shift = false, code = '') => bindingFor(key, shift, code)?.action ?? null;
+export const actionFor = (key, shift = false, code = '', model = 'needle') => bindingFor(key, shift, code, model)?.action ?? null;
 
-export function initialState() {
+export function initialState(model = 'needle') {
+  const common = { model, mode: 'sim', pattern: 0, wingPattern: 0, palette: 0, preset: -1, lod: 'auto', lineup: false, night: true, held: {} };
+  if (model === 'whorl') {
+    return { ...common, engine: false, doors: false, pilotDoors: false, aimPan: 0, aimTilt: 0.35,
+      lights: { nav: true, beacon: true, strobe: false, searchlight: false, landing: false, panel: false }, avionics: false };
+  }
   return {
-    engine: false, gearDown: true, doors: false, cowl: false, flapNotch: 0, trim: 0,
+    ...common, engine: false, gearDown: true, doors: false, cowl: false, flapNotch: 0, trim: 0,
     lights: { nav: true, beacon: true, strobe: false, taxi: false, landing: false, panel: false },
-    avionics: false, pitotHeat: false, deIce: false, propHeat: false, mode: 'sim',
-    pattern: 0, wingPattern: 0, palette: 0, lod: 'auto', lineup: false, night: true, jacks: true,
-    held: {},
+    avionics: false, pitotHeat: false, deIce: false, propHeat: false, jacks: true,
   };
 }
 
-const r1 = (x) => Math.round(x * 10) / 10;
+const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100;
+// how many of each list the model has (Needle's counts unless the page says otherwise)
+const NEEDLE_COUNTS = { patterns: LIVERY_PATTERNS.length, second: WING_PATTERNS.length, palettes: LIVERY_PALETTES.length, presets: 2 };
 
-/** The state after pressing a key. Returns a new object; unknown keys (and page-only actions) change nothing. */
-export function press(s, key, shift = false, code = '') {
-  const k = String(key || '').toLowerCase(), a = actionFor(k, shift, code);
+/**
+ * The state after pressing a key. Returns a new object; unknown keys (and page-only actions) change nothing.
+ * counts = { patterns, second, palettes, presets } for the model shown (defaults: Needle's).
+ */
+export function press(s, key, shift = false, code = '', counts = {}) {
+  const model = s.model || 'needle', C = { ...NEEDLE_COUNTS, ...counts };
+  const k = String(key || '').toLowerCase(), a = actionFor(k, shift, code, model);
   const n = { ...s, lights: { ...s.lights }, held: { ...s.held } };
   if (!a) return n;
   if (a.startsWith('light:')) { const l = a.slice(6); n.lights[l] = !n.lights[l]; return n; }
@@ -104,16 +167,21 @@ export function press(s, key, shift = false, code = '') {
     case 'engine': n.engine = !n.engine; break;
     case 'gear': n.gearDown = !n.gearDown; break;
     case 'doors': n.doors = !n.doors; break;
+    case 'pilotDoors': n.pilotDoors = !n.pilotDoors; break;
     case 'cowl': n.cowl = !n.cowl; break;
     case 'flaps': n.flapNotch = Math.max(0, Math.min(FLAP_NOTCHES, n.flapNotch + (shift ? -1 : 1))); break;
     case 'aileron': case 'elevator': case 'rudder': n.held[k] = true; break;
     case 'trim': n.trim = Math.max(-1, Math.min(1, r1(n.trim + (k === ']' || k === '}' ? TRIM_STEP : -TRIM_STEP)))); break;
     case 'trimCenter': n.trim = 0; break;
+    case 'aim:pan': n.aimPan = Math.max(-1, Math.min(1, r2(n.aimPan + (k === ']' ? AIM_STEP : -AIM_STEP)))); break;
+    case 'aim:tilt': n.aimTilt = Math.max(0, Math.min(1, r2(n.aimTilt + (k === '}' ? AIM_STEP : -AIM_STEP)))); break;
+    case 'aimCenter': n.aimPan = 0; n.aimTilt = 0.35; break;
     case 'avionics': case 'pitotHeat': case 'deIce': case 'propHeat': case 'night': case 'jacks': case 'lineup': n[a] = !n[a]; break;
     case 'mode': n.mode = n.mode === 'demo' ? 'sim' : 'demo'; break;
-    case 'pattern': n.pattern = (n.pattern + 1) % LIVERY_PATTERNS.length; break;
-    case 'wingPattern': n.wingPattern = (n.wingPattern + 1) % WING_PATTERNS.length; break;
-    case 'palette': n.palette = (n.palette + 1) % LIVERY_PALETTES.length; break;
+    case 'pattern': n.pattern = (n.pattern + 1) % C.patterns; n.preset = -1; break;
+    case 'wingPattern': n.wingPattern = (n.wingPattern + 1) % C.second; n.preset = -1; break;
+    case 'palette': n.palette = (n.palette + 1) % C.palettes; n.preset = -1; break;
+    case 'preset': n.preset = (n.preset + 1) % C.presets; break;
     case 'lod': n.lod = LOD_CHOICES[(LOD_CHOICES.indexOf(n.lod) + 1) % LOD_CHOICES.length]; break;
     case 'lodAuto': n.lod = 'auto'; break;
     default: break;   // registration, camera views, pan and zoom are handled by the page
@@ -134,3 +202,4 @@ export function controlsFrom(held = {}) {
   // arrow up pushes the stick forward (nose down), arrow down pulls it back (nose up), like most flight games
   return { aileron: v('arrowleft', 'arrowright'), elevator: v('arrowup', 'arrowdown'), rudder: v('z', 'x') };
 }
+

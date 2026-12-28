@@ -21,6 +21,7 @@ dependency: you bring your own copy).
 | Id | Name (working name) | What it is | Status |
 | --- | --- | --- | --- |
 | `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a one-piece bubble canopy that slides back over a two-seat side-by-side cockpit, wheel fairings, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, a rounded cowl with two air intakes beside a round spinner, a sculpted two-blade propeller, every outside light, a lit cabin with seats, pitot heat, inflating de-ice boots and propeller heat. Sim and demo modes. Three levels of detail. | Ready (0.3.1) |
+| `whorl` | **Whorl** | A generic light single-engine helicopter: a three-blade main rotor and a two-blade tail rotor that turn at the rate you ask (`rotor`), blades that droop at rest and cone up at speed, a disc you tilt with the cyclic, skids, a cabin with hinged pilot doors and sliding cabin doors, seats and a panel inside, nav lights, two beacons, strobes, a landing light and a steerable searchlight that lights a spot on the ground. Rescue, medical, police, news and private paint schemes (generic). Sim and demo modes. Three levels of detail. | Ready (0.4.0) |
 | `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
 
 ### Planned models
@@ -30,19 +31,73 @@ Not built yet; all working names and generic designs. Each name comes from threa
 - **Bobbin**: a paraglider (not built yet).
 - **Twine**: a two-wing (biplane) trainer of the kind flown in the 1940s.
 - **Heddle**: a tilt-rotor that takes off straight up, then tips its rotors forward to fly like an airplane.
-- **Whorl**: a helicopter, with rescue, medical, police, news and private paint schemes.
 - **Silk**: a sailplane (a glider with long, thin wings and no engine).
 - **Sampler**: an experimental lightweight aircraft.
 - **Doily**: a flying saucer, just for fun.
 
-Every model goes into the same `MODELS` registry (`{ name, kind, description, modes, build }`, where `kind` is
-`'airplane'`, `'helicopter'`, `'glider'` and so on) and takes the same paint (`{ registration, pattern, wingPattern,
-colors }`), the same visual `mode` (`'sim'` or `'demo'`, see below) and
-`update(state, dt)` shape. A model simply ignores state fields it has no part for (a glider has no `rpm`, a saucer
+Every model goes into the same `MODELS` registry (`{ name, kind, description, modes, paint, build }`, where `kind` is
+`'airplane'`, `'helicopter'`, `'glider'` and so on) and takes the same paint (`{ registration, pattern, second,
+colors }`; Needle calls `second` `wingPattern`), the same visual `mode` (`'sim'` or `'demo'`, see below) and
+`update(state, dt)` shape. Each model's `paint` declares which of its parts take the base, stripe and accent colors,
+its patterns, its second pattern list and its named schemes (see [The shared paint system](#the-shared-paint-system)). A model simply ignores state fields it has no part for (a glider has no `rpm`, a saucer
 no gear), so a game can drive any of them with the same code.
 
 The models are original designs built from code. They are not copies of any real aircraft and carry no maker's
 names, logos or paint schemes.
+
+## Whorl, the helicopter
+
+```js
+import { buildWhorl, WHORL_PRESETS } from '@lewismoten/avioweave-hangar';
+const heli = buildWhorl({ ...WHORL_PRESETS[3], registration: 'N0HELO' });   // the generic police scheme
+scene.add(heli.group);                                                       // skids on y = 0
+heli.update({ rotor: 1, lights: { nav: true, beacon: true, searchlight: true }, blink: true,
+  searchlight: { pan: 0.3, tilt: 0.5 }, doors: 0, pilotDoors: 0, controls: { aileron: 0, elevator: 0, rudder: 0 } }, dt);
+```
+
+| Field | Range | Default | Notes |
+| --- | --- | --- | --- |
+| `rotor` | 0..1 | 0 | Rotor speed: 1 = 100 % (main rotor 395 rpm, tail rotor 6 times that). The blades turn at exactly that rate; at speed they blur into a disc and cone up 3.5 degrees (they droop 2.5 degrees at rest). `rotorRpm` (main rotor turns a minute) works too. Your code decides how fast it spools (the demo: about 8 s up, 20 s down). |
+| `controls` | `{ aileron, elevator, rudder }` -1..1 | 0 | Cyclic tilts the rotor disc up to 6 degrees (+ = right / nose up); pedals pitch the tail rotor blades up to 14 degrees. |
+| `doors` | a number or `{ left, right }` 0..1 | 0 | The sliding cabin doors: out 7 cm, then back 82 cm on their rails. |
+| `pilotDoors` | a number or `{ left, right }` 0..1 | 0 | The hinged pilot doors swing 72 degrees about their front edges. |
+| `searchlight` | `{ pan: -1..1, tilt: 0..1 }` | `{ pan: 0, tilt: 0.35 }` | Pan up to 120 degrees each way, tilt from straight ahead to straight down; it slews at half its travel a second. Lit, the beam lights a spot where it meets the ground (y = 0). |
+| `lights` | `{ nav, beacon, strobe, landing, searchlight, panel }` | all off | Red and green nav lights on the stabilizer tips, white tail light, red beacons on the fin and belly, strobes, landing light under the nose. Same flash rates as Needle (`blink: true`). |
+| `avionics`, `cabinBright`, `blink`, `instant` | | | As for Needle. |
+
+`view` adds `rotor`, `mainRpm`, `tailRpm`, `mainAngle`, `tailAngle`, `mainDisc` and `tailDisc` (0..1 blur),
+`coneDeg`, `discTiltDeg`, `pedalDeg`, `shownTiltDeg`, `doors`, `pilotDoors`, `doorsOpen`, `pilotDoorsOpen` and
+`searchlight` (`{ pan, tilt, panDeg, tiltDeg, on }`). Demo mode draws the rotor's tip-path plane and the tail rotor's
+path as colored rings, an aim line from the searchlight to its spot, and tilts the disc 1.5 times further; sim mode
+(the default) shows only what a real helicopter shows. Model frame: nose toward -Z, skids on y = 0, rotor 10 m
+across, 8.8 m long.
+
+| Level | Triangles | Draw calls | What it has |
+| --- | --- | --- | --- |
+| `high` | ~20,100 | ~80 | Everything: the cabin inside (seats, panel, cyclics), door rails and handles, intake slats, crisp blade tip bands. |
+| `medium` | ~4,500 | ~50 | A quarter of the segments, dark tinted glass and a cabin lining instead of the interior, still parts merged. |
+| `low` | ~1,000 | ~35 | Eight-sided body that keeps the paint and the window cut-outs; rotors, doors and searchlight still move; lights are glows. |
+
+Paint: body patterns `avioweave`, `stripes`, `swoosh`, `two-tone`, `chevron`, `checker-band`, `belly-band` (side
+patterns in Needle's paint layout); blade tips `white-tips`, `yellow-tips`, `striped-tips`, `plain`; schemes
+`AvioWeave` (default), `rescue`, `medical`, `police`, `news` and `private` (`WHORL_PRESETS`). They are generic
+colors and patterns only: no operator names, words or logos.
+
+## The shared paint system
+
+Every model wears paint the same way (`src/common/paint.js`):
+
+- One set of colors `{ base, primary, accent }` and three roles: **base** (`colors.base`, the main color),
+  **stripe** (`colors.primary`, the main stripe and pattern color) and **accent** (`colors.accent`, thin stripes,
+  checks, trim). `roleColor(colors, role)` reads one.
+- One shared list of color sets (`PALETTES`, the same fourteen as `LIVERY_PALETTES`): 'next color set' steps through
+  the same list on every model.
+- `MODELS[id].paint` declares `roles` (which parts take each role), `patterns`, `second` (`{ label, patterns }`:
+  Needle's wings, Whorl's blade tips), `presets` (named schemes) and `registration`. `paintProblems(decl)` checks one;
+  `normModelLivery(decl, livery)` fills in a livery for it; a built model's `paintParts()` lists the meshes that take
+  each role.
+- Side patterns (`SIDE_PATTERNS`, `sideBands`, `sidePaintAt`, `drawSidePaint`): Needle's six plus `checker-band` and
+  `belly-band`, for any body painted from the side in Needle's u (nose to tail) / v (keel to top) layout.
 
 ## About the name
 
@@ -56,10 +111,10 @@ through (and suits a sleek plane that tucks its wheels away), a **spindle** is t
 Install it straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install three github:lewismoten/avioweave-hangar#v0.3.1
+npm install three github:lewismoten/avioweave-hangar#v0.4.0
 ```
 
-or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.3.1"`.
+or in `package.json`: `"@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.4.0"`.
 
 With a bundler (Vite, webpack, esbuild) just import it. Without one, map `three` with an import map and point at the
 files (copy `src/` anywhere you like):
@@ -257,8 +312,9 @@ Guidance:
 
 ## The demo
 
-`index.html` + `demo/` (GitHub Pages friendly, no build step). One model in a hangar, driven only by the keyboard and
-not wired to any hardware:
+`index.html` + `demo/` (GitHub Pages friendly, no build step). One model in a hangar, picked from the **Model** list
+(or `#whorl` in the address), driven only by the keyboard and not wired to any hardware. Each model has its own key
+list in the side panel; Needle's keys:
 
 | Key | Does |
 | --- | --- |
@@ -278,7 +334,7 @@ not wired to any hardware:
 | 7 8 9 | Avionics, pitot heat, de-ice boots |
 | H | Propeller heat |
 | M | Sim / demo mode (also the switch at the top of the side panel) |
-| P / W / K | Next body pattern / next wing pattern / next color set |
+| P / W / K / L | Next body pattern / next wing pattern / next color set / next named scheme |
 | R | Edit the tail number (paints as you type; Enter or leaving the box applies; Esc leaves) |
 | V / 0 | Detail level: cycle high, medium, low / back to automatic |
 | S | The three levels side by side |
@@ -288,6 +344,12 @@ not wired to any hardware:
 | Shift+arrows | Pan the camera |
 | = / − | Zoom in (down to 0.8 m) / out |
 | O | Reset the camera |
+
+Whorl's keys: Space starts or stops the engine (the rotor spools up and coasts down), D slides the cabin doors,
+Shift+D swings the pilot doors, arrows are the cyclic (they tilt the rotor disc), Z X the pedals, [ ] turn the
+searchlight, { } tilt it, T centers it, 4 lights it, 1 2 3 5 6 7 nav lights, beacons, strobes, landing light, cabin
+light and avionics; the side panel's LIGHT L .. LIGHT R bar shows where it points. P / W / K / L paint it (body
+pattern, blade tips, color set, scheme), and the camera, detail, side-by-side and tail number keys work as for Needle.
 
 With the mouse: drag to turn, right-drag or Shift-drag to pan, scroll to zoom (zoom out to watch the level of
 detail switch). Three color pickers set the base, primary and accent colors by hand. The side panel shows each
@@ -307,9 +369,10 @@ fails if the copy ever differs from the installed package. To update a demo: bum
 ## Tests
 
 ```sh
-npm test                                     # unit tests: paint, tail numbers, state, flash rates, boots, keys, seats, propeller
+npm test                                     # unit tests: paint, tail numbers, state, flash rates, boots, keys, seats, propeller, Whorl
 python3 -m http.server 18761 &
 NODE_PATH=/path/to/node_modules node test/browser-demo.mjs http://127.0.0.1:18761/ shots/
+NODE_PATH=/path/to/node_modules node test/browser-models.mjs http://127.0.0.1:18761/ shots/   # Whorl (and the models after it)
 ```
 
 The browser test (Playwright, headless Chromium with SwiftShader) presses every key and checks what moved, checks

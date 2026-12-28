@@ -17,7 +17,7 @@
 </header>
 <main>
   <figure class="view" id="view">
-    <canvas id="scene" tabindex="0" aria-label="3D view of the airplane model"></canvas>
+    <canvas id="scene" tabindex="0" aria-label="3D view of the Needle airplane model"></canvas>
     <p class="nogl" hidden>This browser can't draw 3D (no WebGL), so the model can't be shown.</p>
   </figure>
   <aside class="side">
@@ -29,9 +29,9 @@
         <span id="modeNote" class="note">what the real airplane shows</span>
       </div>
       <div class="trim" id="trim" data-trim="0" title="Elevator trim: [ nose down, ] nose up, T centers">
-        <span class="end">NOSE DN</span>
+        <span class="end" id="barLo">NOSE DN</span>
         <span class="bar"><span class="mid"></span><span class="mark" id="trimMark"></span></span>
-        <span class="end">NOSE UP</span>
+        <span class="end" id="barHi">NOSE UP</span>
         <span class="val" id="trimVal">0</span>
       </div>
     </section>

@@ -1,7 +1,11 @@
 // The demo's keyboard (demo/keys.js): every key does one thing, the legend lists them all, state changes are right.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BINDINGS, LEGEND, VIEWS, actionFor, bindingFor, initialState, press, release, controlsFrom, FLAP_NOTCHES, LOD_CHOICES } from '../demo/keys.js';
+import {
+  BINDINGS, LEGEND, VIEWS, actionFor, bindingFor, initialState, press, release, controlsFrom, FLAP_NOTCHES, LOD_CHOICES, BINDINGS_BY_MODEL, LEGENDS,
+  VIEWS_BY_MODEL, MODEL_IDS, AIM_STEP,
+} from '../demo/keys.js';
+import { MODELS } from '../src/index.js';
 
 test('no key press is bound twice; B is the beacon only, 3 the strobes, M the mode', () => {
   const seen = new Set();
@@ -26,13 +30,41 @@ test('camera keys: Shift+1..6 views, Shift+arrows pan (arrows alone fly), = and 
   assert.equal(actionFor('1', false), 'light:nav');
 });
 
-test('the legend names every action group that has a key', () => {
-  const shown = new Set(LEGEND.map((r) => r[2]));
-  for (const b of BINDINGS) {
-    const a = b.action, group = a.startsWith('view:') ? 'view' : a.startsWith('pan:') ? 'pan' : a.startsWith('zoom:') ? 'zoom' : a === 'trimCenter' ? 'trim' : a === 'lodAuto' ? 'lod' : a;
-    assert.ok(shown.has(group), `${a} missing from the legend`);
+const groupOf = (a) => (a.startsWith('view:') ? 'view' : a.startsWith('pan:') ? 'pan' : a.startsWith('zoom:') ? 'zoom' : a === 'trimCenter' ? 'trim'
+  : a === 'lodAuto' ? 'lod' : a === 'preset' ? 'palette' : a);
+test('the legend names every action group that has a key, for every model; no key is bound twice in a model', () => {
+  assert.deepEqual(MODEL_IDS, Object.keys(MODELS), 'every registered model has keys');
+  for (const id of MODEL_IDS) {
+    const shown = new Set(LEGENDS[id].map((r) => r[2]));
+    for (const b of BINDINGS_BY_MODEL[id]) assert.ok(shown.has(groupOf(b.action)), `${id}: ${b.action} missing from the legend`);
+    assert.equal(LEGENDS[id].length % 2, 0, id);   // two full columns
+    assert.ok(LEGENDS[id].length <= LEGEND.length, `${id}: no more rows than Needle's (the side panel has no room)`);
+    const seen = new Set();
+    for (const b of BINDINGS_BY_MODEL[id]) for (const k of b.codes || b.keys) for (const sh of b.shift === undefined ? [false, true] : [b.shift]) {
+      const key = `${k}|${sh}`; assert.ok(!seen.has(key), `${id} ${key}`); seen.add(key);
+    }
+    assert.equal(VIEWS_BY_MODEL[id].length, 6);
+    VIEWS_BY_MODEL[id].forEach((v, i) => assert.equal(actionFor('!', true, `Digit${i + 1}`, id), `view:${v}`));
   }
-  assert.equal(LEGEND.length % 2, 0);   // two full columns
+  assert.equal(BINDINGS, BINDINGS_BY_MODEL.needle); assert.equal(LEGEND, LEGENDS.needle);
+});
+
+test('Whorl keys: rotor, both kinds of doors, cyclic and pedals, searchlight aim and lamp', () => {
+  let s = initialState('whorl');
+  assert.equal(s.mode, 'sim'); assert.equal(s.lights.searchlight, false);
+  s = press(s, ' '); assert.equal(s.engine, true);
+  s = press(s, 'd'); assert.equal(s.doors, true); assert.equal(s.pilotDoors, false);
+  s = press(s, 'D', true); assert.equal(s.pilotDoors, true);
+  s = press(s, '4'); assert.equal(s.lights.searchlight, true);
+  s = press(s, ']'); s = press(s, ']'); assert.equal(s.aimPan, 2 * AIM_STEP);
+  s = press(s, '}'); assert.equal(s.aimTilt, 0.45);
+  for (let i = 0; i < 30; i++) s = press(s, '['); assert.equal(s.aimPan, -1);
+  s = press(s, 't'); assert.deepEqual([s.aimPan, s.aimTilt], [0, 0.35]);
+  assert.equal(actionFor('g', false, '', 'whorl'), null, 'no gear on skids');
+  s = press(s, 'ArrowRight'); assert.deepEqual(controlsFrom(s.held), { aileron: 1, elevator: 0, rudder: 0 });
+  const C = { patterns: 7, second: 4, palettes: 14, presets: 6 };
+  for (let i = 0; i < 7; i++) s = press(s, 'p', false, '', C); assert.equal(s.pattern, 0);
+  s = press(s, 'l', false, '', C); assert.equal(s.preset, 0); s = press(s, 'k', false, '', C); assert.equal(s.preset, -1, 'a color set leaves the scheme');
 });
 
 test('toggles, flaps notches, trim steps, mode', () => {

@@ -1,19 +1,17 @@
-// main.js - the AvioWeave Hangar demo: one model in a hangar, driven only by the keyboard (keys.js), with a Sim / Demo
-// mode switch, a trim indicator, paint pickers and a level-of-detail panel beside the view. Not wired to any hardware.
-// Test hooks: window.demo = { plane, state, render(dt), stop(), start(), camera, orbit, target, setDistance(m),
-// setView(name), stats() }.
+// main.js - the AvioWeave Hangar demo: one model in a hangar, picked from the Model list and driven only by the
+// keyboard (keys.js), with a Sim / Demo mode switch, an indicator bar, paint pickers and a level-of-detail panel beside
+// the view. Not wired to any hardware. #whorl in the address opens that model.
+// Test hooks: window.demo = { plane, model, setModel(id), state, render(dt), stop(), start(), camera, orbit, target,
+// setDistance(m), setView(name), stats() }.
 import * as THREE from 'three';
-import {
-  MODELS, LIVERY_PATTERNS, WING_PATTERNS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isMadeUpRegistration, VERSION,
-} from '../src/index.js';
-import { LEGEND, VIEWS, bindingFor, initialState, press, release, controlsFrom, FLAP_NOTCHES } from './keys.js';
+import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isMadeUpRegistration, VERSION } from '../src/index.js';
+import { LEGENDS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, FLAP_NOTCHES } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
 
 function webgl() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
 
-// ---- model picker (one model for now; more vehicle types may come later)
 for (const [id, m] of Object.entries(MODELS)) $('model').append(new Option(`${m.name} (${m.kind})`, id));
 
 let renderer = null;
@@ -28,24 +26,31 @@ const fill = new THREE.DirectionalLight(0xe6eefc, 0.5); fill.position.set(-5, 1.
 scene.add(hemi, sun, fill);
 
 // ---- the model(s)
-let state = initialState();
-let modelId = Object.keys(MODELS)[0];
+const fromHash = location.hash.slice(1);
+let modelId = Object.prototype.hasOwnProperty.call(MODELS, fromHash) ? fromHash : Object.keys(MODELS)[0];
+let state = initialState(modelId);
 const custom = {};   // colors picked by hand (override the color set)
 let registration = 'NAVIO';
-const livery = () => {
-  const p = LIVERY_PALETTES[state.palette];
+const paintDecl = () => MODELS[modelId].paint;
+function livery() {
+  const P = paintDecl(), pal = LIVERY_PALETTES[state.palette];
+  const preset = state.preset >= 0 ? P.presets[state.preset] : null;
+  const base = preset ? preset.colors : pal;
+  const second = P.second ? P.second.patterns[state.wingPattern % P.second.patterns.length] : null;
   return {
-    registration, pattern: LIVERY_PATTERNS[state.pattern], wingPattern: WING_PATTERNS[state.wingPattern],
-    colors: { base: custom.base ?? p.base, primary: custom.primary ?? p.primary, accent: custom.accent ?? p.accent },
+    registration, pattern: P.patterns[state.pattern % P.patterns.length], wingPattern: second, second,
+    colors: { base: custom.base ?? base.base, primary: custom.primary ?? base.primary, accent: custom.accent ?? base.accent },
   };
-};
-let plane = MODELS[modelId].build({ ...livery(), level: 'auto', mode: state.mode });
+}
+const buildOne = (extra = {}) => MODELS[modelId].build({ ...livery(), level: 'auto', mode: state.mode, ...extra });
+let plane = buildOne();
 scene.add(plane.group);
 let lineup = null;   // three copies at fixed levels, side by side (built the first time S is pressed)
+const spacing = () => Math.max(12, (plane.bounds?.span || 10) + 2);
 function buildLineup() {
   lineup = LOD_LEVELS.map((lv, i) => {
-    const p = MODELS[modelId].build({ ...livery(), levels: [lv], level: lv, mode: state.mode });
-    p.group.position.x = (1 - i) * 12;   // high on the left, low on the right, seen from the default camera
+    const p = buildOne({ levels: [lv], level: lv });
+    p.group.position.x = (1 - i) * spacing();   // high on the left, low on the right, seen from the default camera
     scene.add(p.group);
     return p;
   });
@@ -57,7 +62,9 @@ const floorC = document.createElement('canvas'); floorC.width = floorC.height = 
 const fg = floorC.getContext('2d');
 const floorTex = new THREE.CanvasTexture(floorC); floorTex.colorSpace = THREE.SRGBColorSpace;
 const floor = new THREE.Mesh(new THREE.CircleGeometry(600, 96), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.9 }));
-floor.rotation.x = -Math.PI / 2; floor.position.y = plane.groundY - 0.1; scene.add(floor);
+floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const placeFloor = () => { floor.position.y = plane.floorY ?? plane.groundY - 0.1; };
+placeFloor();
 function setNight(night) {
   scene.background = new THREE.Color(night ? 0x0d1117 : 0xc9dbea);
   hemi.intensity = night ? 0.8 : 1.6; sun.intensity = night ? 0.6 : 2.2; fill.intensity = night ? 0.7 : 0.35;
@@ -77,13 +84,24 @@ const MIN_DIST = 0.8, MAX_DIST = 400;
 let lastView = 'quarter';
 // where each preset view looks from: target point, around (az), up (el), distance
 const VIEW_SPOTS = {
-  nose: { target: [0, 1.2, -3.95], az: -2.55, el: 0.12, dist: 2.4 },       // spinner, blades and the cowl front
-  tail: { target: [-0.6, 1.4, 3.4], az: -0.6, el: 0.55, dist: 3.2 },      // elevator and its trim tab, from behind
-  wing: { target: [-2.6, 1.05, -0.5], az: -1.25, el: 0.75, dist: 5.5 },    // left wing: flaps, aileron, paint
-  cabin: { target: [0, 1.35, -1.0], az: -2.0, el: 0.85, dist: 3.2 },       // seats and panel through the canopy
-  quarter: { target: [0, 0.9, 0], az: -2.35, el: 0.3, dist: 15 },          // the whole airplane, front left
-  top: { target: [0, 1.0, 0.2], az: 0.0001, el: 1.45, dist: 17 },          // from above, nose up the screen
+  needle: {
+    nose: { target: [0, 1.2, -3.95], az: -2.55, el: 0.12, dist: 2.4 },       // spinner, blades and the cowl front
+    tail: { target: [-0.6, 1.4, 3.4], az: -0.6, el: 0.55, dist: 3.2 },      // elevator and its trim tab, from behind
+    wing: { target: [-2.6, 1.05, -0.5], az: -1.25, el: 0.75, dist: 5.5 },    // left wing: flaps, aileron, paint
+    cabin: { target: [0, 1.35, -1.0], az: -2.0, el: 0.85, dist: 3.2 },       // seats and panel through the canopy
+    quarter: { target: [0, 0.9, 0], az: -2.35, el: 0.3, dist: 15 },          // the whole airplane, front left
+    top: { target: [0, 1.0, 0.2], az: 0.0001, el: 1.45, dist: 17 },          // from above, nose up the screen
+  },
+  whorl: {
+    nose: { target: [0.2, 0.9, -1.9], az: -2.6, el: 0.12, dist: 4.2 },       // windscreen, chin windows, searchlight
+    tail: { target: [-0.2, 1.7, 5.6], az: -1.05, el: 0.2, dist: 4.0 },       // tail rotor, fin, stabilizer
+    rotor: { target: [0, 2.6, 0], az: -2.2, el: 0.45, dist: 8.5 },           // the rotor head and blades
+    cabin: { target: [0, 1.3, -0.5], az: -1.45, el: 0.3, dist: 5.2 },        // doors and the cabin from the left
+    quarter: { target: [0, 1.4, 1.2], az: -2.35, el: 0.28, dist: 14.5 },       // the whole helicopter, front left
+    top: { target: [0, 1.5, 1.0], az: 0.0001, el: 1.45, dist: 22 },
+  },
 };
+const spots = () => VIEW_SPOTS[modelId];
 function placeCamera() {
   orbit.el = Math.max(-0.05, Math.min(1.5, orbit.el));
   orbit.dist = Math.max(MIN_DIST, Math.min(MAX_DIST, orbit.dist));
@@ -92,10 +110,10 @@ function placeCamera() {
   camera.updateMatrixWorld();
 }
 function setView(name) {
-  const v = VIEW_SPOTS[name] || VIEW_SPOTS.quarter;
+  const v = spots()[name] || spots().quarter;
   target.set(...v.target); Object.assign(orbit, { az: v.az, el: v.el, dist: v.dist });
-  if (state.lineup && name === 'quarter') orbit.dist = 38;
-  lastView = name; placeCamera();
+  if (state.lineup && name === 'quarter') orbit.dist = spacing() * 3.2;
+  lastView = spots()[name] ? name : 'quarter'; placeCamera();
 }
 const resetCamera = () => setView('quarter');
 /** Slide the target (and camera) across the screen: dx, dy in screen fractions. */
@@ -130,40 +148,64 @@ function resize() {
 }
 new ResizeObserver(resize).observe(canvas);
 
-// ---- the pretend airplane's moving systems (only what the keys need: engine, gear travel)
-const sim = { gear: 1, rpm: 0, crank: 0 };
+// ---- the pretend vehicle's moving systems (only what the keys need)
 const approach = (a, b, step) => a + Math.max(-step, Math.min(step, b - a));
+let sim = null;
+const newSim = () => ({ gear: 1, rpm: 0, crank: 0, rotor: 0 });
+sim = newSim();
 function simulate(dt) {
-  sim.gear = approach(sim.gear, state.gearDown ? 1 : 0, dt / 3);   // about 3 seconds from up to down
-  if (state.engine) { sim.crank += dt; sim.rpm = sim.crank < 1.2 ? 140 : approach(Math.max(sim.rpm, 600), 2300, 1500 * dt); }
-  else { sim.crank = 0; sim.rpm = approach(sim.rpm, 0, 900 * dt); }
+  if (modelId === 'needle') {
+    sim.gear = approach(sim.gear, state.gearDown ? 1 : 0, dt / 3);   // about 3 seconds from up to down
+    if (state.engine) { sim.crank += dt; sim.rpm = sim.crank < 1.2 ? 140 : approach(Math.max(sim.rpm, 600), 2300, 1500 * dt); }
+    else { sim.crank = 0; sim.rpm = approach(sim.rpm, 0, 900 * dt); }
+  } else if (modelId === 'whorl') {
+    // the turbine spools the rotor up to 100 % in about 8 s; switched off, it coasts down over about 20 s
+    sim.rotor = approach(sim.rotor, state.engine ? 1 : 0, state.engine ? dt / 8 : dt / 20);
+  }
 }
 function planeState() {
+  const cabinBright = state.night ? 1 : 2.2;
+  if (modelId === 'whorl') {
+    return { rotor: sim.rotor, lights: { ...state.lights }, blink: true, avionics: state.avionics, cabinBright, controls: controlsFrom(state.held),
+      doors: state.doors ? 1 : 0, pilotDoors: state.pilotDoors ? 1 : 0, searchlight: { pan: state.aimPan, tilt: state.aimTilt } };
+  }
   return {
     gear: { nose: sim.gear, left: sim.gear, right: sim.gear }, rpm: sim.rpm, lights: { ...state.lights }, blink: true,
     avionics: state.avionics, pitotHeat: state.pitotHeat, deIce: state.deIce, propHeat: state.propHeat, cowlOpen: state.cowl ? 1 : 0,
-    cabinBright: state.night ? 1 : 2.2, controls: controlsFrom(state.held), flaps: state.flapNotch / FLAP_NOTCHES, trim: state.trim,
+    cabinBright, controls: controlsFrom(state.held), flaps: state.flapNotch / FLAP_NOTCHES, trim: state.trim,
     canopy: state.doors ? 1 : 0,                 // D slides the canopy hood back / forward
   };
 }
 
 // ---- visual mode: sim (realistic only) or demo (visuals that explain)
+const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what the real one shows' }, demo: 'extra visuals that explain' };
 function applyMode() {
   for (const p of planes()) p.setMode(state.mode);
   $('modeSim').checked = state.mode === 'sim'; $('modeDemo').checked = state.mode === 'demo';
-  $('modeNote').textContent = state.mode === 'sim' ? 'what the real airplane shows' : 'extra glows and bigger swings to explain';
+  $('modeNote').textContent = state.mode === 'sim' ? MODE_NOTES.sim[modelId] : MODE_NOTES.demo;
 }
 for (const id of ['modeSim', 'modeDemo']) $(id).addEventListener('change', (e) => { state = { ...state, mode: e.target.value }; applyMode(); canvas.focus(); });
 
-// ---- paint
+// ---- paint (the shared paint system: every model declares its patterns, second patterns and schemes)
+const counts = () => { const P = paintDecl(); return { patterns: P.patterns.length, second: P.second ? P.second.patterns.length : 1, palettes: LIVERY_PALETTES.length, presets: P.presets.length }; };
 function applyLivery() {
-  const l = livery();
+  const P = paintDecl(), l = livery();
   for (const p of planes()) p.setLivery(l);
-  $('cBase').value = hexCss(plane.livery.colors.base); $('cPrimary').value = hexCss(plane.livery.colors.primary); $('cAccent').value = hexCss(plane.livery.colors.accent);
-  $('patternName').textContent = `Body: ${l.pattern}`;
-  $('wingName').textContent = `Wings: ${l.wingPattern}`;
-  $('paletteName').textContent = Object.keys(custom).length ? 'Colors: picked by hand' : `Colors: ${LIVERY_PALETTES[state.palette].name}`;
-  if (document.activeElement !== $('reg')) $('reg').value = plane.livery.registration;
+  const c = plane.livery.colors;
+  $('cBase').value = hexCss(c.base); $('cPrimary').value = hexCss(c.primary); $('cAccent').value = hexCss(c.accent);
+  $('patternName').textContent = `${P.patternLabel || 'Body'}: ${l.pattern}`;
+  $('wingName').textContent = P.second ? `${P.second.label}: ${l.second}` : '';
+  $('paletteName').textContent = Object.keys(custom).length ? 'Colors: picked by hand'
+    : state.preset >= 0 ? `Scheme: ${P.presets[state.preset].name}` : `Colors: ${LIVERY_PALETTES[state.palette].name}`;
+  if (document.activeElement !== $('reg')) $('reg').value = plane.livery.registration || '';
+}
+/** L: a named scheme sets the pattern, second pattern and colors together. */
+function applyPreset() {
+  const P = paintDecl(), s = P.presets[state.preset];
+  for (const k of Object.keys(custom)) delete custom[k];
+  const pi = P.patterns.indexOf(s.pattern ?? P.patterns[0]), si = P.second ? P.second.patterns.indexOf(s.second ?? s.wingPattern ?? P.second.patterns[0]) : 0;
+  state = { ...state, pattern: Math.max(0, pi), wingPattern: Math.max(0, si) };
+  applyLivery();
 }
 for (const [id, k] of [['cBase', 'base'], ['cPrimary', 'primary'], ['cAccent', 'accent']]) $(id).addEventListener('input', (e) => { custom[k] = e.target.value; applyLivery(); });
 
@@ -174,6 +216,7 @@ let regTimer = 0;
 function regNote(text, cls = '') { const n = $('regNote'); n.textContent = text; n.className = 'note' + (cls ? ' ' + cls : ''); $('reg').classList.toggle('bad', cls === 'bad'); }
 function tryRegistration(final) {
   clearTimeout(regTimer);
+  if (!paintDecl().registration) return true;
   const text = cleanRegistration($('reg').value);
   if (isMadeUpRegistration(text)) {
     if (text !== registration) { registration = text; applyLivery(); regNote(`Painted ${text}`, 'ok'); }
@@ -189,18 +232,24 @@ $('reg').addEventListener('input', () => { clearTimeout(regTimer); regTimer = se
 $('reg').addEventListener('blur', () => tryRegistration(true));
 // Enter: paint it and give the keys back to the view; if refused, stay in the box so it can be fixed
 $('regForm').addEventListener('submit', (e) => { e.preventDefault(); if (tryRegistration(true)) canvas.focus(); });
+function applyRegBox() {
+  const has = paintDecl().registration;
+  $('reg').disabled = !has;
+  regNote(has ? REG_HINT : `${MODELS[modelId].name} wears no tail number`);
+}
 
 // ---- keyboard
 function onPress(e) {
-  const b = bindingFor(e.key, e.shiftKey, e.code), a = b.action;
-  if (a === 'registration') { $('reg').focus(); $('reg').select(); return; }
+  const b = bindingFor(e.key, e.shiftKey, e.code, modelId), a = b.action;
+  if (a === 'registration') { if (paintDecl().registration) { $('reg').focus(); $('reg').select(); } return; }
   if (a === 'camera') { resetCamera(); return; }
   if (a.startsWith('view:')) { setView(a.slice(5)); return; }
   if (a.startsWith('pan:')) { const d = 0.06; pan(...{ left: [-d, 0], right: [d, 0], up: [0, -d], down: [0, d] }[a.slice(4)]); return; }
   if (a.startsWith('zoom:')) { zoom(a === 'zoom:in' ? 1 / 1.15 : 1.15); return; }
   const before = state;
-  state = press(state, e.key, e.shiftKey, e.code);
-  if (state.pattern !== before.pattern || state.wingPattern !== before.wingPattern) applyLivery();
+  state = press(state, e.key, e.shiftKey, e.code, counts());
+  if (state.preset !== before.preset && state.preset >= 0) applyPreset();
+  else if (state.pattern !== before.pattern || state.wingPattern !== before.wingPattern) applyLivery();
   if (state.palette !== before.palette) { for (const k of Object.keys(custom)) delete custom[k]; applyLivery(); }
   if (state.mode !== before.mode) applyMode();
   if (state.lod !== before.lod) plane.setLevel(state.lod);
@@ -218,7 +267,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const b = bindingFor(e.key, e.shiftKey, e.code);
+  const b = bindingFor(e.key, e.shiftKey, e.code, modelId);
   if (!b) return;
   e.preventDefault();
   if (e.repeat && !b.repeat) return;
@@ -227,52 +276,102 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { state = release(state, e.key); });
 addEventListener('blur', () => { state = { ...state, held: {} }; });
 
-// ---- key list, trim indicator and level-of-detail panel
+// ---- key list, indicator bar and level-of-detail panel
 const legend = $('legend');
-for (const [keys, text, what] of LEGEND) {
-  const row = document.createElement('div'); row.className = 'row';
-  row.innerHTML = `<span>${keys.split(' ').map((k) => `<kbd>${k}</kbd>`).join(' ')}</span><span>${text}</span><span class="st" data-what="${what}"></span>`;
-  legend.append(row);
+function buildLegend() {
+  legend.textContent = '';
+  for (const [keys, text, what] of LEGENDS[modelId]) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = keys ? `<span>${keys.split(' ').map((k) => `<kbd>${k}</kbd>`).join(' ')}</span><span>${text}</span><span class="st" data-what="${what}"></span>` : '<span></span><span></span><span class="st"></span>';
+    legend.append(row);
+  }
 }
 const onOff = (v) => [v ? 'on' : 'off', !!v];
+const pct = (x) => `${Math.round(x * 100)}%`;
 function statusOf(a) {
+  if (!a) return ['', false];
   if (a.startsWith('light:')) return onOff(state.lights[a.slice(6)]);
+  const P = paintDecl(), v = plane.view;
+  switch (a) {
+    case 'mode': return [state.mode, state.mode === 'demo'];
+    case 'night': return [state.night ? 'dim' : 'day', false];
+    case 'pattern': return [P.patterns[state.pattern % P.patterns.length], false];
+    case 'wingPattern': return [P.second ? P.second.patterns[state.wingPattern % P.second.patterns.length].replace(/-tips$/, '') : '', false];
+    case 'palette': return [state.preset >= 0 ? P.presets[state.preset].name : `${state.palette + 1}/${LIVERY_PALETTES.length}`, false];
+    case 'registration': return [plane.livery.registration || 'none', false];
+    case 'lod': return [state.lod, false];
+    case 'lineup': case 'avionics': case 'pitotHeat': case 'propHeat': case 'jacks': return onOff(state[a]);
+    case 'view': return [lastView, false];
+    case 'zoom': return [`${orbit.dist.toFixed(orbit.dist < 10 ? 1 : 0)} m`, false];
+    default: break;
+  }
+  if (modelId === 'whorl') {
+    switch (a) {
+      case 'engine': return [sim.rotor > 0 ? `rotor ${pct(sim.rotor)}` : 'off', state.engine];
+      case 'doors': { const d = v.doors.left; return [d > 0.98 ? 'open' : d < 0.02 ? 'shut' : 'sliding', d > 0.02]; }
+      case 'pilotDoors': { const d = v.pilotDoors.left; return [d > 0.98 ? 'open' : d < 0.02 ? 'shut' : 'moving', d > 0.02]; }
+      case 'aileron': case 'elevator': case 'rudder': { const c = controlsFrom(state.held)[a]; return [c ? (c > 0 ? '+1' : '-1') : '0', !!c]; }
+      case 'aim:pan': return [`${Math.round(v.searchlight.panDeg)}°`, v.searchlight.pan !== 0];
+      case 'aim:tilt': return [`${Math.round(v.searchlight.tiltDeg)}° dn`, false];
+      case 'aimCenter': return ['', false];
+      default: return ['', false];
+    }
+  }
   switch (a) {
     case 'engine': return [sim.rpm > 0 ? `${Math.round(sim.rpm)} rpm` : 'off', state.engine];
     case 'gear': return [sim.gear === 1 ? 'down' : sim.gear === 0 ? 'up' : 'moving', sim.gear === 1];
-    case 'doors': { const c = plane.view.canopy; return [c > 0.98 ? 'open' : c < 0.02 ? 'shut' : 'sliding', c > 0.02]; }
+    case 'doors': { const c = v.canopy; return [c > 0.98 ? 'open' : c < 0.02 ? 'shut' : 'sliding', c > 0.02]; }
     case 'cowl': return [state.cowl ? 'open' : 'shut', state.cowl];
     case 'flaps': return [`${state.flapNotch * 10}°`, state.flapNotch > 0];
     case 'trim': return [state.trim === 0 ? '0' : (state.trim > 0 ? '+' : '') + state.trim.toFixed(1), state.trim !== 0];
-    case 'aileron': case 'elevator': case 'rudder': { const v = controlsFrom(state.held)[a]; return [v ? (v > 0 ? '+1' : '-1') : '0', !!v]; }
-    case 'avionics': case 'pitotHeat': case 'propHeat': case 'jacks': case 'lineup': return onOff(state[a]);
-    case 'deIce': return state.deIce ? [plane.view.boots > 0.05 ? 'inflating' : 'on', true] : ['off', false];
-    case 'mode': return [state.mode, state.mode === 'demo'];
-    case 'night': return [state.night ? 'dim' : 'day', false];
-    case 'pattern': return [LIVERY_PATTERNS[state.pattern], false];
-    case 'wingPattern': return [WING_PATTERNS[state.wingPattern], false];
-    case 'palette': return [`${state.palette + 1}/${LIVERY_PALETTES.length}`, false];
-    case 'registration': return [plane.livery.registration, false];
-    case 'lod': return [state.lod, false];
-    case 'view': return [lastView, false];
-    case 'zoom': return [`${orbit.dist.toFixed(orbit.dist < 10 ? 1 : 0)} m`, false];
+    case 'aileron': case 'elevator': case 'rudder': { const c = controlsFrom(state.held)[a]; return [c ? (c > 0 ? '+1' : '-1') : '0', !!c]; }
+    case 'deIce': return state.deIce ? [v.boots > 0.05 ? 'inflating' : 'on', true] : ['off', false];
     default: return ['', false];
   }
+}
+// the indicator bar: Needle's elevator trim, Whorl's searchlight turn
+const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'] };
+function barValue() {
+  if (modelId === 'whorl') return plane.view.searchlight.pan;
+  return state.trim;
 }
 const lodBody = $('lodTable').tBodies[0];
 let frameInfo = { calls: 0, triangles: 0 };
 function panels() {
   for (const td of legend.querySelectorAll('.st')) { const [t, on] = statusOf(td.dataset.what); td.textContent = t; td.classList.toggle('on', on); }
-  // trim indicator: where the trim is set (the bar) in NOSE DN .. NOSE UP
-  $('trim').dataset.trim = String(state.trim);
-  $('trimMark').style.left = `${50 + state.trim * 50}%`;
-  $('trimVal').textContent = state.trim === 0 ? '0' : (state.trim > 0 ? '+' : '') + state.trim.toFixed(1);
+  const bv = barValue();
+  $('trim').dataset.trim = String(Math.round(bv * 100) / 100);
+  $('trimMark').style.left = `${50 + bv * 50}%`;
+  $('trimVal').textContent = bv === 0 ? '0' : (bv > 0 ? '+' : '') + bv.toFixed(1);
   const stats = plane.lodStats(), now = state.lineup ? null : plane.level;
   lodBody.innerHTML = LOD_LEVELS.filter((l) => stats[l]).map((l) => `<tr class="${l === now ? 'now' : ''}" data-level="${l}"><td>${l}</td><td>${stats[l].triangles.toLocaleString('en-US')}</td><td>${stats[l].drawCalls}</td><td>${stats[l].distance} m</td></tr>`).join('');
   $('lodChoice').textContent = state.lod === 'auto' ? '(auto: zoom out to watch it switch)' : '(fixed)';
   $('lodNow').textContent = state.lineup ? `Side by side: high, medium, low · this frame ${frameInfo.triangles.toLocaleString('en-US')} triangles, ${frameInfo.calls} draw calls`
     : `Showing ${now} · ${orbit.dist.toFixed(0)} m away · this frame ${frameInfo.triangles.toLocaleString('en-US')} triangles, ${frameInfo.calls} calls`;
 }
+function applyBar() {
+  const [lo, hi, title] = BAR[modelId];
+  $('barLo').textContent = lo; $('barHi').textContent = hi; $('trim').title = title;
+}
+
+// ---- switching models: a fresh state, paint, legend, floor and camera for the new one
+function setModel(id) {
+  if (!Object.prototype.hasOwnProperty.call(MODELS, id) || id === modelId) return plane;
+  for (const p of planes()) scene.remove(p.group);
+  lineup = null;
+  modelId = id;
+  state = { ...initialState(id), night: state.night };
+  sim = newSim();
+  for (const k of Object.keys(custom)) delete custom[k];
+  plane = buildOne(); scene.add(plane.group);
+  $('model').value = id;
+  canvas.setAttribute('aria-label', `3D view of the ${MODELS[id].name} ${MODELS[id].kind} model`);
+  if (location.hash.slice(1) !== id) history.replaceState(null, '', id === 'needle' ? location.pathname + location.search : `#${id}`);
+  placeFloor(); buildLegend(); applyBar(); applyRegBox(); applyLivery(); applyMode(); resetCamera();
+  step(0); panels();
+  return plane;
+}
+$('model').addEventListener('change', (e) => { setModel(e.target.value); canvas.focus(); });
 
 // ---- frame loop
 let last = performance.now(), raf = 0, frames = 0, panelClock = 1;
@@ -294,17 +393,22 @@ function loop() {
   raf = requestAnimationFrame(loop);
 }
 
+$('model').value = modelId;
 setNight(true);
+buildLegend(); applyBar(); applyRegBox();
 applyLivery();
 applyMode();
 resize(); resetCamera();
+step(0);
 panels();
 loop();
 canvas.focus();
 
 window.demo = {
-  version: VERSION, views: VIEWS,
-  get plane() { return plane; }, get lineup() { return lineup; }, get state() { return state; }, sim, camera, scene, renderer, orbit, target,
+  version: VERSION,
+  get views() { return VIEWS_BY_MODEL[modelId]; },
+  get model() { return modelId; }, setModel,
+  get plane() { return plane; }, get lineup() { return lineup; }, get state() { return state; }, get sim() { return sim; }, camera, scene, renderer, orbit, target,
   /** advance the scene by dt seconds and draw once (tests stop the loop and call this) */
   render(dt = 0.1) { last = performance.now(); panelClock = 1; tick(dt); return plane.view; },
   /** advance without drawing (many small steps queue no GPU work) */

@@ -34,7 +34,8 @@ const shot = async (path) => { const r = await page.evaluate(() => { const b = d
 
 // ---- loads and draws real pixels
 let v = await frames(2);
-check('page title and model picker (Needle, airplane)', (await page.title()) === 'AvioWeave Hangar demo' && (await page.$eval('#model', (s) => [...s.options].map((o) => o.value).join())) === 'needle');
+const picker = await page.$eval('#model', (s) => ({ values: [...s.options].map((o) => o.value), shown: s.value, first: s.options[0].textContent }));
+check('page title and model picker (Needle, airplane, first and shown; the other models listed)', (await page.title()) === 'AvioWeave Hangar demo' && picker.values[0] === 'needle' && picker.shown === 'needle' && picker.first === 'Needle (airplane)' && picker.values.includes('whorl'), JSON.stringify(picker));
 const px = await page.evaluate(() => {
   const c = document.getElementById('scene'), gl = c.getContext('webgl2') || c.getContext('webgl');
   const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, p = new Uint8Array(4), seen = new Set();
