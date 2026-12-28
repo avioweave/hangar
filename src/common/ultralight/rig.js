@@ -1,4 +1,4 @@
-// rig.js (0.6.7) - pilot-rig helpers shared by the ultralights (Bobbin now; the trike and hang glider next): limbs as
+// rig.js (0.6.8) - pilot-rig helpers shared by the ultralights (Bobbin now; the trike and hang glider next): limbs as
 // stretched capsules, parts placed between two points, two-bone leg IK with a knee direction hint, and the leg
 // poses (seated with the heels on a speed bar, standing, running).
 import * as THREE from 'three';

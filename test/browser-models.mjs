@@ -203,7 +203,7 @@ if (models.includes('bobbin') && (!only || only === 'bobbin')) {
   await page.selectOption('#model', 'bobbin');
   let v = await frames(2);
   const head = await page.evaluate(() => ({ model: demo.model, hash: location.hash, legend: document.querySelectorAll('#legend .row').length, mode: demo.plane.mode, aria: document.getElementById('scene').getAttribute('aria-label'), bar: document.getElementById('barLo').textContent, reg: document.getElementById('reg').disabled, note: document.getElementById('regNote').textContent }));
-  check('Bobbin picked: paraglider shown, its own key list, Sim by default, #bobbin, no tail number box', head.model === 'bobbin' && head.hash === '#bobbin' && head.mode === 'sim' && head.legend === 20 && /Bobbin paraglider/.test(head.aria) && head.bar === 'L BRAKE' && head.reg && /no tail number/.test(head.note), JSON.stringify(head));
+  check('Bobbin picked: paraglider shown, its own key list, Sim by default, #bobbin, no tail number box', head.model === 'bobbin' && head.hash === '#bobbin' && head.mode === 'sim' && head.legend === 21 &&   /* (0.6.8: + G take off / land) */ /Bobbin paraglider/.test(head.aria) && head.bar === 'L BRAKE' && head.reg && /no tail number/.test(head.note), JSON.stringify(head));
   await layout('Bobbin');
   await page.evaluate(() => { demo.setView('quarter'); demo.render(0.0); });
   await shot(`${out}/bobbin-quarter.png`);

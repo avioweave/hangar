@@ -69,7 +69,7 @@ export function buildBobbinLevel(D) {
   canopyGeo.setAttribute('uv', new THREE.Float32BufferAttribute(cuv, 2));
   canopyGeo.setIndex(cidx);
   const canopy = mesh(canopyGeo, M.canopy, rig, 'canopy'); canopy.userData.keep = true;
-  // the wing on the ground (0.6.7): the whole wing and its lines rotate back about the hang point by wingDeg and
+  // the wing on the ground (0.6.8): the whole wing and its lines rotate back about the hang point by wingDeg and
   // anything that would go below the ground lies on it (a wing laid out behind the pilot, or sinking after landing)
   const W = { deg: 0, groundY: -100 };
   const HP = new THREE.Vector3(0, HANG.y, HANG.z);
@@ -175,9 +175,10 @@ export function buildBobbinLevel(D) {
   }
 
   // ---- the pilot, seated in a pod harness, hands on the brake handles. The upper body (torso, head, arms, harness
-  // back, the paramotor on the back) is one group that leans about the hips (standing, running, seated, 0.6.7);
+  // back, the paramotor on the back) is one group that leans about the hips (standing, running, seated, 0.6.8);
   // the legs are posed by IK in the rig's frame (seated: heels on the speed bar; standing and running: on the ground)
   const seg = D.seg;
+  const BACK_DEG = 20;
   const upperPivot = new THREE.Group(); upperPivot.name = 'upper-body'; rig.add(upperPivot);
   const upper = new THREE.Group(); upperPivot.add(upper);
   const limb = (r, mat, name, parent = rig) => { const m = mesh(new THREE.CapsuleGeometry(r, 1, Math.max(2, seg / 3 | 0), seg), mat, parent, name); m.userData.keep = true; return m; };
@@ -186,7 +187,7 @@ export function buildBobbinLevel(D) {
     shoulder: (side) => new THREE.Vector3(side * 0.2, 1.58, 0.16), knee: (side) => new THREE.Vector3(side * 0.13, 1.1, -0.38), foot: (side) => new THREE.Vector3(side * 0.14, 0.74, -0.56),
   };
   upperPivot.position.copy(P.hip); upper.position.copy(P.hip).negate();
-  const torso = limb(0.13, M.suit, 'pilot-torso', upper); setLimb(torso, P.hip, P.chest, 0.13);   // (0.6.7: a 26 cm deep chest, was 34)
+  const torso = limb(0.13, M.suit, 'pilot-torso', upper); setLimb(torso, P.hip, P.chest, 0.13);   // (0.6.8: a 26 cm deep chest, was 34)
   const neck = limb(0.06, M.skin, 'pilot-neck', upper); setLimb(neck, P.chest, P.head, 0.06);
   const head = mesh(new THREE.SphereGeometry(0.115, seg, Math.max(4, seg * 0.7 | 0)), M.helmet, upper, 'helmet'); head.position.copy(P.head); head.scale.set(1, 1.08, 1.15); head.userData.keep = true;
   if (!D.simple) {
@@ -202,7 +203,7 @@ export function buildBobbinLevel(D) {
     legs.push(thigh, shin, boot); legParts[side] = { thigh, shin, boot };
   }
   const arms = { '-1': [], '1': [] };
-  for (const side of [-1, 1]) arms[side] = [limb(0.05, M.suit, 'pilot-upper-arm', upper), limb(0.043, M.suit, 'pilot-forearm', upper), mesh(new THREE.SphereGeometry(0.045, seg, 5), M.dark, upper, 'glove')];
+  for (const side of [-1, 1]) arms[side] = [limb(0.05, M.suit, 'pilot-upper-arm', upper), limb(0.043, M.suit, 'pilot-forearm', upper), mesh(new THREE.SphereGeometry(0.045, seg, D.simple ? 3 : 5), M.dark, upper, 'glove')];
   arms['-1'][2].userData.keep = arms['1'][2].userData.keep = true;
   // the hand throttle in the right hand (paramotor only): a grip with a trigger that closes with the rpm
   const throttle = new THREE.Group(); throttle.name = 'hand-throttle'; upper.add(throttle);
@@ -217,7 +218,11 @@ export function buildBobbinLevel(D) {
   {
     const box = (w, h, d, mat, pos, rx = 0, name = 'harness', parent = upper) => { const m = mesh(new THREE.BoxGeometry(w, h, d, 1, 1, 1), mat, parent, name); m.position.copy(pos); m.rotation.x = rx; return m; };
     box(0.44, 0.05, 0.46, M.harness, new THREE.Vector3(0, 0.98, -0.02).sub(seatHinge.position), 0.08, 'harness-seat', seatHinge);   // just under the thighs
-    box(0.46, 0.62, 0.1, M.harness, new THREE.Vector3(0, 1.3, 0.3), 0.245, 'harness-back');   // parallel behind the reclined back, in front of the frame (0.6.7, test: bobbin-067)
+    // the back pad (0.6.8): from its bottom edge just behind the hips, reclined BACK_DEG (6 degrees more than the
+    // torso), so it opens away from the pilot's back instead of reading as leaning in; in front of the paramotor
+    // frame (tests: bobbin-068)
+    const bh = 0.62, bot = new THREE.Vector3(0, 0.999, 0.225), ba = BACK_DEG * DEG;
+    box(0.46, bh, 0.1, M.harness, bot.clone().add(new THREE.Vector3(0, Math.cos(ba) * bh / 2, Math.sin(ba) * bh / 2)), ba, 'harness-back').userData.keep = true;   // (own mesh on every level: tested)
     if (!D.simple) {
       for (const side of [-1, 1]) box(0.05, 0.32, 0.5, M.harness, new THREE.Vector3(side * 0.24, 1.12, 0.05), 0.1, 'harness-side');
       // the pod (free flight only): a streamlined cocoon round the legs from the seat to past the feet; with a
@@ -288,12 +293,31 @@ export function buildBobbinLevel(D) {
   }
   anchor('pilot', 0, 1.5, 0.1);
   anchor('harness', 0, 1.1, 0.25);
+  // where your own character goes (0.6.8): the seat's hip point, leaning with the upper body (origin between the
+  // hips, +y up the torso's recline, -z forward); the brake handles; the speed bar's middle
+  const seatMount = anchor('seatMount', P.hip.x, P.hip.y, P.hip.z, upper);
+  seatMount.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), P.chest.clone().sub(P.hip).normalize());
+  const handleL = anchor('handleLeft', -0.3, 1.78, 0.08, upper), handleR = anchor('handleRight', 0.3, 1.78, 0.08, upper);
+  const footBar = anchor('footBar', 0, 0.78, -0.78);
+  // the pilot's own meshes (hidden with pilot: false): body, head, arms, legs
+  const pilotParts = [torso, neck, head, ...legs, ...arms['-1'], ...arms['1']];
+  upper.traverse((o) => { if (o.name === 'visor') pilotParts.push(o); });
+  // the brake handles: small toggles on the brake lines where the hands hold them (seen with or without a pilot)
+  const toggles = {};
+  for (const side of [-1, 1]) {
+    if (D.simple) { toggles[side] = new THREE.Object3D(); continue; }   // (low: under a pixel at its range)
+    const t = mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.09, Math.max(4, seg / 2 | 0)), M.dark, upper, 'brake-handle'); t.userData.keep = true; toggles[side] = t;
+  }
 
   // ---- paramotor (src/common/ultralight/powerplant.js): frame, engine, reduction drive, tank, propeller and the
   // segmented cage, hung from the carabiners by two arms; it rides on the pilot's back (the upper-body group)
-  const motor = new THREE.Group(); motor.name = 'paramotor'; upper.add(motor);
+  // (0.6.8) the unit sits MOTOR_BACK further back than 0.6.6 had it, so the harness's back pad fits between the
+  // pilot's reclined back and the frame (the frame came within 2.5 cm of the shoulders); the arms still end on the
+  // carabiners
+  const MOTOR_BACK = 0.12;
+  const motor = new THREE.Group(); motor.name = 'paramotor'; motor.position.z = MOTOR_BACK; upper.add(motor);
   const C = new THREE.Vector3(0, 1.2, 0.66), CAGE_R = 0.7, PROP_R = 0.62;
-  const pp = buildPowerplant({ parent: motor, mesh, M, D, C, propR: PROP_R, cageR: CAGE_R, hang: HANG });
+  const pp = buildPowerplant({ parent: motor, mesh, M, D, C, propR: PROP_R, cageR: CAGE_R, hang: { x: HANG.x, y: HANG.y, z: HANG.z - MOTOR_BACK } });
   const { cage, prop, disc, propRing } = pp;
   anchor('paramotor', 0, 1.2, 0.5, motor);
 
@@ -359,17 +383,21 @@ export function buildBobbinLevel(D) {
       const sh = P.shoulder(side), elbow = sh.clone().lerp(handU, 0.5).add(new THREE.Vector3(side * 0.12, -0.08 + 0.08 * pull, 0.06));
       const [ua, fa, gl] = arms[side];
       setLimb(ua, sh, elbow, 0.05); setLimb(fa, elbow, handU, 0.043); gl.position.copy(handU);
+      (side < 0 ? handleL : handleR).position.copy(handU); toggles[side].position.copy(handU).add(new THREE.Vector3(0, -0.03, 0));
       if (side > 0) { throttle.position.copy(handU).add(new THREE.Vector3(0.01, -0.02, -0.01)); throttle.rotation.x = 0.4; trigger.rotation.x = -0.5 * Math.min(1, p.rpm / 2700); }
       for (const r of risers) if (r.side === side) placeBetween(r.m, T.hang, r.k === 'a' ? T.a : T.r);
       void inv;
     }
-    legState = placeLegs(m.speedbar, { ...L, groundY: -rigY }); speedbar.position.copy(legState.bar);
+    legState = placeLegs(m.speedbar, { ...L, groundY: -rigY }); speedbar.position.copy(legState.bar); footBar.position.copy(legState.bar);
     legState.rigY = rigY;
     buildLines(m, hands, p.mode);
     // paramotor
     motor.visible = p.paramotor; free.visible = !p.paramotor; throttle.visible = p.paramotor;
     for (const pm of podParts) pm.visible = !p.paramotor && L.sit >= 1;
     for (const lg of legs) lg.visible = !!(p.paramotor || D.simple || L.sit < 1);
+    // no pilot (0.6.8): hide the body; the harness, risers, lines, handles and speed bar keep their places
+    if (p.pilot === false) for (const pm of pilotParts) pm.visible = false;
+    else for (const pm of pilotParts) if (!legs.includes(pm)) pm.visible = true;
     pp.pose({ propAngle: p.propAngle, propBlur: p.propBlur, demoArc: p.mode === 'demo' && p.paramotor && p.rpm > 0 });
     for (const [name, l] of Object.entries(LAMP)) {
       const base = name.replace(/Harness|Helmet/, ''), lit = !!p.lit[base];

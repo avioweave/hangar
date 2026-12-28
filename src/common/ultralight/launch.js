@@ -1,4 +1,4 @@
-// launch.js (0.6.7) - the foot-launch cycle shared by Bobbin (paraglider / paramotor) and the hang glider: one
+// launch.js (0.6.8) - the foot-launch cycle shared by Bobbin (paraglider / paramotor) and the hang glider: one
 // progress value runs from standing (0) to flying (1); a takeoff runs it up, a landing runs it back down, and either
 // can turn round half way. Pure math (no three.js), unit tested.
 //
@@ -11,6 +11,26 @@ export const LAUNCH = { seconds: 8, runSpeed: 6, flySpeed: 10, wingDownDeg: 96, 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
 const lerp = (a, b, t) => a + (b - a) * t;
+
+/**
+ * The phase names (0.6.8), in the order a flight goes through them:
+ *   ground    standing, wing laid out behind (never flown, or a takeoff not started)
+ *   running   takeoff: running, the wing coming up overhead, feet still on the ground
+ *   launching takeoff: the feet leave the ground, the pilot sits back into the harness
+ *   flying    in the air (also the start of a landing, legs coming down)
+ *   flaring   landing: both brakes pulled round the touchdown, feet reaching for the ground
+ *   landed    landing: on the ground, running out and stopping; stays 'landed' when stopped
+ */
+export const PHASES = ['ground', 'running', 'launching', 'flying', 'flaring', 'landed'];
+export function launchPhase(p, direction = 0, landed = false, { speed = null, airborne = null } = {}) {
+  p = clamp(p);
+  if (p >= 1) return 'flying';
+  if (p <= 0) return landed ? 'landed' : 'ground';
+  const air = airborne ?? smooth((p - 0.68) / 0.1);
+  if (direction < 0) return air >= 1 && p > 0.82 ? 'flying' : air > 0 ? 'flaring' : 'landed';
+  if (direction === 0) return landed && air <= 0 ? 'landed' : air > 0 ? 'launching' : 'ground';
+  return air > 0 ? 'launching' : (speed ?? 1) > 0 ? 'running' : 'ground';
+}
 
 /** Move progress toward the target (true = on the ground, 0; false = flying, 1). Returns { progress, direction }. */
 export function stepLaunch(progress, onGround, dt, seconds = LAUNCH.seconds, instant = false) {
@@ -26,9 +46,11 @@ export function stepLaunch(progress, onGround, dt, seconds = LAUNCH.seconds, ins
  *   speed: forward ground speed (m/s), the root motion a game moves the model by
  *   run: 0 still .. 1 running (gait amplitude)  airborne: 0 feet on the ground .. 1 flying
  *   sit: 0 standing legs .. 1 seated in the harness      lean: torso lean from the flying pose (deg, - = forward)
- *   flare: both brakes pulled by the landing round the touchdown (0 .. 0.85)      phase: a name for apps
+ *   flare: both brakes pulled by the landing round the touchdown (0 .. 0.85)      phase: a name for apps (PHASES)
+ *   cycle: how much of the current takeoff or landing is done (0 .. 1; a landing counts down from the air)
+ * landed: true once a landing has reached the ground (so the end of a landing reads 'landed', a fresh start 'ground').
  */
-export function launchPose(p, direction = 0) {
+export function launchPose(p, direction = 0, landed = false) {
   p = clamp(p);
   const wing = smooth((p - 0.12) / 0.33);
   const speed = p < 0.12 ? 0 : p < 0.45 ? lerp(0, 3, smooth((p - 0.12) / 0.33)) : p < 0.72 ? lerp(3, LAUNCH.runSpeed, (p - 0.45) / 0.27) : lerp(LAUNCH.runSpeed, LAUNCH.flySpeed, smooth((p - 0.72) / 0.28));
@@ -38,8 +60,8 @@ export function launchPose(p, direction = 0) {
   // standing upright is 14 degrees forward of the reclined flying seat; running leans 30 degrees forward of it
   const lean = lerp(lerp(-14, -30, smooth(speed / 3)), 0, sit);
   const flare = direction < 0 ? 0.85 * Math.max(0, 1 - Math.abs(p - 0.7) / 0.12) : 0;
-  const phase = p <= 0 ? 'stand' : p >= 1 ? 'fly' : direction < 0 ? 'landing' : 'takeoff';
-  return { progress: p, wing, wingDeg: (1 - wing) * LAUNCH.wingDownDeg, speed, run, airborne, sit, lean, flare, phase };
+  const phase = launchPhase(p, direction, landed, { speed, airborne });
+  return { progress: p, cycle: direction < 0 ? 1 - p : p, wing, wingDeg: (1 - wing) * LAUNCH.wingDownDeg, speed, run, airborne, sit, lean, flare, phase };
 }
 
 /**

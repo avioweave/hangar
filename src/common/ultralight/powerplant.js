@@ -1,4 +1,4 @@
-// powerplant.js (0.6.7) - the ultralight engine unit shared by Bobbin's paramotor and (next) the trike: a small
+// powerplant.js (0.6.8) - the ultralight engine unit shared by Bobbin's paramotor and (next) the trike: a small
 // two-stroke with cooling fins and exhaust, a reduction drive up to the propeller shaft, a two-blade propeller with
 // its blur disc, and, for a back-pack paramotor, the frame, carabiner arms, fuel tank and a segmented cage with net.
 //
@@ -59,7 +59,7 @@ export function buildPowerplant({ parent, mesh, M, D, C, propR = 0.62, cageR = 0
 
   if (backpack) {
     // the cage: nothing enters the propeller's disc (0.6.3). The main hoop rings the prop plane 8 cm outside the tips,
-    // in four segments joined by sleeves (0.6.7, as real cages pack down); spokes from the frame's mount ring to a
+    // in four segments joined by sleeves (0.6.8, as real cages pack down); spokes from the frame's mount ring to a
     // front ring ahead of the prop plane; straight struts join front ring, hoop and rear ring; the net is on the rear
     // ring, 16 cm behind the blades.
     const ZP = C.z - 0.02, ZF = ZP - 0.14, ZR = ZP + 0.16;
