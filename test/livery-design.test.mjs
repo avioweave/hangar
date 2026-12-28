@@ -7,7 +7,7 @@ import {
   designFromJson, sourceUV, atlasUV, LIVERY_ATLAS, LIVERY_SURFACES, liveryPaint, bodyIdRect, liverySpot, islandUV, NOSE_END,
   MODELS, buildNeedle,
 } from '../src/index.js';
-import { WING, wingLE, wingChord, wingY, STAB, ELEV, FIN, RUDDER, section, Z1 } from '../src/models/needle/shape.js';
+import { WING, wingLE, wingChord, wingY, STAB, ELEV, FIN, RUDDER, section, Z0, Z1 } from '../src/models/needle/shape.js';
 import { marksPlacement } from '../src/models/needle/livery-uv.js';
 
 const DIR = new URL('./fixtures/liveries/', import.meta.url);
@@ -32,7 +32,7 @@ const EDGE_POINTS = {
     trailing: [side * (STAB.x0 + st), STAB.y, ELEV.le(st) + ELEV.chord(st)],
   }),
   body: (side) => { const z = 1.0, q = section(z); return { forward: [side * 0.5, 1.2, NOSE_END + 0.001], aft: [side * 0.05, 1.3, Z1], upper: [side * 0.1, q.top, z], lower: [side * 0.1, q.bot, z] }; },
-  nose: (side) => { const z = -3.4, q = section(z); return { forward: [side * 0.4, 1.2, -3.9], aft: [side * 0.5, 1.2, NOSE_END - 0.001], upper: [side * 0.1, q.top, z], lower: [side * 0.1, q.bot, z] }; },
+  nose: (side) => { const z = -3.05, q = section(z); return { forward: [side * 0.2, 1.2, Z0 + 0.001], aft: [side * 0.5, 1.2, NOSE_END - 0.001], upper: [side * 0.1, q.top, z], lower: [side * 0.1, q.bot, z] }; },
   fin: (side) => ({
     forward: [side * 0.02, FIN.y + sf, FIN.le(sf)], aft: [side * 0.02, FIN.y + sf, RUDDER.le(sf) + RUDDER.chord(sf)],
     upper: [side * 0.02, FIN.y + FIN.span, FIN.le(FIN.span) + 0.2], lower: [side * 0.02, FIN.y + 0.001, FIN.le(0) + 0.3],

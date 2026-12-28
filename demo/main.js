@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isMadeUpRegistration, VERSION } from '../src/index.js';
 import { initLiveries } from './liveries.js';
-import { LEGENDS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, FLAP_NOTCHES } from './keys.js';
+import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, FLAP_NOTCHES } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
@@ -90,7 +90,7 @@ let lastView = 'quarter';
 // where each preset view looks from: target point, around (az), up (el), distance
 const VIEW_SPOTS = {
   needle: {
-    nose: { target: [0, 1.2, -3.95], az: -2.55, el: 0.12, dist: 2.4 },       // spinner, blades and the cowl front
+    nose: { target: [0, 1.2, -3.55], az: -2.55, el: 0.12, dist: 2.4 },       // spinner, blades and the cowl front
     tail: { target: [-0.6, 1.4, 3.4], az: -0.6, el: 0.55, dist: 3.2 },      // elevator and its trim tab, from behind
     wing: { target: [-2.6, 1.05, -0.5], az: -1.25, el: 0.75, dist: 5.5 },    // left wing: flaps, aileron, paint
     cabin: { target: [0, 1.35, -1.0], az: -2.0, el: 0.85, dist: 3.2 },       // seats and panel through the canopy
@@ -201,7 +201,6 @@ const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what
 function applyMode() {
   for (const p of planes()) p.setMode(state.mode);
   $('modeSim').checked = state.mode === 'sim'; $('modeDemo').checked = state.mode === 'demo';
-  $('modeNote').textContent = state.mode === 'sim' ? MODE_NOTES.sim[modelId] : MODE_NOTES.demo;
 }
 for (const id of ['modeSim', 'modeDemo']) $(id).addEventListener('change', (e) => { state = { ...state, mode: e.target.value }; applyMode(); canvas.focus(); });
 
@@ -303,12 +302,27 @@ addEventListener('blur', () => { state = { ...state, held: {} }; });
 
 // ---- key list, indicator bar and level-of-detail panel
 const legend = $('legend');
+// outlined groups (fieldset + legend); a group's heading opens and closes it. The Look group is the switch at the
+// top of the column (index.html), so it is not repeated here.
+const groupOpen = {};
 function buildLegend() {
   legend.textContent = '';
-  for (const [keys, text, what] of LEGENDS[modelId]) {
-    const row = document.createElement('div'); row.className = 'row';
-    row.innerHTML = keys ? `<span>${keys.split(' ').map((k) => `<kbd>${k}</kbd>`).join(' ')}</span><span>${text}</span><span class="st" data-what="${what}"></span>` : '<span></span><span></span><span class="st"></span>';
-    legend.append(row);
+  for (const g of LEGEND_GROUPS[modelId]) {
+    if (g.id === 'look') continue;
+    const open = groupOpen[`${modelId}:${g.id}`] ?? g.open;
+    const fs = document.createElement('fieldset'); fs.className = `grp${g.wide ? ' wide' : ''}${open ? '' : ' shut'}`; fs.id = `grp-${g.id}`; fs.dataset.group = g.id;
+    const lg = document.createElement('legend');
+    const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = g.title; btn.setAttribute('aria-expanded', String(open)); btn.setAttribute('aria-controls', `grp-${g.id}-rows`);
+    btn.addEventListener('click', () => { const now = !fs.classList.toggle('shut'); groupOpen[`${modelId}:${g.id}`] = now; btn.setAttribute('aria-expanded', String(now)); canvas.focus(); });
+    lg.append(btn); fs.append(lg);
+    const rows = document.createElement('div'); rows.className = 'rows'; rows.id = `grp-${g.id}-rows`;
+    for (const [keys, text, what, hint] of g.rows) {
+      const row = document.createElement('div'); row.className = 'row'; if (hint) row.title = hint;
+      row.innerHTML = `<span>${keys.split(' ').map((k) => `<kbd>${k}</kbd>`).join(' ')}</span><span>${text}${hint ? ` <i class="hint">${hint}</i>` : ''}</span><span class="st" data-what="${what}"></span>`;
+      rows.append(row);
+    }
+    if (g.note) { const n = document.createElement('p'); n.className = 'gnote'; n.textContent = g.note; rows.append(n); }
+    fs.append(rows); legend.append(fs);
   }
 }
 const onOff = (v) => [v ? 'on' : 'off', !!v];
@@ -318,7 +332,7 @@ function statusOf(a) {
   if (a.startsWith('light:')) return onOff(state.lights[a.slice(6)]);
   const P = paintDecl(), v = plane.view;
   switch (a) {
-    case 'mode': return [state.mode, state.mode === 'demo'];
+    case 'mode': return [LOOK_LABELS[state.mode], state.mode === 'demo'];
     case 'night': return [state.night ? 'dim' : 'day', false];
     case 'pattern': return [P.patterns[state.pattern % P.patterns.length], false];
     case 'wingPattern': return [P.second ? P.second.patterns[state.wingPattern % P.second.patterns.length].replace(/-tips$/, '') : '', false];

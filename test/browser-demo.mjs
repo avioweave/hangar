@@ -288,7 +288,7 @@ const spinner = await page.evaluate(async () => {
   let out = 0; for (let i = 0; i < p.count; i++) if (p.getX(i) * n.getX(i) + p.getY(i) * n.getY(i) >= -1e-6) out++;
   return { front: +b.min.z.toFixed(3), back: +b.max.z.toFixed(3), outward: out / p.count };
 });
-check('spinner points forward from the cowl (tip ahead of z -4.25) with its faces turned outward', spinner.front < -4.25 && spinner.back <= -3.9 && spinner.outward > 0.95, JSON.stringify(spinner));
+check('spinner points forward from the cowl (tip ahead of z -3.9) with its faces turned outward', spinner.front < -3.9 && spinner.back <= -3.5 && spinner.outward > 0.95, JSON.stringify(spinner));
 // the AvioWeave spinner reads WHITE like the banner (not grey): sample the drawn pixels on the spinner in the nose view
 const spinPx = await page.evaluate(async () => {
   const THREE = await import('three'), { LIVERY_PRESETS } = await import(new URL('src/index.js', location.href).href), s = demo.plane.levels.high.group.getObjectByName('spinner'), m = s.material;
@@ -328,7 +328,7 @@ await key('o', 1);
 const lod = await page.evaluate(() => demo.plane.lodStats());
 console.log('     LOD:', JSON.stringify(lod));
 check('LOD triangles strictly decrease high > medium > low', lod.high.triangles > lod.medium.triangles && lod.medium.triangles > lod.low.triangles, JSON.stringify(lod));
-check('LOD draw calls decrease too, low stays around a thousand triangles at most', lod.high.drawCalls > lod.medium.drawCalls && lod.medium.drawCalls > lod.low.drawCalls && lod.low.triangles < 1200);
+check('LOD draw calls decrease too, low stays under 1,300 triangles (0.6.1 adds the boot bands and prop boots it shares with the other levels)', lod.high.drawCalls > lod.medium.drawCalls && lod.medium.drawCalls > lod.low.drawCalls && lod.low.triangles < 1300, JSON.stringify(lod));
 const auto = await page.evaluate(() => { const r = {}; for (const d of [10, 40, 120, 12]) { demo.setDistance(d); demo.render(0.05); r[d] = demo.plane.level; } return r; });
 check('automatic switching with camera distance: 10 m high, 40 m medium, 120 m low, back to high', auto[10] === 'high' && auto[40] === 'medium' && auto[120] === 'low' && auto[12] === 'high', JSON.stringify(auto));
 const panel = await page.evaluate(() => { demo.render(0.05); return [...document.querySelectorAll('#lodTable tbody tr')].map((tr) => [tr.dataset.level, tr.className, tr.cells[1].textContent]); });

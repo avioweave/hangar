@@ -53,7 +53,7 @@ test('lights are fixtures: nav teardrops, strobe lens units, a low beacon dome, 
   assert.ok(fixture('nav').cover && fixture('nav').lamp);
   assert.ok(fixture('strobe').cover && fixture('strobe').base);
   const b = fixture('beacon'); b.lamp.computeBoundingBox();
-  const bb = b.lamp.boundingBox; assert.ok(bb.max.y - bb.min.y < 0.5 * (bb.max.x - bb.min.x), 'beacon is a low dome');
+  const bb = b.lamp.boundingBox; assert.ok(bb.max.y - bb.min.y <= 0.04 && bb.max.z - bb.min.z <= 0.06, 'beacon lens is a small low teardrop');
   for (const k of ['landing', 'taxi']) assert.ok(fixture(k).cover && fixture(k).reflector, k);
   for (const level of ['high', 'medium', 'low']) {
     const p = buildNeedle({ levels: [level], level }), names = new Set(); p.levels[level].group.traverse((o) => names.add(o.name));

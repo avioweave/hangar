@@ -12,7 +12,7 @@ import { Z0, Z1, section, clamp, WING, wingChord, wingLE, wingY, STAB, ELEV, FIN
 import { atlasUV, LIVERY_SURFACES, LIVERY_ASSETS } from '../../common/livery-design.js';
 import { surfaceMatrix, invertMatrix, composeMatrix, applyMatrix, isIdentity } from '../../common/livery-catalog.js';
 
-export const NOSE_END = -2.9;                       // the cowling's aft edge (the nose and body islands meet here)
+export const NOSE_END = -2.735;                       // the cowling's aft edge (the nose and body islands meet here)
 const WING_ROOT_X = section(-1.0).hw;                 // the fuselage side at the wing: the wing island's root
 const STAB_ROOT_X = section(3.15).hw;
 
