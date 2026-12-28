@@ -32,9 +32,11 @@ export const PART_FINISH = Object.freeze({
   rubber: { roughness: 0.92, metalness: 0 },    // tires, de-ice boots, prop boots
   baked: { roughness: 0.4, metalness: 0.05 },   // the low level's vertex-colored parts (mostly painted fairings and spinner at that size)
   heat: { roughness: 0.42, metalness: 0.6 },   // heat-tinted stainless exhaust tips (a little diffuse left: dull, not mirror)
-  steel: { roughness: 0.35, metalness: 1 },     // machined steel: rotor heads, swashplates, hinges, buckles
-  aluminum: { roughness: 0.42, metalness: 1 },  // bare / anodized aluminum tube (the color carries the anodizing)
-  chrome: { roughness: 0.12, metalness: 1 },    // polished handles, carabiners
+  // env: the environment map's strength on that part (the shared studio is dim so paint keeps its color; bare metal
+  // needs more of it or it renders near black)
+  steel: { roughness: 0.32, metalness: 0.9, env: 4 },       // machined steel: rotor heads, swashplates, hinges, buckles
+  aluminum: { roughness: 0.38, metalness: 0.9, env: 3.6 },  // bare / anodized aluminum tube (the color carries the anodizing)
+  chrome: { roughness: 0.14, metalness: 1, env: 4.5 },        // polished handles, carabiners
   carbon: { roughness: 0.3, metalness: 0 },     // carbon fiber under resin (the clear coat comes from the low roughness)
   plastic: { roughness: 0.55, metalness: 0 },   // molded plastic (HDPE tanks, knobs)
   fabric: { roughness: 0.85, metalness: 0 },    // webbing, harness cloth, padding
@@ -344,7 +346,7 @@ export function surfaceDetailSwitch(group, { metal = [], rubber = [], baked = []
     if (toTwin && twins.has(o.material)) o.material = twinOf(o.material);
     else if (!toTwin) for (const [m, t] of twins) if (t && o.material === t) o.material = m;
   });
-  const keep = (m) => { if (!saved.has(m)) saved.set(m, { roughness: m.roughness, metalness: m.metalness, envMap: m.envMap, envMapIntensity: m.envMapIntensity }); };
+  const keep = (m) => { if (!saved.has(m)) saved.set(m, { roughness: m.roughness, metalness: m.metalness, envMap: m.envMap, envMapIntensity: m.envMapIntensity }); };   // (saved before any change)
   let on = false, spinMetal = false;
   const mats = () => { const set = new Set(); group.traverse((o) => { if (!o.isMesh) return; for (const m of [].concat(o.material)) if (m?.isMeshStandardMaterial) set.add(m); }); return set; };
   function apply() {
@@ -355,7 +357,7 @@ export function surfaceDetailSwitch(group, { metal = [], rubber = [], baked = []
       if (m.envMap !== want) { m.envMap = want; m.needsUpdate = true; }
       m.envMapIntensity = on ? ENV_INTENSITY : o.envMapIntensity;
     }
-    const set = (list, f) => { for (const m of list) { if (!m) continue; keep(m); const o = saved.get(m); m.roughness = on ? f.roughness : o.roughness; m.metalness = on ? f.metalness : o.metalness; } };
+    const set = (list, f) => { for (const m of list) { if (!m) continue; keep(m); const o = saved.get(m); m.roughness = on ? f.roughness : o.roughness; m.metalness = on ? f.metalness : o.metalness; if (f.env) m.envMapIntensity = on ? f.env : o.envMapIntensity; } };
     set(metal, PART_FINISH.metal); set(rubber, PART_FINISH.rubber); set(baked, PART_FINISH.baked);
     // generic parts: [{ materials: [...], finish: 'steel' | { roughness, metalness } }]
     for (const p of parts) set(p.materials || [], typeof p.finish === 'string' ? PART_FINISH[p.finish] : p.finish);
@@ -375,4 +377,42 @@ export function surfaceDetailSwitch(group, { metal = [], rubber = [], baked = []
     refresh() { if (on) apply(); },
     get on() { return on; },
   };
+}
+
+// ------------------------------------------------------------------ heat tint (exhaust metal)
+/** Heat tint along an exhaust (0 where it ran hottest, at the engine .. 1 at the tip): blue-violet, bronze, straw, steel. */
+export const HEAT_TINT = [[0, 0x7672a8], [0.3, 0x86709a], [0.52, 0xb4875a], [0.74, 0xd6b87c], [0.9, 0xd0cec8], [1, 0xb8b6b0]];
+export function heatColor(t, out = new THREE.Color()) {
+  let i = 0; while (i < HEAT_TINT.length - 2 && t > HEAT_TINT[i + 1][0]) i++;
+  const [t0, c0] = HEAT_TINT[i], [t1, c1] = HEAT_TINT[i + 1];
+  return out.setHex(c0).lerp(new THREE.Color(c1), Math.min(1, Math.max(0, (t - t0) / (t1 - t0))));
+}
+
+// ------------------------------------------------------------------ one call per model level
+/**
+ * Give one level of a model the surface layer and return its switch (set(on), refresh(), on).
+ *   shared   sharedDetail() of the model (one per model: on / off, finish per slot, stain scale)
+ *   level    'high' | 'medium' | 'low': high = cavity + normals + roughness / metalness maps + soot; medium = a faint
+ *            cavity only (cavity `mediumCavity`, soot only when `mediumSoot`); low = flat finish values
+ *   painted  [{ materials: [...], set: packed map set (packField) | null, slot: 'base' | 'primary' | 'accent',
+ *              uvScale: [su, sv] (tiling maps), normalScale }]   materials painted / finished from a map
+ *   parts    [{ materials: [...], finish: 'steel' | { roughness, metalness } }]   bare metal, fabric, plastic ...
+ *   rubber   materials that get duller   coat   materials with a clear coat while on (gloss paint, gel coat)
+ * Call it BEFORE merging still meshes (every mesh of a detailed material gets a detailUv first).
+ */
+export function applySurfaceLayer(group, { shared, level = 'high', painted = [], parts = [], rubber = [], coat = [], mediumCavity = 0.45, mediumSoot = false } = {}) {
+  const full = level === 'high', medium = level === 'medium', uniforms = [];
+  for (const p of painted) {
+    const set = full || medium ? p.set || null : null;
+    const U = detailUniforms(set, { cavity: full ? 1 : mediumCavity, maps: full, normals: full, soot: full || (medium && mediumSoot) ? 1 : 0, shared });
+    U.detailSlots.value = slotTexture(p.slot || 'base');
+    if (p.uvScale) U.detailUvScale.value.set(p.uvScale[0], p.uvScale[1]);
+    if (p.normalScale) U.detailNormalScale.value = p.normalScale;
+    for (const m of p.materials || []) if (m) addDetailShader(m, U);
+    uniforms.push(U);
+  }
+  group.traverse((m) => { if (m.isMesh && m.material?.userData?.detailShader) ensureDetailUv(m.geometry); });
+  const sw = surfaceDetailSwitch(group, { rubber, coat, parts });
+  sw.uniforms = uniforms;
+  return sw;
 }
