@@ -202,12 +202,15 @@ function planeState() {
 
 // ---- visual mode: sim (realistic only) or demo (visuals that explain)
 const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what the real one shows', bobbin: 'what the real one shows' }, demo: 'extra visuals that explain' };
+let surfaceDetail = new URLSearchParams(location.search).get('detail') !== 'off';   // ?detail=off starts with it off
 function applyMode() {
-  for (const p of planes()) p.setMode(state.mode);
+  for (const p of planes()) { p.setMode(state.mode); p.setSurfaceDetail?.(surfaceDetail); }
+  $('surfaceDetail').checked = surfaceDetail;
   $('modeSim').checked = state.mode === 'sim'; $('modeDemo').checked = state.mode === 'demo';
   $('modeNote').textContent = LOOK_HINTS[modelId] || LOOK_HINTS.needle;
 }
 for (const id of ['modeSim', 'modeDemo']) $(id).addEventListener('change', (e) => { state = { ...state, mode: e.target.value }; applyMode(); canvas.focus(); });
+$('surfaceDetail').addEventListener('change', (e) => { surfaceDetail = e.target.checked; applyMode(); canvas.focus(); });
 
 // ---- paint (the shared paint system: every model declares its patterns, second patterns and schemes)
 const paletteOf = (colors) => LIVERY_PALETTES.findIndex((p) => p.base === colors.base && p.primary === colors.primary && p.accent === colors.accent);
@@ -548,6 +551,7 @@ loop();
 canvas.focus();
 
 window.demo = {
+  setSurfaceDetail(on) { surfaceDetail = !!on; applyMode(); return surfaceDetail; }, get surfaceDetail() { return surfaceDetail; },
   version: VERSION,
   applyScheme: applySchemeHere, scheme: () => schemeToString(currentScheme()),
   get views() { return VIEWS_BY_MODEL[modelId]; },

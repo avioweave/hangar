@@ -276,8 +276,9 @@ test('one visibility source drives each light\'s halo, core and lens on every le
 
 test('de-ice boots: the same matte rubber on every level, glowing blue only in Show systems with the boots on', () => {
   for (const level of ['high', 'medium', 'low']) {
-    const p = buildNeedle({ levels: [level], level }), m = p.levels[level].materials.boot;
+    const p = buildNeedle({ levels: [level], level, surfaceDetail: false }), m = p.levels[level].materials.boot;
     assert.ok(m && Math.abs(m.roughness - 0.85) < 1e-6, `${level}: boot roughness`);
+    p.setSurfaceDetail(true); assert.ok(Math.abs(m.roughness - 0.92) < 1e-6, `${level}: duller rubber with surface detail`); p.setSurfaceDetail(false);
     assert.equal(m.color.getHex(), 0x26292d);
     p.setMode('demo'); p.update({ deIce: true, instant: true }, 0.1); assert.notEqual(m.emissive.getHex(), 0, `${level}: glows`);
     p.setMode('sim'); p.update({ deIce: true, instant: true }, 0.1); assert.equal(m.emissive.getHex(), 0, `${level}: realistic: no glow`);

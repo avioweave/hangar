@@ -47,7 +47,7 @@ const REGIONS = await page.evaluate(async () => {
   return {
     above: { cam: [[0, 1.0, 0.2], 0.0001, 1.45, 60], pts: { wingLE: top(0.025), wingMid: top(0.4), wingTE: [-1.2, S.wingSurfaceY(1.2, 0.6, true) + 0.005, S.wingLE(1.2) + 0.6 * S.wingChord(1.2)], tail: [-0.9, S.STAB.y + 0.03, S.STAB.le(0.85) + 0.3 * S.STAB.chord(0.85)] } },
     side: { cam: [[0, 1.3, 0.2], -Math.PI / 2, 0.06, 60], pts: { fin: [-0.06, S.FIN.y + fs, fz], fuselage: [-0.5, (q.top + q.bot) / 2, 1.2], canopy: [-0.3, 1.86, -1.0] } },
-    quarter: { cam: [[0, 1.0, 0], -2.35, 0.3, 60], pts: { canopyQ: [0, 1.95, -1.1], nose: [-0.1, 1.25, -3.3] } },
+    quarter: { cam: [[0, 1.0, 0], -2.35, 0.3, 60], pts: { canopyQ: [0, 1.95, -1.1], nose: [-0.1, 1.36, -3.3] } },   // (off the cowl split line: seams are the one thing the levels may differ in)
   };
 });
 async function lodColors() {
@@ -373,9 +373,9 @@ const fair = await page.evaluate(async () => {
   }
   demo.plane.setFairing('auto'); res.expectAccent = demo.plane.view.design.colors.accent.toString(16);
   const pz = W.MAIN_PZ, py = S.wingSurfaceY(W.MAIN_S, W.MAIN_X, false) + 0.035 - W.MAIN_LEG;
-  const pts = [[-W.MAIN_S + 0.055 - 0.07, py + 0.12, pz - 0.06], [-0.1, 1.25, -3.3]];
+  const pts = [[-W.MAIN_S + 0.055 - 0.07, py + 0.12, pz - 0.06], [-(S.sideX(-3.05, 1.12) + 0.003), 1.12, -3.05]];   // the cowl's side, off the split seam and the top's highlight
   cam([-1.2, 0.8, -2.0], -2.35, 0.12, 9);
-  for (const level of ['high', 'medium', 'low']) { demo.plane.setLevel(level); res[level] = sample(pts, 1); }
+  for (const level of ['high', 'medium', 'low']) { demo.plane.setLevel(level); res[level] = sample(pts, 2); }
   demo.plane.setLevel('high');
   return res;
 });
