@@ -116,8 +116,9 @@ test('paint and level of detail cycle; held keys give stick positions', () => {
   let y = press(initialState(), 'y'); assert.equal(y.preset, 0); y = press(y, 'y'); assert.equal(y.preset, 1);
   y = press(y, 'y', true); assert.equal(y.preset, 0);
   y = press(y, 'l', false, '', { presetPalette: () => 15 }); assert.equal(y.preset, -1); assert.equal(y.palette, 0);
-  assert.deepEqual(LOD_CHOICES, ['auto', 'high', 'medium', 'low']);
+  assert.deepEqual(LOD_CHOICES, ['auto', 'high', 'medium', 'low', 'far', 'dot']);
   s = press(s, 'v'); assert.equal(s.lod, 'high'); s = press(s, 'v'); s = press(s, 'v'); assert.equal(s.lod, 'low');
+  s = press(s, 'v'); assert.equal(s.lod, 'far'); s = press(s, 'v'); assert.equal(s.lod, 'dot');
   s = press(s, '0'); assert.equal(s.lod, 'auto');
   s = press(s, 'ArrowRight'); s = press(s, 'ArrowDown'); s = press(s, 'z');
   assert.deepEqual(controlsFrom(s.held), { aileron: 1, elevator: 1, rudder: -1 });

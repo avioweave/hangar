@@ -50,12 +50,13 @@ function livery() {
 const buildOne = (extra = {}) => MODELS[modelId].build({ ...livery(), level: 'auto', mode: state.mode, ...extra });
 let plane = buildOne();
 scene.add(plane.group);
-let lineup = null;   // three copies at fixed levels, side by side (built the first time S is pressed)
+let lineup = null;   // one copy per stage at a fixed level, side by side (built the first time S is pressed)
 const spacing = () => Math.max(12, (plane.bounds?.span || 10) + 2);
 function buildLineup() {
-  lineup = LOD_LEVELS.map((lv, i) => {
-    const p = buildOne({ levels: [lv], level: lv });
-    p.group.position.x = (1 - i) * spacing();   // high on the left, low on the right, seen from the default camera
+  const stages = plane.stages || LOD_LEVELS;
+  lineup = stages.map((lv, i) => {
+    const p = buildOne({ levels: [lv === 'far' || lv === 'dot' ? 'low' : lv], level: lv });
+    p.group.position.x = ((stages.length - 1) / 2 - i) * spacing();   // high on the left, dot on the right, seen from the default camera
     scene.add(p.group);
     return p;
   });
@@ -85,7 +86,7 @@ function setNight(night) {
 // Shift+arrows to pan, Shift+1..6 for the preset views, O to reset.
 const target = new THREE.Vector3(0, 0.9, 0);
 const orbit = { az: -2.35, el: 0.3, dist: 15 };
-const MIN_DIST = 0.8, MAX_DIST = 400;
+const MIN_DIST = 0.8, MAX_DIST = 1500;   // (far enough to see the dot stage, 0.6.6)
 let lastView = 'quarter';
 // where each preset view looks from: target point, around (az), up (el), distance
 const VIEW_SPOTS = {
@@ -475,9 +476,13 @@ function panels() {
   $('trimMark').style.left = `${50 + bv * 50}%`;
   $('trimVal').textContent = bv === 0 ? '0' : (bv > 0 ? '+' : '') + bv.toFixed(1);
   const stats = plane.lodStats(), now = state.lineup ? null : plane.level;
-  lodBody.innerHTML = LOD_LEVELS.filter((l) => stats[l]).map((l) => `<tr class="${l === now ? 'now' : ''}" data-level="${l}"><td>${l}</td><td>${stats[l].triangles.toLocaleString('en-US')}</td><td>${stats[l].drawCalls}</td><td>${stats[l].distance} m</td></tr>`).join('');
+  // one column per stage (0.6.6: five stages; rows keep the side column from scrolling at 1280 x 700)
+  const st = (plane.stages || LOD_LEVELS).filter((l) => stats[l]), cls = (l) => (l === now ? ' class="now"' : '');
+  $('lodTable').tHead.rows[0].innerHTML = '<th>Level</th>' + st.map((l) => `<th data-level="${l}"${cls(l)}>${l}</th>`).join('');
+  lodBody.innerHTML = [['Triangles', (l) => stats[l].triangles.toLocaleString('en-US')], ['Draw calls', (l) => stats[l].drawCalls], ['From', (l) => `${stats[l].distance} m`]]
+    .map(([name, v]) => `<tr><td>${name}</td>${st.map((l) => `<td${cls(l)}>${v(l)}</td>`).join('')}</tr>`).join('');
   $('lodChoice').textContent = state.lod === 'auto' ? '(auto: zoom out to watch it switch)' : '(fixed)';
-  $('lodNow').textContent = state.lineup ? `Side by side: high, medium, low · this frame ${frameInfo.triangles.toLocaleString('en-US')} triangles, ${frameInfo.calls} draw calls`
+  $('lodNow').textContent = state.lineup ? `Side by side: ${(plane.stages || LOD_LEVELS).join(', ')} · this frame ${frameInfo.triangles.toLocaleString('en-US')} triangles, ${frameInfo.calls} draw calls`
     : `${now} · ${orbit.dist.toFixed(0)} m · this frame ${frameInfo.triangles.toLocaleString('en-US')} tris, ${frameInfo.calls} calls`;
 }
 function applyBar() {
@@ -565,6 +570,8 @@ window.demo = {
   stop() { cancelAnimationFrame(raf); raf = 0; },
   start() { if (!raf) { last = performance.now(); loop(); } },
   setDistance(m) { orbit.dist = m; placeCamera(); },
+  /** day (false) or dim (true) lighting, as the N key */
+  setNight(on) { state.night = !!on; setNight(state.night); return state.night; },
   setView, pan, placeCamera,
   stats: () => ({ frame: { ...frameInfo }, lod: plane.lodStats(), level: plane.level, frames }),
 };

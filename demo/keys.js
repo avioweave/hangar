@@ -6,7 +6,7 @@ import { LIVERY_PATTERNS, LIVERY_PALETTES, WING_PATTERNS } from '../src/models/n
 export const FLAP_NOTCHES = 3;          // flaps: up, 10, 20, 30 degrees
 export const TRIM_STEP = 0.1;
 export const AIM_STEP = 0.1;            // searchlight: a press moves the aim this far (of -1..1 pan, 0..1 tilt)
-export const LOD_CHOICES = ['auto', 'high', 'medium', 'low'];
+export const LOD_CHOICES = ['auto', 'high', 'medium', 'low', 'far', 'dot'];
 // camera views on Shift+1 .. Shift+6 (the page knows where each one looks)
 export const VIEWS_BY_MODEL = {
   needle: ['nose', 'tail', 'wing', 'cabin', 'quarter', 'top'],

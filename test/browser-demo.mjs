@@ -331,8 +331,8 @@ check('LOD triangles strictly decrease high > medium > low', lod.high.triangles 
 check('LOD draw calls decrease too, low stays under 1,360 triangles (0.6.2 adds 18-facet wheel fairings, 54 triangles, so the fairing color shows at every level)', lod.high.drawCalls > lod.medium.drawCalls && lod.medium.drawCalls > lod.low.drawCalls && lod.low.triangles < 1360, JSON.stringify(lod));
 const auto = await page.evaluate(() => { const r = {}; for (const d of [10, 40, 120, 12]) { demo.setDistance(d); demo.render(0.05); r[d] = demo.plane.level; } return r; });
 check('automatic switching with camera distance: 10 m high, 40 m medium, 120 m low, back to high', auto[10] === 'high' && auto[40] === 'medium' && auto[120] === 'low' && auto[12] === 'high', JSON.stringify(auto));
-const panel = await page.evaluate(() => { demo.render(0.05); return [...document.querySelectorAll('#lodTable tbody tr')].map((tr) => [tr.dataset.level, tr.className, tr.cells[1].textContent]); });
-check('LOD panel lists the three levels and marks the one shown', panel.length === 3 && panel.find((r) => r[1] === 'now')?.[0] === 'high', JSON.stringify(panel));
+const panel = await page.evaluate(() => { demo.render(0.05); const th = [...document.querySelectorAll('#lodTable thead th[data-level]')], tri = document.querySelector('#lodTable tbody tr').cells; return th.map((t, i) => [t.dataset.level, t.className, tri[i + 1].textContent]); });
+check('LOD panel lists the five stages (0.6.6: far and dot) and marks the one shown', panel.map((r) => r[0]).join() === 'high,medium,low,far,dot' && panel.find((r) => r[1] === 'now')?.[0] === 'high', JSON.stringify(panel));
 for (const lv of ['high', 'medium', 'low']) {
   await page.evaluate((lv) => { demo.plane.setLevel(lv); demo.setDistance(15); demo.render(0.05); }, lv);
   await shot(`${out}/lod-${lv}.png`);
@@ -340,7 +340,7 @@ for (const lv of ['high', 'medium', 'low']) {
 await page.evaluate(() => { demo.plane.setLevel('auto'); });
 await key('s', 1);
 const lu = await page.evaluate(() => ({ n: demo.lineup?.length, vis: demo.lineup?.every((p) => p.group.visible), main: demo.plane.group.visible, levels: demo.lineup?.map((p) => p.level) }));
-check('S: three copies side by side at high, medium, low', lu.n === 3 && lu.vis && !lu.main && lu.levels.join() === 'high,medium,low', JSON.stringify(lu));
+check('S: one copy per stage side by side (high, medium, low, far, dot)', lu.n === 5 && lu.vis && !lu.main && lu.levels.join() === 'high,medium,low,far,dot', JSON.stringify(lu));
 await frames(1);
 await shot(`${out}/lineup.png`);
 await key('s', 1);
