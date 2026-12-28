@@ -86,10 +86,25 @@ const hood = await page.evaluate(() => { const h = demo.plane.levels.high.parts.
 check('D: the canopy hood slides back 62 cm on its rails (about 2 s), on every level; the side panel says open', v.canopy === 1 && v.canopyOpen && hood.z === 0.62 && hood.lowZ === 0.62 && hood.y > 0.02 && hood.st === 'open' && canopyMid.st === 'sliding', JSON.stringify({ canopyMid, hood, c: v.canopy }));
 await page.evaluate(() => { demo.setView('cabin'); demo.render(0.01); });
 await shot(`${out}/doors-open.png`);
+// the whole canopy from above the left wing root: the windscreen stays, the bubble hood sits 62 cm further back
+const canopyCam = () => page.evaluate(() => { demo.target.set(0, 1.45, -0.5); Object.assign(demo.orbit, { az: -1.3, el: 0.5, dist: 4.4 }); demo.placeCamera(); demo.render(0.01); });
+await canopyCam();
 await shot(`${out}/canopy-open.png`);
+// with the hood back, every seat is still inside the body or under the fixed windscreen line: nothing pokes above the
+// sill higher than the shut glass would allow (the seats were fitted under the shut canopy)
+const seatsIn = await page.evaluate(async () => {
+  const THREE = await import('three'), g = demo.plane.levels.high.group, seats = g.getObjectByName('seats'), glass = g.getObjectByName('canopy-glass'), wind = g.getObjectByName('windscreen');
+  demo.plane.group.updateMatrixWorld(true);
+  const sb = new THREE.Box3().setFromObject(seats), hb = new THREE.Box3().setFromObject(glass), wb = new THREE.Box3().setFromObject(wind);
+  return { seatTop: +sb.max.y.toFixed(3), glassTop: +Math.max(hb.max.y, wb.max.y).toFixed(3), seatsFront: +sb.min.z.toFixed(3), windFront: +wb.min.z.toFixed(3), hoodBack: +hb.max.z.toFixed(3), fitted: seats.children.every((s) => s.userData.fitted?.inside) };
+});
+check('canopy open: the seats stay inside (fitted in the body, below the glass top, behind the windscreen front)', seatsIn.fitted && seatsIn.seatTop < seatsIn.glassTop - 0.05 && seatsIn.seatsFront > seatsIn.windFront, JSON.stringify(seatsIn));
 await page.evaluate(() => { demo.setView('quarter'); demo.render(0.01); });
 v = await key('d', 25);
 check('D again: the canopy slides shut, the panel says shut', v.canopy === 0 && (await page.evaluate(() => { demo.render(0.01); return document.querySelector('[data-what="doors"]').textContent; })) === 'shut');
+await canopyCam();
+await shot(`${out}/canopy-shut.png`);
+await page.evaluate(() => { demo.setView('quarter'); demo.render(0.01); });
 v = await key('c', 6);
 check('C: cowl flaps open 34 degrees', v.cowl === 1 && v.cowlDeg === 34, `${v.cowlDeg}`);
 v = await key('c', 6);
@@ -272,6 +287,37 @@ const spinner = await page.evaluate(async () => {
   return { front: +b.min.z.toFixed(3), back: +b.max.z.toFixed(3), outward: out / p.count };
 });
 check('spinner points forward from the cowl (tip ahead of z -4.25) with its faces turned outward', spinner.front < -4.25 && spinner.back <= -3.9 && spinner.outward > 0.95, JSON.stringify(spinner));
+// the AvioWeave spinner reads WHITE like the banner (not grey): sample the drawn pixels on the spinner in the nose view
+const spinPx = await page.evaluate(async () => {
+  const THREE = await import('three'), { LIVERY_PRESETS } = await import(new URL('src/index.js', location.href).href), s = demo.plane.levels.high.group.getObjectByName('spinner'), m = s.material;
+  const saved = demo.plane.livery;
+  demo.plane.setLivery({ ...saved, ...LIVERY_PRESETS[0] });   // the AvioWeave scheme (the default)
+  demo.render(0.01);
+  const c = document.getElementById('scene'), gl = c.getContext('webgl2') || c.getContext('webgl'), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+  const b = new THREE.Box3().setFromObject(s), px = new Uint8Array(4), lums = [];
+  for (const [fx, fy] of [[0.3, 0.3], [0.5, 0.3], [0.3, 0.6], [0.6, 0.55], [0.45, 0.45]]) {
+    const w = new THREE.Vector3(b.min.x + (b.max.x - b.min.x) * fx, b.min.y + (b.max.y - b.min.y) * fy, b.min.z + 0.12).project(demo.camera);
+    gl.readPixels(Math.round((w.x + 1) / 2 * W), Math.round((w.y + 1) / 2 * H), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    lums.push(Math.round(0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2]));
+  }
+  lums.sort((a, b) => a - b);
+  const out = { color: m.color.getHexString(), metalness: m.metalness, median: lums[2], lums };
+  demo.plane.setLivery(saved);
+  return out;
+});
+check('AvioWeave paint: the spinner is painted white, not metal, and draws bright (median pixel brightness over 185 of 255)', spinPx.color === 'f5f7fa' && spinPx.metalness === 0 && spinPx.median > 185, JSON.stringify(spinPx));
+// the pitot tube hangs from its mast, and the mast is fixed to the wing (no loose rod under the left wing)
+const pitot = await page.evaluate(async () => {
+  const THREE = await import('three'), g = demo.plane.levels.high.group, B = (n) => new THREE.Box3().setFromObject(g.getObjectByName(n));
+  demo.plane.group.updateMatrixWorld(true);
+  const mast = B('pitot-mast'), tube = B('pitot-tube');
+  const r = (b) => [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map((x) => +x.toFixed(3));
+  // the wing's lower skin straight above the middle of the mast: the first hit of a ray cast up from below
+  const c = mast.getCenter(new THREE.Vector3()), ray = new THREE.Raycaster(new THREE.Vector3(c.x, c.y - 1, c.z), new THREE.Vector3(0, 1, 0));
+  const hits = ray.intersectObject(g.getObjectByName('wing-left')), skin = hits.length ? hits[0].point.y : null;
+  return { mast: r(mast), tube: r(tube), skin: skin && +skin.toFixed(3), touches: mast.intersectsBox(tube), rootInWing: skin != null && mast.max.y > skin + 0.005 };
+});
+check('pitot: the tube meets its mast and the mast root goes into the left wing', pitot.touches && pitot.rootInWing && pitot.mast[4] > pitot.tube[4], JSON.stringify(pitot));
 await page.keyboard.press('Shift+Digit4'); await frames(1);
 await shot(`${out}/cabin-seats.png`);
 await key('o', 1);

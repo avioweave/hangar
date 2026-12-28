@@ -14,6 +14,7 @@ import { shimmerTexture, propDiscTexture, beamTexture, glowSprite, dimColor } fr
 import { buildCabin } from './cabin.js';
 import { mergeStill, mergeGeometries } from './lod.js';
 import { LIMITS } from './state.js';
+import { luminance } from './livery.js';
 
 const UV_WING = surfaceUV('wing'), UV_TAIL = surfaceUV('tail'), UV_FIN = surfaceUV('fin');
 
@@ -34,7 +35,7 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
   const M = {
     skin: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.05 }),
     base: std(0xffffff), baseDS: std(0xffffff, { side: THREE.DoubleSide }), primary: std(0xffffff), fin: std(0xffffff),
-    spinner: std(0xcccccc, { metalness: 0.6, roughness: 0.3 }),
+    spinner: std(0xcccccc, { metalness: 0.6, roughness: 0.3, emissive: 0x000000 }),
     // struts and hubs: light and only a little metallic (with no environment map, shiny metal looks black)
     metal: std(0xc9ced5, { metalness: 0.3, roughness: 0.38 }), dark: std(0x2a2e33, { roughness: 0.8 }),
     tire: std(0x474c53, { roughness: 0.85 }), rim: std(0xe9edf1, { roughness: 0.4, metalness: 0.15 }),
@@ -353,22 +354,40 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
   jack(0, 3.0, section(3.0).bot);
 
   // ---- pitot tube under the left wing, poking out ahead of the leading edge
-  const PS = 3.05, pitot = new THREE.Group(); pitot.name = 'pitot';
-  const ppz = wingLE(PS) + 0.3 * wingChord(PS);
-  pitot.position.set(-PS, wingSurfaceY(PS, 0.3, false), ppz); group.add(pitot);
-  const pitotMat = std(0xb9c0c8, { metalness: 0.8, roughness: 0.3, emissive: 0x000000 });
-  const mast = new THREE.BoxGeometry(0.02, 0.13, 0.1); mast.translate(0, -0.06, 0); mesh(mast, pitotMat, pitot);
-  const tubeLen = 0.3 * wingChord(PS) + 0.34;
-  const tube = new THREE.CylinderGeometry(0.016, 0.016, tubeLen, D.strutSeg); tube.rotateX(Math.PI / 2); tube.translate(0, -0.12, -tubeLen / 2 + 0.05);
-  mesh(tube, pitotMat, pitot);
-  const pitotTip = new THREE.Vector3(0, -0.12, -tubeLen + 0.05);
-  anchor('pitot', 0, -0.12, -tubeLen * 0.6, pitot);
+  const PS = 3.05, PX = 0.12, pitot = new THREE.Group(); pitot.name = 'pitot';
+  const ppz = wingLE(PS) + PX * wingChord(PS);
+  pitot.position.set(-PS, wingSurfaceY(PS, PX, false), ppz); group.add(pitot);
+  // only a little metallic: with no environment map, shiny metal renders near black and the mast vanishes, leaving
+  // the tube looking like a loose rod under the wing
+  const pitotMat = std(0xc3c9d0, { metalness: 0.25, roughness: 0.4, emissive: 0x000000 });
+  // the mast: a faired blade screwed to the skin just behind the de-ice boot (its root sinks 3 cm into the wing so no
+  // gap shows), swept forward so its foot is ahead of the leading edge: seen from above or below, the tube visibly
+  // hangs from it instead of floating
+  const PITOT_DROP = 0.1, FOOT = -(PX * wingChord(PS) + 0.02);
+  const mast = new THREE.BoxGeometry(1, 1, 1); {
+    const mp = mast.attributes.position;
+    for (let i = 0; i < mp.count; i++) {
+      const top = mp.getY(i) > 0, x = mp.getX(i), z = mp.getZ(i);
+      // 18 cm chord and 3 cm thick at the root, 7 cm by 2 cm at the foot
+      mp.setXYZ(i, x * (top ? 0.03 : 0.02), top ? 0.03 : -PITOT_DROP, top ? z * 0.18 : FOOT + 0.02 + z * 0.07);
+    }
+    mast.computeVertexNormals();
+  }
+  mesh(mast, pitotMat, pitot, 'pitot-mast');
+  // the tube: from the mast's foot forward about 20 cm past the leading edge, a slightly fatter head at the front
+  const tubeLen = 0.26, tubeBack = FOOT + 0.05;
+  const tube = new THREE.CylinderGeometry(0.017, 0.017, tubeLen, D.strutSeg); tube.rotateX(Math.PI / 2); tube.translate(0, -PITOT_DROP, tubeBack - tubeLen / 2);
+  mesh(tube, pitotMat, pitot, 'pitot-tube');
+  const head = new THREE.CylinderGeometry(0.018, 0.021, 0.07, D.strutSeg); head.rotateX(Math.PI / 2); head.translate(0, -PITOT_DROP, tubeBack - tubeLen + 0.03);
+  mesh(head, pitotMat, pitot, 'pitot-head');
+  const pitotTip = new THREE.Vector3(0, -PITOT_DROP, tubeBack - tubeLen);
+  anchor('pitot', 0, -PITOT_DROP, tubeBack - tubeLen * 0.6, pitot);
   let shimmer = null;
   if (D.shimmer) {
     shimmer = new THREE.Sprite(new THREE.SpriteMaterial({ map: shimmerTexture(), transparent: true, depthWrite: false, opacity: 0.9, toneMapped: false }));
-    shimmer.scale.set(0.3, 0.42, 1); shimmer.position.set(0, -0.02, -tubeLen * 0.55); shimmer.visible = false; pitot.add(shimmer);
+    shimmer.scale.set(0.3, 0.42, 1); shimmer.position.set(0, -PITOT_DROP + 0.1, tubeBack - tubeLen * 0.55); shimmer.visible = false; pitot.add(shimmer);
   }
-  const pitotGlow = glowSprite(0xff7a2a, 0.5); pitotGlow.position.copy(pitotTip).add(new THREE.Vector3(0, 0, 0.12)); pitot.add(pitotGlow);
+  const pitotGlow = glowSprite(0xff7a2a, 0.5); pitotGlow.position.copy(pitotTip).add(new THREE.Vector3(0, 0, 0.06)); pitot.add(pitotGlow);
 
   // ---- outside lights: a lens that's always there, a glow sprite when lit
   const LAMP = {};
@@ -431,8 +450,13 @@ export function buildDetailed(D, { trimTabColor = null } = {}) {
     M.base.color.setHex(livery.colors.base); M.baseDS.color.setHex(livery.colors.base);
     M.primary.color.setHex(pc.wingtips);
     M.fin.color.setHex(pc.fin);
-    if (pc.spinner == null) { M.spinner.color.setHex(0xd4d8dc); M.spinner.metalness = 0.35; M.spinner.roughness = 0.3; }   // polished, but light without an environment map
-    else { M.spinner.color.setHex(pc.spinner); M.spinner.metalness = 0.1; M.spinner.roughness = 0.45; }
+    if (pc.spinner == null) { M.spinner.color.setHex(0xd4d8dc); M.spinner.metalness = 0.35; M.spinner.roughness = 0.3; M.spinner.emissiveIntensity = 0; }   // polished, but light without an environment map
+    else {
+      // painted: a glossy finish (no metal, which goes grey without an environment map). A light paint gets a faint
+      // self-light so it reads as white like the banner's spinner even under the dim hangar lights.
+      M.spinner.color.setHex(pc.spinner); M.spinner.metalness = 0; M.spinner.roughness = 0.24;
+      M.spinner.emissive.setHex(pc.spinner); M.spinner.emissiveIntensity = luminance(pc.spinner) > 0.8 ? 0.22 : 0;
+    }
     for (const m of marks) { m.material.map = marksTex; m.material.needsUpdate = true; }
   }
 

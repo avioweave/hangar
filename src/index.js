@@ -8,7 +8,7 @@
 import { buildNeedle } from './models/needle/needle.js';
 import { MODES } from './models/needle/state.js';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 
 /**
  * Every model in the hangar: id -> { name, kind, description, modes, build(options) }. More vehicle types may come
