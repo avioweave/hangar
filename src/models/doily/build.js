@@ -1,11 +1,11 @@
 // build.js - one level of detail of Doily (made-up fun): the lens hull with the ramp hatch cut in it, the spinning rim
 // band with sixteen light pods, the glyph marquee, the clear dome on its gasket, the underside emitter and trim ring,
 // three telescoping legs with pads, the boarding ramp with its extension, and at high detail the round cabin (floor,
-// wall, ceiling, the glyph console, five seats, a cabin light), a simple placeholder pilot and the guests aboard.
+// wall, ceiling, four guest seats, a cabin light, the raised flight deck with the pilot seat and the glyph console), a simple placeholder pilot and the guests aboard.
 // Effects on every level: the tractor beam with drifting motes, the cloak shimmer, the entry heat front and plasma
 // trail, the weather-balloon disguise. Returns { group, body, pose(p), setLivery(l, tex), setWalkers(list), ... }.
 import * as THREE from 'three';
-import { HULL, RIM, DOME, CABIN, RAMP, LEGS, SEAT, SEATS, CONSOLE, BOTTOM_Y, lowerY, upperY, legFrame, rampPose, facing } from './shape.js';
+import { HULL, RIM, DOME, CABIN, RAMP, LEGS, SEAT, SEATS, CONSOLE, DECK, PILOT_SEAT, LADDER, BOTTOM_Y, lowerY, upperY, legFrame, rampPose, facing } from './shape.js';
 import { glowSprite } from '../needle/textures.js';
 import { mergeStill, mergeGeometries } from '../needle/lod.js';
 import { field, seamAt, smooth, fastener, grain, packField, detailUniforms, addDetailShader, ensureDetailUv, slotTexture, surfaceDetailSwitch } from '../../common/surface-detail.js';
@@ -170,9 +170,10 @@ function makeAlien(seg = 12) {
     upper.position.y = sit ? 0 : 0.46;
     for (const L of legs) {
       if (sit) {
+        // (0.9.4) the pilot seat is a low bucket on the flight deck: thighs forward, shins angled down to the deck
         L.thigh.rotation.set(Math.PI / 2, 0, 0); L.thigh.position.set(0, 0, -0.13);
         L.knee.rotation.set(0, 0, 0); L.knee.position.set(0, 0, -0.26);
-        L.shin.rotation.set(0, 0, 0); L.shin.position.set(0, -0.17, -0.27); L.boot.position.set(0, -0.36, -0.31);
+        L.shin.rotation.set(0.9, 0, 0); L.shin.position.set(0, -0.03, -0.31); L.boot.position.set(0, -0.06, -0.38);
       } else {
         L.thigh.rotation.set(0, 0, 0); L.thigh.position.set(0, 0.36, 0); L.knee.rotation.set(Math.PI / 2, 0, 0); L.knee.position.set(0, 0.24, 0);
         L.shin.rotation.set(0, 0, 0); L.shin.position.set(0, 0.13, 0); L.boot.position.set(0, 0.035, -0.03);
@@ -364,24 +365,57 @@ export function buildDoilyLevel(D, { detailShared, externalPilot = null } = {}) 
     const ceil = mesh(new THREE.RingGeometry(C.collarR, C.r, 72), M.ceiling, saucer, 'cabin-ceiling'); ceil.rotation.x = Math.PI / 2; ceil.position.y = C.ceiling;
     const collar = mesh(new THREE.CylinderGeometry(C.collarR, C.collarR, DOME.baseY - C.ceiling + 0.02, 48, 1, true), M.wall, saucer, 'cabin-collar'); collar.position.y = (C.ceiling + DOME.baseY) / 2;
     const lamp = mesh(new THREE.TorusGeometry(2.9, 0.03, 6, 64), M.lamp, saucer, 'cabin-lamp'); lamp.rotation.x = Math.PI / 2; lamp.position.y = C.ceiling - 0.03;
-    // the console: a curved desk in front of the pilot, the glyph screen on top, a few glowing buttons, an orange edge
-    const sh = new THREE.Shape(), K = CONSOLE, n = 16;
-    for (let k = 0; k <= n; k++) { const a = -K.half + (2 * K.half * k) / n; sh[k ? 'lineTo' : 'moveTo'](K.r1 * Math.sin(a), K.r1 * Math.cos(a)); }
-    for (let k = n; k >= 0; k--) { const a = -K.half + (2 * K.half * k) / n; sh.lineTo(K.r0 * Math.sin(a), K.r0 * Math.cos(a)); }
-    const cg = new THREE.ExtrudeGeometry(sh, { depth: K.top - C.floor, bevelEnabled: false, curveSegments: 1 }); cg.rotateX(-Math.PI / 2);
-    mesh(cg, M.console, saucer, 'console').position.y = C.floor;
-    const edge = mesh(new THREE.TorusGeometry(K.r0, 0.022, 5, 24, 2 * K.half), M.consoleTrim, saucer, 'console-edge'); edge.rotation.set(Math.PI / 2, 0, Math.PI / 2 + K.half); edge.position.y = K.top;
-    const scr = mesh(new THREE.PlaneGeometry(1.5, 0.47), M.screen, saucer, 'glyph-screen'); scr.position.set(0, K.top + 0.2, -(K.r0 + K.r1) / 2 - 0.05); scr.rotation.x = -0.55;
-    const bez = mesh(new THREE.BoxGeometry(1.6, 0.56, 0.04), M.console, saucer, 'glyph-screen-bezel'); bez.position.copy(scr.position).add(V(0, -0.012, -0.03)); bez.rotation.x = -0.55;
-    for (let k = 0; k < 6; k++) { const b = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 10), k % 2 ? M.button2 : M.button, saucer, 'console-button'); const a = -0.3 + k * 0.12; b.position.set((K.r0 + 0.18) * Math.sin(a), K.top + 0.01, -(K.r0 + 0.18) * Math.cos(a)); }
-    // seats: a cushion, a back and a pedestal, turned to their yaw
-    for (const s of SEATS) {
+    // guest seats: a cushion, a back and a pedestal, turned to their yaw
+    for (const s of SEATS.slice(1)) {
       const sg = new THREE.Group(); sg.name = `seat-${s.id}`; sg.position.set(s.at[0], C.floor, s.at[2]); sg.rotation.y = -s.yaw * Math.PI / 180; saucer.add(sg);
       mesh(new THREE.CylinderGeometry(0.08, 0.16, SEAT.h - 0.12, 12), M.steel, sg, 'seat-pedestal').position.y = (SEAT.h - 0.12) / 2;
       const cush = mesh(new THREE.BoxGeometry(SEAT.w, 0.12, SEAT.d), M.seat, sg, 'seat-cushion'); cush.position.y = SEAT.h - 0.06;
       const back = mesh(new THREE.BoxGeometry(SEAT.w, SEAT.back, 0.1), M.seat, sg, 'seat-back'); back.position.set(0, SEAT.h + SEAT.back / 2, SEAT.d / 2 + 0.02); back.rotation.x = -0.12;
       const pip = mesh(new THREE.BoxGeometry(SEAT.w + 0.01, 0.03, 0.11), M.consoleTrim, sg, 'seat-trim'); pip.position.set(0, SEAT.h + SEAT.back - 0.02, SEAT.d / 2 + 0.06);
       sg.updateMatrixWorld(true); for (const c of [...sg.children]) saucer.attach(c); saucer.remove(sg);   // (still parts: merged below)
+    }
+    // (0.9.4) the raised flight deck in the dome: a round deck on a flared pedestal, an orange edge, a ladder at the back
+    {
+      const D2 = DECK, top = D2.y, under = top - D2.thick;
+      const deck = mesh(new THREE.CylinderGeometry(D2.r, D2.r - 0.04, D2.thick, 48), M.floor, saucer, 'deck'); deck.position.set(D2.x, top - D2.thick / 2, D2.z);
+      const edge = mesh(new THREE.TorusGeometry(D2.r - 0.005, 0.02, 5, 48), M.consoleTrim, saucer, 'deck-edge'); edge.rotation.x = Math.PI / 2; edge.position.set(D2.x, top - 0.015, D2.z);
+      const colH = under - C.floor - 0.3;
+      const col = mesh(new THREE.CylinderGeometry(D2.column * 0.62, D2.column * 0.7, colH, 24), M.console, saucer, 'deck-pedestal'); col.position.set(D2.x, C.floor + 0.3 + colH / 2, D2.z);
+      const foot = mesh(new THREE.CylinderGeometry(D2.column * 0.7, D2.column, 0.3, 24), M.console, saucer, 'deck-pedestal-foot'); foot.position.set(D2.x, C.floor + 0.15, D2.z);
+      const flare = mesh(new THREE.CylinderGeometry(D2.r * 0.8, D2.column * 0.62, 0.32, 32), M.console, saucer, 'deck-pedestal-flare'); flare.position.set(D2.x, under - 0.16, D2.z);
+      const band = mesh(new THREE.TorusGeometry(D2.column * 0.66, 0.018, 5, 24), M.consoleTrim, saucer, 'deck-pedestal-band'); band.rotation.x = Math.PI / 2; band.position.set(D2.x, C.floor + 1.1, D2.z);
+      // the ladder: two rails from the floor to grab hoops over the deck, a rung every 30 cm
+      const L2 = LADDER, railH = L2.top - C.floor;
+      for (const sx of [-1, 1]) { const r = mesh(new THREE.CylinderGeometry(0.022, 0.022, railH, 8), M.metal, saucer, 'ladder-rail'); r.position.set(sx * L2.halfW, C.floor + railH / 2, L2.z); }
+      const hoop = mesh(new THREE.TorusGeometry(L2.halfW, 0.022, 6, 16, Math.PI), M.metal, saucer, 'ladder-hoop'); hoop.position.set(0, L2.top, L2.z);
+      for (let y = C.floor + 0.3; y < top - 0.05; y += 0.3) { const rg = mesh(new THREE.CylinderGeometry(0.016, 0.016, L2.halfW * 2, 6), M.metal, saucer, 'ladder-rung'); rg.rotation.z = Math.PI / 2; rg.position.set(0, y, L2.z); }
+    }
+    // the glyph console: an arc desk on the deck in front of the pilot, the glyph screen set in its top, glowing
+    // buttons, an orange edge. It stays below the pilot's chin so the head shows from outside.
+    {
+      const sh = new THREE.Shape(), K = CONSOLE, n = 16;
+      for (let k = 0; k <= n; k++) { const a = -K.half + (2 * K.half * k) / n; sh[k ? 'lineTo' : 'moveTo'](K.cx + K.r1 * Math.sin(a), -K.cz + K.r1 * Math.cos(a)); }
+      for (let k = n; k >= 0; k--) { const a = -K.half + (2 * K.half * k) / n; sh.lineTo(K.cx + K.r0 * Math.sin(a), -K.cz + K.r0 * Math.cos(a)); }
+      const cg = new THREE.ExtrudeGeometry(sh, { depth: K.top - K.deck, bevelEnabled: false, curveSegments: 1 }); cg.rotateX(-Math.PI / 2);
+      mesh(cg, M.console, saucer, 'console').position.y = K.deck;
+      const edge = mesh(new THREE.TorusGeometry(K.r0, 0.016, 5, 24, 2 * K.half), M.consoleTrim, saucer, 'console-edge'); edge.rotation.set(Math.PI / 2, 0, Math.PI / 2 + K.half); edge.position.set(K.cx, K.top, K.cz);
+      const rm = (K.r0 + K.r1) / 2 + 0.04, tilt = -Math.PI / 2 + 0.55;   // tipped back toward the pilot
+      const scr = mesh(new THREE.PlaneGeometry(0.6, 0.19), M.screen, saucer, 'glyph-screen'); scr.position.set(K.cx, K.top + 0.06, K.cz - rm); scr.rotation.x = tilt;
+      const bez = mesh(new THREE.BoxGeometry(0.66, 0.24, 0.03), M.console, saucer, 'glyph-screen-bezel'); bez.position.copy(scr.position).add(V(0, -0.012, -0.012)); bez.rotation.x = tilt;
+      for (let k = 0; k < 6; k++) { const b = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.014, 10), k % 2 ? M.button2 : M.button, saucer, 'console-button'); const a = -0.5 + k * 0.2; b.position.set(K.cx + (K.r0 + 0.07) * Math.sin(a), K.top + 0.007, K.cz - (K.r0 + 0.07) * Math.cos(a)); }
+    }
+    // the pilot seat: a low perch for the Saucer Academy alien (0.91 m) on a short base on the deck, a backrest under its head
+    {
+      const P = PILOT_SEAT, s0 = SEATS[0], sg = new THREE.Group(); sg.name = 'seat-pilot'; sg.position.set(s0.at[0], DECK.y, s0.at[2]); saucer.add(sg);
+      const zc = (P.front + P.rear) / 2;
+      mesh(new THREE.CylinderGeometry(0.07, 0.12, P.h - 0.05, 12), M.steel, sg, 'seat-pedestal').position.set(0, (P.h - 0.05) / 2, zc);
+      const cush = mesh(new THREE.CylinderGeometry(P.d / 2, P.d / 2, 0.05, 20), M.seat, sg, 'seat-cushion'); cush.scale.set(P.w / P.d, 1, 1); cush.position.set(0, P.h - 0.025, zc);
+      const back = mesh(new THREE.BoxGeometry(P.w * 0.9, P.back, 0.05), M.seat, sg, 'seat-back'); back.position.set(0, P.h + P.back / 2 - 0.02, P.rear + 0.03); back.rotation.x = -0.1;
+      const strut = mesh(new THREE.BoxGeometry(0.06, P.h, 0.04), M.steel, sg, 'seat-strut'); strut.position.set(0, P.h / 2, P.rear + 0.03);
+      const pip = mesh(new THREE.BoxGeometry(P.w * 0.9 + 0.01, 0.025, 0.06), M.consoleTrim, sg, 'seat-trim'); pip.position.set(0, P.h + P.back - 0.03, P.rear + 0.035);
+      sg.updateMatrixWorld(true); for (const c of [...sg.children]) saucer.attach(c); saucer.remove(sg);
+      // a soft green glow from the screen onto the pilot's face (the dome reads as occupied at night too)
+      const gl = new THREE.PointLight(ALIEN.glow, 1.2, 1.6, 1.5); gl.position.set(CONSOLE.cx, CONSOLE.top + 0.25, CONSOLE.cz - 0.55); gl.name = 'console-glow'; saucer.add(gl);
     }
     const cl = new THREE.PointLight(0xfff1d8, 3, 8, 1.5); cl.position.set(0, C.ceiling - 0.4, 0); cl.name = 'cabin-light'; saucer.add(cl);
   }
@@ -489,7 +523,8 @@ export function buildDoilyLevel(D, { detailShared, externalPilot = null } = {}) 
     const mats = o.isMesh ? [].concat(o.material) : [];   // (pod glows fade in pose)
     for (const m of mats) if (m && !fade.some((f) => f.m === m)) fade.push({ m, opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite, sprite: !!o.isSprite });
   });
-  if (pilotFig && !externalPilot) pilotFig.traverse((o) => { if (o.isMesh && !fade.some((f) => f.m === o.material)) fade.push({ m: o.material, opacity: 1, transparent: false, depthWrite: true }); });
+  // the pilot fades with the saucer (0.9.4: the app's own character too, or it sat in mid-air under a cloak)
+  if (pilotFig) pilotFig.traverse((o) => { if (!o.isMesh) return; for (const m of [].concat(o.material)) if (m && !fade.some((f) => f.m === m)) fade.push({ m, opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite }); });
   let cloakShown = 0;
   function applyCloak(level) {
     const vis = 1 - 0.97 * level;

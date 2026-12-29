@@ -12,7 +12,7 @@ export const HULL = {
   rimY: 3.0,          // the rim's height with the legs down
   lowerDepth: 1.0,    // the underside bulges 1 m below the rim (its center 2 m over the ground)
   upperH: 1.8,        // the top bulges 1.8 m above the rim
-  topR: 2.15,         // the top hull ends here; the dome sits over it
+  topR: 2.35,         // the top hull ends here; the dome sits over it (0.9.4: wider, so the glass starts lower)
   emitterR: 0.72,     // the central underside emitter (the tractor beam comes out of it)
 };
 export const RIM = { r0: 5.32, r1: 5.68, y0: 2.8, y1: 3.2, pods: 16 };   // the rim band (it can spin) and its light pods
@@ -22,14 +22,15 @@ export const lowerY = (r) => HULL.rimY - HULL.lowerDepth * Math.sqrt(Math.max(0,
 export const upperY = (r) => HULL.rimY + HULL.upperH * Math.sqrt(Math.max(0, 1 - (r / HULL.radius) ** 2));
 export const BOTTOM_Y = lowerY(0);   // 2.0 m: people (1.75 m) walk under the middle standing up
 
-// the dome: a clear spherical cap on a dark gasket ring
+// the dome: a clear spherical cap on a dark gasket ring (0.9.4: 4.9 m across and 1.5 m tall, was 4.5 x 1.45, so its
+// near edge sits farther from the raised pilot and the head and antennae show through the glass from a 3/4 view)
 export const DOME = (() => {
-  const a = 2.25, h = 1.45, baseY = upperY(a), rho = (a * a + h * h) / (2 * h);
+  const a = 2.45, h = 1.5, baseY = upperY(a), rho = (a * a + h * h) / (2 * h);
   return { baseR: a, height: h, baseY, sphereR: rho, centerY: baseY + h - rho, topY: baseY + h };
 })();
 
 // the round cabin (high detail only): a floor, a wall, a ceiling ring under the dome
-export const CABIN = { r: 3.6, floor: 2.3, ceiling: 4.3, collarR: 2.15 };
+export const CABIN = { r: 3.6, floor: 2.3, ceiling: 4.3, collarR: 2.35 };
 CABIN.height = CABIN.ceiling - CABIN.floor;
 
 // the boarding ramp: a panel in the floor (and underside), hinged at its outer edge; its inner end swings down under
@@ -69,20 +70,44 @@ export function legFrame(i) {
 /** The lowest point of the pads (model frame, body not lifted) for legs 0 (up) .. 1 (down). */
 export const padBottom = (legs) => LEGS.travel * (1 - Math.min(1, Math.max(0, legs)));
 
-// inside: the pilot at the glyph console (front), four guest seats round the sides (seats as data, walk.js format)
-export const SEAT = { w: 0.56, d: 0.56, h: 0.45, back: 0.75 };
-export const CONSOLE = { x0: -1.36, x1: 1.36, z0: -3.32, z1: -2.22, top: CABIN.floor + 0.86, r0: 2.45, r1: 3.3, half: 0.42 };
+// inside: four guest seats round the sides of the cabin and the pilot up in the dome (seats as data, walk.js format).
+// 0.9.4: the pilot sat on the cabin floor, 1.9 m under the dome's rim, so from outside the dome looked empty. Now the
+// pilot sits on a raised flight deck: a round deck on a pedestal in the middle of the collar, reached by a ladder at its
+// back, with the glyph console on it. The pilot's head and antennae are in the glass, as in the course art.
+export const SEAT = { w: 0.56, d: 0.56, h: 0.45, back: 0.75 };   // a guest seat (people up to 1.9 m)
+/** The raised flight deck: a disc (center x, z, radius r, top y, thickness) on a pedestal column, ladder at the back. */
+export const DECK = { x: 0, z: -1.15, r: 0.92, y: 4.33, thick: 0.1, column: 0.4 };
+/** The pilot seat, sized for the Saucer Academy alien (a 0.91 m chibi; avioweave-people 0.1.0's sit clip): a low
+ *  perch on the deck. Its legs drop from just in front of the seat contact (the origin) and its big head reaches back
+ *  over the seat, so the cushion runs from 4.5 cm in front of the origin to 12.5 cm behind it and the backrest stops
+ *  under the head (0.3 m). front/rear: cushion edges along z from seatMount (-z forward). */
+export const PILOT_SEAT = { w: 0.4, h: 0.12, back: 0.3, z: -0.95, front: -0.045, rear: 0.125 };
+PILOT_SEAT.d = PILOT_SEAT.rear - PILOT_SEAT.front;
+/** The glyph console: an arc desk on the deck round the pilot seat (radii from the seat, half angle, top). */
+export const CONSOLE = (() => {
+  const K = { r0: 0.5, r1: 0.86, half: 0.62, top: DECK.y + 0.3, cx: 0, cz: PILOT_SEAT.z, deck: DECK.y };
+  K.x0 = K.cx - K.r1 * Math.sin(K.half); K.x1 = -K.x0; K.z0 = K.cz - K.r1; K.z1 = K.cz - K.r0 * Math.cos(K.half);
+  return K;
+})();
+/** Is a point (model frame) inside the console's arc desk? (for the pilot clearance checks) */
+export function inConsole(x, y, z, pad = 0) {
+  const K = CONSOLE, dx = x - K.cx, dz = K.cz - z, r = Math.hypot(dx, dz), a = Math.atan2(dx, dz);
+  return y > K.deck - pad && y < K.top + pad && r > K.r0 - pad && r < K.r1 + pad && Math.abs(a) < K.half + pad / Math.max(r, 0.1);
+}
+/** The ladder up to the deck (x half-width, z, from the cabin floor to the deck). */
+export const LADDER = { halfW: 0.22, z: DECK.z + DECK.r + 0.03, top: DECK.y + 0.55 };
 export const SEATS = [
-  { id: 'pilot', role: 'pilot', x: 0, z: -1.75, yaw: 0, standAt: [0.62, -1.55] },
+  { id: 'pilot', role: 'pilot', x: 0, z: PILOT_SEAT.z, y: DECK.y + PILOT_SEAT.h, yaw: 0, standAt: [0, LADDER.z + 0.36] },
   { id: 'g1', role: 'passenger', x: -2.65, z: -0.7, yaw: 90, standAt: [-1.95, -0.7] },
   { id: 'g2', role: 'passenger', x: 2.65, z: -0.7, yaw: 270, standAt: [1.95, -0.7] },
   { id: 'g3', role: 'passenger', x: -2.65, z: 0.85, yaw: 90, standAt: [-1.95, 0.85] },
   { id: 'g4', role: 'passenger', x: 2.65, z: 0.85, yaw: 270, standAt: [1.95, 0.85] },
-].map((s) => ({ id: s.id, role: s.role, pose: 'seated', at: [s.x, CABIN.floor + SEAT.h, s.z], yaw: s.yaw, standAt: s.standAt }));
+].map((s) => ({ id: s.id, role: s.role, pose: 'seated', at: [s.x, s.y ?? CABIN.floor + SEAT.h, s.z], yaw: s.yaw, standAt: s.standAt }));
 /** The direction a seat faces (unit x, z) from its yaw (walk.js: yaw 0 faces -z). */
 export const facing = (yaw) => [Math.sin((yaw * Math.PI) / 180), -Math.cos((yaw * Math.PI) / 180)];
 /** A seat's solid box (cushion and back) for the walk system. */
 export function seatBox(s) {
+  if (s.role === 'pilot') { const P = PILOT_SEAT, [x, y, z] = s.at; return { id: `seat-${s.id}`, min: [x - P.w / 2, DECK.y, z + P.front], max: [x + P.w / 2, y + P.back, z + P.rear + 0.07] }; }
   const [x, , z] = s.at, [fx, fz] = facing(s.yaw), h = 0.36, bx = x - fx * 0.06, bz = z - fz * 0.06;
   return { id: `seat-${s.id}`, min: [bx - h, CABIN.floor, bz - h], max: [bx + h, CABIN.floor + SEAT.h + SEAT.back, bz + h] };
 }
@@ -125,7 +150,10 @@ export function walkSpaceDef({ ramp = 0, ground = true } = {}) {
     floors,
     solids: [
       ...SEATS.map(seatBox),
-      { id: 'console', min: [CONSOLE.x0, C.floor, CONSOLE.z0], max: [CONSOLE.x1, CONSOLE.top, CONSOLE.z1] },
+      { id: 'console', min: [CONSOLE.x0, DECK.y, CONSOLE.z0], max: [CONSOLE.x1, CONSOLE.top, CONSOLE.z1] },
+      // the flight deck's pedestal (floor to deck) and its ladder; the deck itself is over head height (4.08 m)
+      { id: 'flight-deck', min: [DECK.x - DECK.column - 0.05, C.floor, DECK.z - DECK.column - 0.05], max: [DECK.x + DECK.column + 0.05, DECK.y, DECK.z + DECK.column + 0.05] },
+      { id: 'deck-ladder', min: [-LADDER.halfW - 0.06, C.floor, LADDER.z - 0.06], max: [LADDER.halfW + 0.06, DECK.y, LADDER.z + 0.06] },
       ...legSolids,
     ],
     doors: [{ id: 'ramp', min: [-R.halfW, C.floor - 0.25, R.z0], max: [R.halfW, C.floor - 0.05, R.z1], open: ramp }],

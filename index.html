@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AvioWeave Hangar demo</title>
 <link rel="stylesheet" href="demo/style.css">
-<script type="importmap">{ "imports": { "three": "./demo/vendor/three.module.min.js" } }</script>
+<script type="importmap">{ "imports": { "three": "./demo/vendor/three.module.min.js", "three/addons/": "./demo/vendor/addons/" } }</script>
 </head>
 <body>
 <header>
@@ -48,6 +48,7 @@
         <button type="button" id="walkBtn" title="Walk around inside the gondola (I); the arrows walk, E sits, D opens the door" hidden>Walk inside</button>
         <button type="button" id="photoBtn" title="Take the classic blurry photo of the view (F)" hidden>Blurry photo</button>
         <label title="Hide the pilot to seat your own character (seatMount, handleLeft, handleRight, footBar)"><input type="checkbox" id="showPilot" checked> Show pilot</label>
+        <label id="alienLabel" title="Seat the rigged Saucer Academy alien (AvioWeave People 0.1.0, vendored) instead of the placeholder; loads when ticked" hidden><input type="checkbox" id="academyPilot"> <span id="alienText">Academy alien pilot</span></label>
       </div>
     </section>
     <section class="paint">
