@@ -32,7 +32,7 @@ export {
   invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
   thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
 } from './common/livery-catalog.js';
-export const VERSION = '0.10.0';
+export const VERSION = '0.10.1';
 export { SCHEME_FORMAT, SCHEME_VERSION, SchemeError, parseColorText, colorHex, schemeOf, schemeToString, schemeToJson, parseScheme, applyScheme, schemeToParam, schemeFromUrl } from './common/scheme.js';
 export { findPreset } from './common/paint.js';
 
@@ -40,7 +40,7 @@ export { NEEDLE_PAINT } from './models/needle/paint-decl.js';
 import { NEEDLE_PAINT } from './models/needle/paint-decl.js';
 
 /**
- * Every model in the hangar: id -> { name, kind, description, modes, paint, build(options) }. The shared contract
+ * Every model in the hangar: id -> { name, kind, type, description, modes, paint, build(options) }. The shared contract
  * every model follows:
  *   build({ registration, pattern, second (Needle: wingPattern), colors, mode, level, levels, ... }) -> { group,
  *     update(state, dt), view, setMode('sim' | 'demo'), mode, setLevel(level), lodStats(), setLivery(livery),
@@ -54,6 +54,7 @@ export const MODELS = {
   needle: {
     name: 'Needle',
     kind: 'airplane',
+    type: 'low-wing retractable trainer',   // the one-line type on the README picture card
     aircraftType: 'airplane',   // the AvioWeave Liveries type (catalog types.airplane)
     modes: MODES,
     description: 'A generic low-wing single-engine trainer with retractable tricycle landing gear.',
@@ -63,6 +64,7 @@ export const MODELS = {
   spindle: {
     name: 'Spindle',
     kind: 'airplane',
+    type: 'high-wing trainer',   // the one-line type on the README picture card
     aircraftType: 'airplane',   // (0.10.0) an airplane, but AvioWeave Liveries' airplane designs fit Needle's UV islands only (yet)
     modes: MODES,
     description: 'A generic four-seat high-wing trainer: a strut-braced wing over the cabin, fixed tricycle landing gear with wheel fairings, a cabin door on each side, flaps, ailerons, elevator with a trim tab, rudder and a steerable nose wheel.',
@@ -72,6 +74,7 @@ export const MODELS = {
   whorl: {
     name: 'Whorl',
     kind: 'helicopter',
+    type: 'light helicopter',   // the one-line type on the README picture card
     aircraftType: 'helicopter',   // the AvioWeave Liveries type (catalog types.helicopter)
     modes: MODES,
     description: 'A generic light single-engine helicopter: three-blade main rotor, tail rotor, skids, hinged and sliding doors, a steerable searchlight.',
@@ -81,6 +84,7 @@ export const MODELS = {
   bobbin: {
     name: 'Bobbin',
     kind: 'paraglider',
+    type: 'paraglider',   // the one-line type on the README picture card
     aircraftType: 'paraglider',   // the AvioWeave Liveries type (catalog types.paraglider)
     modes: MODES,
     description: 'A generic paraglider: an arched ram-air canopy with open cells, cascading lines, a pilot in a pod harness and an optional paramotor with a round cage.',
@@ -90,6 +94,7 @@ export const MODELS = {
   tatting: {
     name: 'Tatting',
     kind: 'trike',
+    type: 'weight-shift ultralight trike',   // the one-line type on the README picture card
     aircraftType: null,   // no AvioWeave Liveries type for weight-shift wings yet
     modes: MODES,
     variants: ['trike', 'hangglider', 'cart'],
@@ -100,6 +105,7 @@ export const MODELS = {
   skein: {
     name: 'Skein',
     kind: 'balloon',
+    type: 'hot-air balloon',   // the one-line type on the README picture card
     aircraftType: 'balloon',   // the AvioWeave Liveries type (catalog types.balloon)
     modes: MODES,
     description: 'A generic hot-air balloon of about 2,550 m3: sixteen gores with load tapes, a parachute vent and turning vents, a double burner with flames and pilot lights, a wicker basket with a pilot and up to three passengers.',
@@ -109,6 +115,7 @@ export const MODELS = {
   darner: {
     name: 'Darner',
     kind: 'blimp',
+    type: 'light passenger blimp',   // the one-line type on the README picture card
     aircraftType: 'blimp',   // (0.9.2) AvioWeave Fleet blimp liveries: envelope, gondola and blimpFin
     modes: MODES,
     walkable: true,       // the gondola has a walk space (walkSpace(), walkers, sit / stand, eyeMatrix)
@@ -119,6 +126,7 @@ export const MODELS = {
   doily: {
     name: 'Doily',
     kind: 'saucer',
+    type: 'made-up flying saucer',   // the one-line type on the README picture card
     aircraftType: null,   // (0.9.0) made-up fun: no AvioWeave Liveries type
     madeUp: true,         // a pretend flying saucer for the bonus saucer courses, not a real aircraft
     modes: MODES,
