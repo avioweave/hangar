@@ -19,6 +19,10 @@
   <figure class="view" id="view">
     <canvas id="scene" tabindex="0" aria-label="3D view of the Needle airplane model"></canvas>
     <p class="nogl" hidden>This browser can't draw 3D (no WebGL), so the model can't be shown.</p>
+    <div class="photo" id="photoBox" hidden>
+      <img id="photoImg" alt="A blurry photo of the saucer (made-up fun)">
+      <p>Made-up fun: the classic blurry saucer photo. <a id="photoSave" download="blurry-saucer.jpg">Save</a> <button type="button" id="photoClose">Close</button></p>
+    </div>
   </figure>
   <aside class="side">
     <section class="modebox">
@@ -42,6 +46,7 @@
         <span class="phase" id="launchPhase" role="status">flying</span>
         <span class="bar" title="How far the takeoff or landing has got"><span class="fill" id="launchFill"></span></span>
         <button type="button" id="walkBtn" title="Walk around inside the gondola (I); the arrows walk, E sits, D opens the door" hidden>Walk inside</button>
+        <button type="button" id="photoBtn" title="Take the classic blurry photo of the view (F)" hidden>Blurry photo</button>
         <label title="Hide the pilot to seat your own character (seatMount, handleLeft, handleRight, footBar)"><input type="checkbox" id="showPilot" checked> Show pilot</label>
       </div>
     </section>

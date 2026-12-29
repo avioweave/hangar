@@ -1,12 +1,13 @@
 // main.js - the AvioWeave Hangar demo: one model in a hangar, picked from the Model list and driven only by the
 // the keyboard (keys.js), with a Sim / Demo mode switch, an indicator bar, paint pickers, a livery picker (liveries.js:
 // designs loaded live from the AvioWeave Liveries site) and a level-of-detail panel beside the view. Not wired to any
-// hardware. #whorl, #bobbin, #tatting, #skein or #darner in the address opens that model. Darner (0.8.0) has a walk
+// hardware. #whorl, #bobbin, #tatting, #skein, #darner or #doily in the address opens that model. Darner (0.8.0) has a walk
 // mode: I (or Walk inside) puts the camera at a walker's eyes in the gondola; the arrows walk, E sits, D opens the door.
 // Test hooks: window.demo = { plane, model, setModel(id), state, render(dt), stop(), start(), camera, orbit, target,
 // setDistance(m), setView(name), stats() }.
 import * as THREE from 'three';
-import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isValidRegistration, VERSION, parseColorText, colorHex, schemeOf, schemeToString, parseScheme, schemeToParam, schemeFromUrl, restFlight, stepFlight, pilotBalloon, flightPhase, restBlimpFlight, stepBlimpFlight, cruise, blimpPhase } from '../src/index.js';
+import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isValidRegistration, VERSION, parseColorText, colorHex, schemeOf, schemeToString, parseScheme, schemeToParam, schemeFromUrl, restFlight, stepFlight, pilotBalloon, flightPhase, restBlimpFlight, stepBlimpFlight, cruise, blimpPhase,
+  LIGHT_PATTERNS, GLYPH_PHRASES, CROP_PATTERNS, CROP_PATTERN_IDS, buildCow, buildCropCircle, buildLandingPad, blurryPhoto, stepSaucerFlight, restSaucerFlight, tiltOf, hoverPhase } from '../src/index.js';
 import { initLiveries } from './liveries.js';
 import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, LOOK_HINTS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, barControlsFrom, balloonControlsFrom, blimpControlsFrom, walkInputFrom, TATTING_VARIANTS, VARIANT_LABELS, POWERED_VARIANTS, FLAP_NOTCHES } from './keys.js';
 
@@ -73,6 +74,27 @@ const floor = new THREE.Mesh(new THREE.CircleGeometry(600, 96), new THREE.MeshSt
 floor.rotation.x = -Math.PI / 2; floor.name = 'floor'; scene.add(floor);
 const placeFloor = () => { floor.position.y = plane.floorY ?? plane.groundY - 0.1; };
 placeFloor();
+// ---- Doily's props (0.9.0, made-up fun): the landing pad, the friendly cow for the beam, the crop circle on the ground
+let pad = null, cow = null, crop = null, cropId = null;
+function doilyExtras() {
+  const on = modelId === 'doily';
+  if (on && !pad) { pad = buildLandingPad(); scene.add(pad); }
+  if (on && !cow) { cow = buildCow(); cow.group.visible = false; scene.add(cow.group); }
+  const want = CROP_PATTERN_IDS[state.crop || 0];
+  if (on && cropId !== want) { if (crop) { scene.remove(crop); crop.geometry.dispose(); crop.material.map.dispose(); crop.material.dispose(); } crop = buildCropCircle(CROP_PATTERNS[want], { progress: 0 }); crop.visible = false; scene.add(crop); cropId = want; }
+  if (pad) pad.visible = on; if (cow) cow.group.visible = on && !!state.cow; if (crop) crop.visible = on && (sim?.crop || 0) > 0;
+}
+// ---- the blurry photo (F or the Blurry photo button): the view as the classic out-of-focus snapshot
+let lastPhoto = null;
+function takePhoto() {
+  if (!renderer) return null;
+  renderer.render(scene, camera);
+  const c = blurryPhoto(renderer.domElement, { seed: 1 + (Math.floor(performance.now()) % 997) });
+  lastPhoto = c.toDataURL('image/jpeg', 0.85);
+  $('photoImg').src = lastPhoto; $('photoSave').href = lastPhoto; $('photoBox').hidden = false;
+  return lastPhoto;
+}
+function closePhoto() { $('photoBox').hidden = true; }
 function setNight(night) {
   scene.background = new THREE.Color(night ? 0x0d1117 : 0xc9dbea);
   hemi.intensity = night ? 0.8 : 1.6; sun.intensity = night ? 0.6 : 2.2; fill.intensity = night ? 0.7 : 0.35;
@@ -140,6 +162,14 @@ const VIEW_SPOTS = {
     quarter: { target: [0, 6.5, 3], az: -2.45, el: 0.12, dist: 82 },          // the whole blimp, front left
     top: { target: [0, 8, 4], az: 0.0001, el: 1.45, dist: 95 },
   },
+  doily: {
+    underside: { target: [0, 2.1, 0.6], az: -2.7, el: -0.03, dist: 15 },      // from low down: legs, ramp, the emitter and beam, the cow
+    console: { target: [-0.2, 3.1, -2.5], az: 0.95, el: 0.32, dist: 2.4 },       // inside, over the pilot's shoulder: the glyph console
+    rim: { target: [3.0, 3.0, -3.0], az: -2.35, el: 0.22, dist: 9.5 },        // the rim band's light pods and the glyph marquee
+    dome: { target: [0, 5.0, 0], az: -2.4, el: 0.42, dist: 9.5 },             // the dome, the pilot inside, the beacon
+    quarter: { target: [0, 3.0, 0], az: -2.45, el: 0.22, dist: 30 },          // the whole saucer, front left
+    top: { target: [0, 3, 0], az: 0.0001, el: 1.45, dist: 34 },
+  },
 };
 const spots = () => VIEW_SPOTS[modelId];
 function placeCamera() {
@@ -159,6 +189,8 @@ function setView(name) {
   // (0.8.2) views are spots on the model: aloft, add where it flies now (before, Shift+digit in flight aimed at the
   // ground, and the follow camera then sank under the floor on the way down)
   if (!state.lineup && (modelId === 'skein' || modelId === 'darner') && plane?.group) target.add(plane.group.position);
+  // (Doily flies about and hovers: its views look at where it is now)
+  if (modelId === 'doily' && !state.lineup) target.add(new THREE.Vector3(plane.group.position.x, plane.view.body?.y || 0, plane.group.position.z));
   if (state.lineup && name === 'quarter') orbit.dist = spacing() * 3.2;
   lastView = spots()[name] ? name : 'quarter'; placeCamera();
 }
@@ -199,7 +231,7 @@ new ResizeObserver(resize).observe(canvas);
 // ---- the pretend vehicle's moving systems (only what the keys need)
 const approach = (a, b, step) => a + Math.max(-step, Math.min(step, b - a));
 let sim = null;
-const newSim = () => ({ gear: 1, rpm: 0, crank: 0, rotor: 0, flight: restFlight(), blimp: restBlimpFlight(), t: 0, airborne: false, input: { burner: 0, vent: 0, turn: 0, rpm: 0, rudder: 0, elevator: 0 } });
+const newSim = () => ({ gear: 1, rpm: 0, crank: 0, rotor: 0, flight: restFlight(), blimp: restBlimpFlight(), saucer: restSaucerFlight(), cowLift: 0, cowHome: [0, 0], crop: 0, cropSpot: [0, 0], t: 0, airborne: false, input: { burner: 0, vent: 0, turn: 0, rpm: 0, rudder: 0, elevator: 0 } });
 // the blimp's cruise height (m above the floor) when G takes it up (0.8.0)
 const BLIMP_CRUISE = 80;
 const WALKER_ID = 'you', WALK_FOV = 60, ORBIT_FOV = 35;
@@ -233,6 +265,16 @@ function simulate(dt) {
     sim.blimp = stepBlimpFlight(sim.blimp, sim.input, dt);
     if (sim.blimp.altitude > 1) sim.airborne = true;
     if (state.auto && state.ground && sim.airborne && sim.blimp.altitude <= 0.02) state.engine = false;   // landed: engines off
+  } else if (modelId === 'doily') {
+    // (0.9.0) the arrows slide the hovering saucer about (it leans into its travel); the beam lifts the cow gently and
+    // sets her back down where she was; the beam sweeping over the ground lays the crop circle (a night in 8 s)
+    sim.t += dt;
+    const h = state.held || {}, airborne = (plane.view.hover || 0) > 0.6;
+    const k = state.walk ? { x: 0, z: 0 } : { x: (h.arrowright ? 1 : 0) - (h.arrowleft ? 1 : 0), z: (h.arrowdown ? 1 : 0) - (h.arrowup ? 1 : 0) };
+    sim.saucer = stepSaucerFlight(sim.saucer, k, dt, airborne);
+    const lifting = state.cow && state.beam && airborne, top = Math.max(0, (plane.view.body?.y || 0) + 2.0 - 1.6 - 0.5);
+    sim.cowLift = approach(sim.cowLift, lifting ? top : 0, 0.7 * dt);
+    if (state.beam && airborne) { if (sim.crop === 0) sim.cropSpot = [sim.saucer.x, sim.saucer.z]; sim.crop = Math.min(1, sim.crop + dt / 8); }
   } else if (modelId === 'tatting') {
     // an electric-start two-stroke: a short crank, then it runs up to cruise (the prop turns 2.62 times slower)
     if (state.engine && POWERED_VARIANTS.includes(TATTING_VARIANTS[state.variant])) { sim.crank += dt; sim.rpm = sim.crank < 0.8 ? 700 : approach(Math.max(sim.rpm, 1800), 5600, 2400 * dt); }
@@ -254,6 +296,14 @@ function planeState() {
   if (modelId === 'darner') {
     return { ...sim.input, door: state.door ? 1 : 0, yaw: sim.blimp.yaw, lights: { ...state.lights }, blink: true, onGround: sim.blimp.altitude <= 0.05 };
   }
+  if (modelId === 'doily') {
+    return {
+      hover: state.hover ? 1 : 0, legs: state.legs ? 1 : 0, ramp: state.ramp ? 1 : 0, beam: state.beam ? 1 : 0, trim: state.trim, ringSpin: state.ringSpin ? 1 : 0,
+      move: tiltOf(sim.saucer), lights: { pattern: state.lightPattern >= LIGHT_PATTERNS.length ? 'off' : LIGHT_PATTERNS[state.lightPattern].id },
+      glyphText: GLYPH_PHRASES[state.glyphPhrase || 0], cloak: state.cloak ? 1 : 0, cloakFailure: !!state.cloakFailure, entryHeat: state.entry ? 1 : 0,
+      disguise: state.disguise ? 'balloon' : 'none',
+    };
+  }
   if (modelId === 'tatting') {
     return { ...barControlsFrom(state.held), rpm: sim.rpm, variant: TATTING_VARIANTS[state.variant || 0], lights: { ...state.lights }, blink: true, onGround: !!state.ground };
   }
@@ -269,7 +319,7 @@ function planeState() {
 }
 
 // ---- visual mode: sim (realistic only) or demo (visuals that explain)
-const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what the real one shows', bobbin: 'what the real one shows', tatting: 'what the real one shows', skein: 'what the real one shows', darner: 'what the real one shows' }, demo: 'extra visuals that explain' };
+const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what the real one shows', bobbin: 'what the real one shows', tatting: 'what the real one shows', skein: 'what the real one shows', darner: 'what the real one shows', doily: 'made-up fun' }, demo: 'extra visuals that explain' };
 let surfaceDetail = new URLSearchParams(location.search).get('detail') !== 'off';   // ?detail=off starts with it off
 function applyMode() {
   for (const p of planes()) { p.setMode(state.mode); p.setSurfaceDetail?.(surfaceDetail); }
@@ -443,6 +493,7 @@ function onPress(e) {
   const b = bindingFor(e.key, e.shiftKey, e.code, modelId), a = b.action;
   if (a === 'registration') { if (paintDecl().registration) { $('reg').focus(); $('reg').select(); } return; }
   if (a === 'sit') { if (state.walk) toggleSeat(); return; }
+  if (a === 'photo') { takePhoto(); return; }
   if (state.walk && (a === 'camera' || a.startsWith('view:') || a === 'lineup')) setWalk(false);
   if (a === 'camera') { resetCamera(); return; }
   if (a.startsWith('view:')) { setView(a.slice(5)); return; }
@@ -459,6 +510,7 @@ function onPress(e) {
   if (state.lod !== before.lod) plane.setLevel(state.walk ? 'high' : state.lod);
   if (state.walk !== before.walk) setWalk(state.walk);
   if (modelId === 'darner' && state.crew !== before.crew) plane.setPassengers(state.crew);
+  if (modelId === 'doily' && state.crop !== before.crop) { sim.crop = 0; doilyExtras(); }
   if (state.night !== before.night) setNight(state.night);
   if (state.jacks !== before.jacks) for (const p of planes()) p.setJacks(state.jacks);
   if (state.lineup !== before.lineup) {
@@ -472,6 +524,7 @@ addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.target.blur(); canvas.focus(); }
     return;
   }
+  if (e.key === 'Escape' && !$('photoBox').hidden) { closePhoto(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const b = bindingFor(e.key, e.shiftKey, e.code, modelId);
   if (!b) return;
@@ -567,6 +620,31 @@ function statusOf(a) {
       default: return ['', false];
     }
   }
+  if (modelId === 'doily') {
+    const v = plane.view, w = me(), h = state.held || {}, moving = !state.walk && (h.arrowleft || h.arrowright || h.arrowup || h.arrowdown);
+    const shut = (x, o = 'open', s = 'shut') => (x > 0.98 ? o : x < 0.02 ? s : 'moving');
+    switch (a) {
+      case 'hover': return [`${hoverPhase(v, state.hover)}${v.body?.lift > 0.05 ? ` ${v.body.lift.toFixed(1)} m` : ''}`, !!state.hover];
+      case 'fly': return [state.walk ? 'walking' : moving ? (v.hover > 0.6 ? 'flying' : 'hover first') : '', !!moving];
+      case 'trim': return [state.trim === 0 ? '0' : (state.trim > 0 ? '+' : '') + state.trim.toFixed(1), state.trim !== 0];
+      case 'ringSpin': return [state.ringSpin ? 'spinning' : 'still', state.ringSpin];
+      case 'legs': return [shut(v.legs, 'down', 'up'), v.legs > 0.98];
+      case 'beam': return [state.beam ? 'on' : 'off', state.beam];
+      case 'cow': return [!state.cow ? 'off' : sim.cowLift > 0.05 ? `floating ${sim.cowLift.toFixed(1)} m` : 'grazing', state.cow];
+      case 'crop': return [`${CROP_PATTERNS[CROP_PATTERN_IDS[state.crop || 0]].name} ${Math.round(sim.crop * 100)}%`, sim.crop > 0];
+      case 'ramp': return [shut(v.ramp), v.ramp > 0.02];
+      case 'lightPattern': return [state.lightPattern >= LIGHT_PATTERNS.length ? 'off' : LIGHT_PATTERNS[state.lightPattern].name, state.lightPattern < LIGHT_PATTERNS.length];
+      case 'glyphs': return [GLYPH_PHRASES[state.glyphPhrase || 0].toLowerCase(), true];
+      case 'cloak': return [state.cloak ? `${Math.round(v.cloak * 100)}%` : 'off', state.cloak];
+      case 'cloakFailure': return [state.cloakFailure ? 'flickering' : 'ok', state.cloakFailure];
+      case 'entry': return [state.entry ? 'hot' : 'off', state.entry];
+      case 'disguise': return [state.disguise ? 'balloon' : 'off', state.disguise];
+      case 'photo': return [lastPhoto ? 'taken' : '', !!lastPhoto];
+      case 'walk': return [state.walk ? 'on' : 'off', state.walk];
+      case 'sit': return [w?.seat ? w.seat : '', !!w?.seat];
+      default: return ['', false];
+    }
+  }
   if (modelId === 'tatting') {
     const c = barControlsFrom(state.held), v = TATTING_VARIANTS[state.variant || 0];
     switch (a) {
@@ -606,14 +684,14 @@ function statusOf(a) {
   }
 }
 // the indicator bar: Needle's elevator trim, Whorl's searchlight turn, Bobbin's brakes (left - right)
-const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers. The trim tab moves opposite the elevator; that is how it pushes the elevator.'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'], bobbin: ['L BRAKE', 'R BRAKE', 'Brakes: left and right arrows'], skein: ['TURN L', 'TURN R', 'Turning vents: ← → open one side\'s vent and the balloon turns slowly'], darner: ['RUDDER L', 'RUDDER R', 'Rudders: ← → (walking inside, the arrows walk instead)'], tatting: ['ROLL L', 'ROLL R', 'Control bar: ← → roll (the bar moves the other way: the pilot shifts his weight), ↑ push out to climb, ↓ pull in to dive'] };
+const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers. The trim tab moves opposite the elevator; that is how it pushes the elevator.'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'], bobbin: ['L BRAKE', 'R BRAKE', 'Brakes: left and right arrows'], skein: ['TURN L', 'TURN R', 'Turning vents: ← → open one side\'s vent and the balloon turns slowly'], darner: ['RUDDER L', 'RUDDER R', 'Rudders: ← → (walking inside, the arrows walk instead)'], doily: ['SINK', 'FLOAT', 'Anti-gravity trim: [ sinks it, ] floats it higher while hovering, T centers'], tatting: ['ROLL L', 'ROLL R', 'Control bar: ← → roll (the bar moves the other way: the pilot shifts his weight), ↑ push out to climb, ↓ pull in to dive'] };
 function barValue() {
   if (modelId === 'whorl') return plane.view.searchlight.pan;
   if (modelId === 'bobbin') { const b = plane.view.brakes; return b.right - b.left; }
   if (modelId === 'tatting') return plane.view.bar?.roll || 0;
   if (modelId === 'skein') return plane.view.turn || 0;
   if (modelId === 'darner') return plane.view.rudder || 0;
-  return state.trim;
+  return state.trim;   // (Needle's elevator trim; Doily's anti-gravity trim)
 }
 const lodBody = $('lodTable').tBodies[0];
 let frameInfo = { calls: 0, triangles: 0 };
@@ -641,9 +719,19 @@ const balloonReadout = () => { const vs = sim.flight.vs, ph = balloonPhase(), ai
   return `${state.auto ? 'auto' : 'manual'} · ${ph} ${Math.round(sim.flight.altitude)} m${air ? ` ${vs >= 0 ? '↑' : '↓'}${Math.abs(vs).toFixed(1)}` : ''}`; };
 const darnerPhase = () => blimpPhase(sim.blimp, state.ground ? 0 : BLIMP_CRUISE, sim.airborne);
 function flightRow() {
-  const row = $('flight'); row.hidden = !(modelId === 'bobbin' || modelId === 'skein' || modelId === 'darner' || (modelId === 'tatting' && plane.view.launch));
-  $('walkBtn').hidden = modelId !== 'darner';
+  const row = $('flight'); row.hidden = !(modelId === 'bobbin' || modelId === 'skein' || modelId === 'darner' || modelId === 'doily' || (modelId === 'tatting' && plane.view.launch));
+  $('walkBtn').hidden = !(modelId === 'darner' || modelId === 'doily');
+  $('photoBtn').hidden = modelId !== 'doily';
   if (row.hidden) return;
+  if (modelId === 'doily') {
+    const w = me(), v = plane.view;
+    $('launchBtn').textContent = state.hover ? 'Land' : 'Take off';
+    $('walkBtn').textContent = state.walk ? 'Outside' : 'Walk inside';
+    $('launchPhase').textContent = state.walk && w ? (w.seat ? `seat ${w.seat}` : 'walking') : `${hoverPhase(v, state.hover)}${v.body?.lift > 0.05 ? ` ${v.body.lift.toFixed(1)} m` : ''}`;
+    $('launchFill').style.width = `${Math.round((v.hover || 0) * 100)}%`;
+    $('showPilot').checked = state.pilot !== false;
+    return;
+  }
   if (modelId === 'darner') {
     const w = me();
     $('launchBtn').textContent = state.ground ? 'Take off' : 'Land';
@@ -666,8 +754,10 @@ function flightRow() {
   $('launchFill').style.width = `${Math.round((l.direction ? l.cycle : (l.progress >= 1 || l.phase === 'landed' ? 1 : 0)) * 100)}%`;
   $('showPilot').checked = state.pilot !== false;
 }
-$('launchBtn').addEventListener('click', () => { state.ground = !state.ground; state.auto = true; if (modelId === 'darner' && !state.ground) state.engine = true; step(0); flightRow(); canvas.focus(); });
+$('launchBtn').addEventListener('click', () => { if (modelId === 'doily') { state.hover = !state.hover; if (state.hover) state.ramp = false; step(0); flightRow(); canvas.focus(); return; } state.ground = !state.ground; state.auto = true; if (modelId === 'darner' && !state.ground) state.engine = true; step(0); flightRow(); canvas.focus(); });
 $('walkBtn').addEventListener('click', () => { setWalk(!state.walk); canvas.focus(); });
+$('photoBtn').addEventListener('click', () => { takePhoto(); canvas.focus(); });
+$('photoClose').addEventListener('click', () => { closePhoto(); canvas.focus(); });
 $('showPilot').addEventListener('change', (e) => { state.pilot = e.target.checked; for (const p of planes()) p.setPilot?.(state.pilot); flightRow(); canvas.focus(); });
 function applyBar() {
   const [lo, hi, title] = BAR[modelId];
@@ -689,6 +779,7 @@ function setModel(id) {
   canvas.setAttribute('aria-label', `3D view of the ${MODELS[id].name} ${MODELS[id].kind} model`);
   if (location.hash.slice(1) !== id) history.replaceState(null, '', id === 'needle' ? location.pathname + location.search : `#${id}`);
   lv?.reapply();
+  doilyExtras(); closePhoto();
   placeFloor(); buildLegend(); applyBar(); applyRegBox(); applyLivery(); applyMode(); resetCamera();
   step(0); panels();
   return plane;
@@ -720,6 +811,21 @@ function step(dt) {
     if (d.some((x) => x)) { p.set(b.x, b.altitude, b.z); if (!state.walk) { target.x += d[0]; target.y += d[1]; target.z += d[2]; placeCamera(); } }
     if (state.walk) { plane.walk(WALKER_ID, walkInputFrom(state.held), dt); walkCamera(); }
   }
+  // the saucer slides about while it hovers; the orbit camera follows it, or (walking) rides at the walker's eyes
+  if (modelId === 'doily' && !state.lineup) {
+    const s = sim.saucer, p = plane.group.position, d = [s.x - p.x, s.z - p.z];
+    if (d.some((x) => x)) { p.set(s.x, 0, s.z); if (!state.walk) { target.x += d[0]; target.z += d[1]; placeCamera(); } }
+    if (state.walk) { plane.walk(WALKER_ID, walkInputFrom(state.held), dt); walkCamera(); }
+    if (cow) {
+      cow.group.visible = !!state.cow;
+      const k = Math.min(1, sim.cowLift / 0.6), hx = sim.cowHome[0], hz = sim.cowHome[1];
+      cow.group.position.set(hx + (s.x - hx) * k, sim.cowLift, hz + (s.z - hz) * k);
+      cow.setFloat(Math.min(1, sim.cowLift / 0.4), sim.t);
+    }
+    if (crop) { crop.visible = sim.crop > 0; crop.position.set(sim.cropSpot[0], 0.02, sim.cropSpot[1]); crop.userData.setProgress(sim.crop); }
+  }
+  if (cow && modelId === 'doily' && state.cow && !cow.placed) { cow.placed = true; sim.cowHome = [sim.saucer.x + 0.2, sim.saucer.z + 0.3]; }
+  if (cow && !state.cow) cow.placed = false;
 }
 function tick(dt) {
   step(dt);
@@ -750,6 +856,7 @@ lv = initLiveries({
 
 $('model').value = modelId;
 setNight(true);
+doilyExtras();
 buildLegend(); applyBar(); applyRegBox();
 applyLivery();
 try { const s = schemeFromUrl(location.href); if (s) applySchemeHere(s); } catch (e) { schemeNote(`Link: ${e.message}`, 'bad'); }
@@ -778,6 +885,8 @@ window.demo = {
   setNight(on) { state.night = !!on; setNight(state.night); return state.night; },
   setView, pan, placeCamera,
   /** Darner's walk mode (0.8.0): on / off, and the walker the camera rides with */
+  /** Doily (0.9.0): the blurry photo as a data URL, and its props */
+  photo: () => takePhoto(), closePhoto, get cow() { return cow; }, get crop() { return crop; }, get pad() { return pad; },
   setWalk, get walking() { return !!state.walk; }, get walker() { return me(); }, look, sit: () => toggleSeat(),
   stats: () => ({ frame: { ...frameInfo }, lod: plane.lodStats(), level: plane.level, frames }),
 };

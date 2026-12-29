@@ -18,6 +18,8 @@ import { buildSkein } from './models/skein/skein.js';
 import { SKEIN_PAINT } from './models/skein/paint.js';
 import { buildDarner } from './models/darner/darner.js';
 import { DARNER_PAINT } from './models/darner/paint.js';
+import { buildDoily } from './models/doily/doily.js';
+import { DOILY_PAINT } from './models/doily/paint.js';
 
 import { LIVERY_SURFACES, LIVERY_ASSETS } from './common/livery-design.js';
 export { LIVERY_SURFACES, LIVERY_ASSETS, ATLAS as LIVERY_ATLAS, ATLASES as LIVERY_ATLASES, atlasFor, atlasUV, sourceUV, designFromJson, loadLiveryDesign, loadLiveryAtlas, bodyIdRect, liveryPaint, addLiveryShader, liveryUniforms, setLiveryUniforms } from './common/livery-design.js';
@@ -27,7 +29,7 @@ export {
   invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
   thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
 } from './common/livery-catalog.js';
-export const VERSION = '0.8.5';
+export const VERSION = '0.9.0';
 export { SCHEME_FORMAT, SCHEME_VERSION, SchemeError, parseColorText, colorHex, schemeOf, schemeToString, schemeToJson, parseScheme, applyScheme, schemeToParam, schemeFromUrl } from './common/scheme.js';
 export { findPreset } from './common/paint.js';
 
@@ -102,6 +104,17 @@ export const MODELS = {
     paint: DARNER_PAINT,
     build: buildDarner,
   },
+  doily: {
+    name: 'Doily',
+    kind: 'saucer',
+    aircraftType: null,   // (0.9.0) made-up fun: no AvioWeave Liveries type
+    madeUp: true,         // a pretend flying saucer for the bonus saucer courses, not a real aircraft
+    modes: MODES,
+    walkable: true,       // the round cabin has a walk space (walkSpace(), walkers, sit / stand, eyeMatrix)
+    description: 'A friendly made-up flying saucer, 11 m across: a lens hull with a clear dome, a spinning rim band of light pods that show patterns, a glyph marquee, three telescoping legs, a boarding ramp into a round cabin you can walk around in, a tractor beam, a cloak, entry heat and a weather-balloon disguise. Just for fun.',
+    paint: DOILY_PAINT,
+    build: buildDoily,
+  },
 };
 
 /**
@@ -120,7 +133,7 @@ export function buildModel(id, options) {
   return m.build(options);
 }
 
-export { buildNeedle, buildWhorl, buildBobbin, buildTatting, buildSkein, buildDarner };
+export { buildNeedle, buildWhorl, buildBobbin, buildTatting, buildSkein, buildDarner, buildDoily };
 /** The name the device demos used before the hangar existed; same function as buildNeedle. */
 export const buildRetractablePlane = buildNeedle;
 
@@ -161,3 +174,15 @@ export { drawEnvelope as drawBlimpEnvelope, DARNER_LOD_DISTANCES, BOARDING_SPOT 
 export { ENVELOPE as DARNER_ENVELOPE, GONDOLA, SEATS as DARNER_SEATS, walkSpaceDef as darnerWalkSpace, envelopeVolume as blimpVolume } from './models/darner/shape.js';
 // the walk system any walkable model shares (0.8.0)
 export { WALKER, OPEN_ENOUGH, makeSpace, setDoor, setFlag, allowed, floorAt, standAt, newWalker, stepWalker, seatList, sit, stand, eyeOf, fromJSON as walkerFromJSON } from './common/walk/walk.js';
+// Doily, the made-up flying saucer (0.9.0): the glyph and light-pattern tables, the cow and crop-circle helpers and the
+// blurry photo are exported for the bonus saucer courses (Ground School imports these, so course and model agree)
+export { DOILY_PAINT, DOILY_PRESETS, HULL_PATTERNS as DOILY_PATTERNS, RIM_PATTERNS, hullPaintAt } from './models/doily/paint.js';
+export { drawHull as drawSaucerHull, buildLandingPad, DOILY_LOD_DISTANCES } from './models/doily/doily.js';
+export { HULL as DOILY_HULL, DOME as DOILY_DOME, CABIN as DOILY_CABIN, RAMP as DOILY_RAMP, LEGS as DOILY_LEGS, SEATS as DOILY_SEATS, walkSpaceDef as doilyWalkSpace, rampPose, padBottom } from './models/doily/shape.js';
+export { normDoilyState, restDoily, stepDoily, bodyPose, cloakLevel, stepSaucerFlight, restSaucerFlight, tiltOf, hoverPhase, HOVER as DOILY_HOVER, TILT as DOILY_TILT, FLIGHT as SAUCER_FLIGHT, DISGUISES } from './models/doily/state.js';
+export { GLYPHS, GLYPH_MAP, LETTERS as GLYPH_LETTERS, DIGITS as GLYPH_DIGITS, MARKS_TABLE as GLYPH_MARKS, GLYPH_BASE, GLYPH_PHRASES, glyphFor, glyphsFor, cleanGlyphText, toSaucerNumber, fromSaucerNumber, glyphPath, glyphSvg, drawGlyph, drawGlyphText } from './models/doily/glyphs.js';
+export { LIGHT_PATTERNS, LIGHT_PATTERN_IDS, lightPattern, lightFrame, distressOn, DISTRESS, DISTRESS_PERIOD } from './models/doily/lights.js';
+export { buildCow, COW } from './models/doily/cow.js';
+export { CROP_PATTERNS, CROP_PATTERN_IDS, cropAt, cropReveal, cropArea, cropNight, cropPixels, buildCropCircle } from './models/doily/crop.js';
+export { blurryPhoto, blurPixels, PHOTO_DEFAULTS } from './models/doily/photo.js';
+export { ALIEN as SAUCER_ALIEN_COLORS } from './models/doily/build.js';

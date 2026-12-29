@@ -120,3 +120,11 @@ kbd { font: 10.5px/12px ui-monospace, monospace; background: #1d242c; border: 1p
 .flight .bar { flex: 1; height: 6px; border-radius: 3px; background: rgba(127, 127, 127, 0.25); overflow: hidden; }
 .flight .fill { display: block; height: 100%; width: 0; background: #4da3ff; }
 .flight label { white-space: nowrap; }
+
+/* Doily's blurry photo (0.9.0): a small snapshot in the corner of the view, closed with Close or Escape */
+.view { position: relative; }
+.photo { position: absolute; left: 10px; bottom: 10px; width: 260px; margin: 0; padding: 6px 6px 4px; background: #f4efe2; color: #333; border-radius: 3px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); transform: rotate(-2deg); font-size: 11px; }
+.photo img { display: block; width: 100%; height: auto; }
+.photo p { margin: 4px 0 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.photo button { font-size: 11px; padding: 0 6px; }
+.photo[hidden] { display: none; }
