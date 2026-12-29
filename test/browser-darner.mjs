@@ -10,6 +10,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 const url = process.argv[2] || 'http://127.0.0.1:18790/avioweave-hangar/';
 const out = process.argv[3] || 'test-shots/darner';
+const catalog = process.argv[4] || new URL('../avioweave-liveries/dist/catalog.json', url).href;
 mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0;
 const check = (name, ok, info = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); };
@@ -149,6 +150,29 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
   const seenLod = [];
   for (let i = 0; i < 6; i++) { await page.keyboard.press('v'); seenLod.push(await page.evaluate(() => { demo.render(0); return demo.plane.level; })); }
   check('V steps through every stage', ['high', 'medium', 'low', 'far', 'dot'].every((s) => seenLod.includes(s)), JSON.stringify(seenLod));
+  // (0.9.2) the lofted blimp: a Fleet blimp design from the liveries site on the envelope, gondola and fins; the
+  // props swivel with [ ]; H stows the nose lines
+  const liv = await page.evaluate(async (cat) => {
+    try {
+      const C = await import(new URL('src/common/livery-catalog.js', location.href).href), Dz = await import(new URL('src/common/livery-design.js', location.href).href);
+      const json = await (await fetch(cat)).json(), recs = C.catalogRecords(json), r = recs.find((x) => C.recordTypes(x).includes('blimp'));
+      const d = C.designFromRecord(r, cat, { type: 'blimp', palette: 'colorful' });
+      demo.setView('quarter'); demo.render(0); const before = frame();
+      demo.plane.setDesign(d, await Dz.loadLiveryAtlas(d)); demo.render(0);
+      const after = frame(); let changed = 0; for (let i = 0; i < after.px.length; i += 4 * 5) if (Math.abs(after.px[i] - before.px[i]) + Math.abs(after.px[i + 1] - before.px[i + 1]) + Math.abs(after.px[i + 2] - before.px[i + 2]) > 40) changed++;
+      return { ok: true, id: demo.plane.view.design?.id, want: r.id, changed };
+    } catch (e) { return { ok: false, err: String(e) }; }
+  }, catalog);
+  await page.locator('#scene').screenshot({ path: `${out}/livery-blimp.png` });
+  check('(0.9.2) a Fleet blimp livery from the liveries site goes on the envelope, gondola and fins', liv.ok && liv.id === liv.want && liv.changed > 2000, JSON.stringify(liv));
+  await page.evaluate(() => { demo.plane.setDesign(null); demo.render(0); });
+  await page.locator('#scene').focus();
+  for (let i = 0; i < 6; i++) await page.keyboard.press(']');
+  const vec = await page.evaluate(() => { for (let i = 0; i < 150; i++) demo.step(1 / 30); return { vector: demo.plane.view.vector, legend: document.querySelector('[data-action="vector"] .state, [data-action="vector"]')?.textContent || '' }; });
+  check('(0.9.2) ] swivels the propellers down (vectored thrust, shown in the legend)', vec.vector >= 85, JSON.stringify(vec));
+  await page.keyboard.press('h');
+  const nl = await page.evaluate(() => { demo.render(0); let o = null; demo.plane.levels.high?.group.traverse((x) => { if (x.name === 'nose-lines') o = x; }); return { state: demo.state.noseLines, shown: o ? o.visible : null }; });
+  check('(0.9.2) H stows the nose lines', nl.state === false && nl.shown === false, JSON.stringify(nl));
   await page.close();
 }
 check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));

@@ -47,4 +47,6 @@ export const DARNER_PAINT = {
   second: { label: 'Fins', patterns: FIN_PATTERNS },
   presets: DARNER_PRESETS,
   registration: true,   // on both sides of the envelope, aft
+  // (0.9.2) AvioWeave Fleet blimp liveries: the envelope picture on each side, the gondola picture, blimpFin on every fin
+  livery: { format: 'aeroweave-mask', versions: [2], type: 'blimp', surfaces: ['blimp.envelope.left', 'blimp.envelope.right', 'blimp.fin.left', 'blimp.fin.right', 'blimp.gondola.left', 'blimp.gondola.right', 'blimp.horizontalFin.left.top', 'blimp.horizontalFin.left.bottom', 'blimp.horizontalFin.right.top', 'blimp.horizontalFin.right.bottom'], assets: ['envelope', 'gondola', 'blimpFin'] },
 };

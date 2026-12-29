@@ -29,7 +29,7 @@ export {
   invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
   thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
 } from './common/livery-catalog.js';
-export const VERSION = '0.9.1';
+export const VERSION = '0.9.2';
 export { SCHEME_FORMAT, SCHEME_VERSION, SchemeError, parseColorText, colorHex, schemeOf, schemeToString, schemeToJson, parseScheme, applyScheme, schemeToParam, schemeFromUrl } from './common/scheme.js';
 export { findPreset } from './common/paint.js';
 
@@ -97,10 +97,10 @@ export const MODELS = {
   darner: {
     name: 'Darner',
     kind: 'blimp',
-    aircraftType: null,   // (0.8.0) AvioWeave Fleet blimp liveries are not mapped onto Darner yet
+    aircraftType: 'blimp',   // (0.9.2) AvioWeave Fleet blimp liveries: envelope, gondola and blimpFin
     modes: MODES,
     walkable: true,       // the gondola has a walk space (walkSpace(), walkers, sit / stand, eyeMatrix)
-    description: 'A generic small passenger blimp: a 52 m envelope of about 4,100 m3, four fins with rudders and elevators, two ducted propellers and a gondola for a pilot, a copilot and six passengers that you can walk around in.',
+    description: 'A generic light passenger blimp: a smooth 52 m envelope of about 4,200 m3, four airfoil fins with rudders and elevators, two swiveling ducted propellers and a lofted gondola for a pilot and five passengers that you can walk around in.',
     paint: DARNER_PAINT,
     build: buildDarner,
   },

@@ -142,6 +142,8 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['e'], action: 'sit' },
     { keys: ['d'], action: 'door' },
     { keys: ['c'], action: 'crew' },
+    { keys: ['[', ']'], action: 'vector', repeat: true },      // (0.9.2) swivel the ducted propellers (vectored thrust)
+    { keys: ['h'], action: 'noseLines' },              // the ground crew's nose lines
     { keys: ['1'], shift: false, action: 'light:nav' },
     { keys: ['2', 'b'], shift: false, action: 'light:beacon' },
     { keys: ['3'], shift: false, action: 'light:strobe' },
@@ -257,7 +259,7 @@ export const LEGEND_GROUPS = {
     { ...LOOK, hint: 'Show systems: the walk space shows inside the gondola: green where feet can go, orange boxes you bump into.' },
     { id: 'paint', title: 'Paint', open: true, rows: [['P', 'Envelope paint', 'pattern'], ['W', 'Fins', 'wingPattern'], ['K L', 'Colors', 'palette'], ['Y', 'Scheme', 'preset'], ['R', 'Registration', 'registration']] },
     { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
-    { id: 'engine', title: 'Engines and flight', open: true, rows: [['Space', 'Engines', 'engine'], ['G', 'Take off / land', 'ground'], ['← → ↑ ↓', 'Rudders, elevators', 'fly']] },
+    { id: 'engine', title: 'Engines and flight', open: true, rows: [['Space', 'Engines', 'engine'], ['G', 'Take off / land', 'ground'], ['← → ↑ ↓', 'Rudders, elevators', 'fly'], ['[ ]', 'Swivel props', 'vector'], ['H', 'Nose lines', 'noseLines']] },
     { id: 'walk', title: 'Walk inside', open: true, rows: [['I', 'Walk inside', 'walk'], ['↑ ↓ ← →', 'Walk, turn', 'walkMove'], ['Z X', 'Step sideways', 'strafe'], ['E', 'Sit / stand', 'sit'], ['D', 'Door', 'door'], ['C', 'Passengers', 'crew']] },
     { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Nav lights', 'light:nav'], ['2 B', 'Beacons', 'light:beacon'], ['3', 'Strobes', 'light:strobe'], ['6', 'Cabin light', 'light:cabin']] },
   ],
@@ -294,7 +296,7 @@ export function initialState(model = 'needle') {
   }
   if (model === 'bobbin') return { ...common, engine: false, paramotor: true, ground: false, pilot: true, lights: { nav: false, strobe: true } };
   if (model === 'skein') return { ...common, ground: true, pilot: true, pilotLight: true, crew: 2, pose: 'standing', basketDoor: false, lights: { strobe: false, panel: false } };
-  if (model === 'darner') return { ...common, engine: false, ground: true, auto: false, walk: false, door: false, crew: 2, pilot: true, lights: { nav: true, beacon: true, strobe: false, cabin: false } };
+  if (model === 'darner') return { ...common, engine: false, ground: true, auto: false, walk: false, door: false, crew: 2, pilot: true, vector: null, noseLines: true, lights: { nav: true, beacon: true, strobe: false, cabin: false } };
   if (model === 'tatting') return { ...common, engine: false, variant: 0, ground: true, pilot: true, lights: { nav: false, strobe: true } };   // parked on its wheels
   if (model === 'doily') return { ...common, hover: false, legs: true, ramp: false, beam: false, cow: false, crop: 0, trim: 0, ringSpin: true, lightPattern: 0, glyphPhrase: 0, cloak: false, cloakFailure: false, entry: false, disguise: false, walk: false, pilot: true, crew: 0, lights: {} };
   return {
@@ -325,9 +327,11 @@ export function press(s, key, shift = false, code = '', counts = {}) {
     case 'pilotDoors': n.pilotDoors = !n.pilotDoors; break;
     case 'cowl': n.cowl = !n.cowl; break;
     case 'paramotor': n.paramotor = !n.paramotor; if (!n.paramotor) n.engine = false; break;
-    case 'ground': n.ground = !n.ground; if (model === 'skein' || model === 'darner') n.auto = true; if (model === 'darner' && !n.ground) n.engine = true; break;   // (the balloon: the sightseeing autopilot takes over)
+    case 'ground': n.ground = !n.ground; if (model === 'skein' || model === 'darner') n.auto = true; if (model === 'darner') { n.vector = null; if (!n.ground) n.engine = true; } break;   // (the balloon: the sightseeing autopilot takes over)
     case 'pilotLight': n.pilotLight = !n.pilotLight; break;
     case 'crew': n.crew = ((n.crew ?? 0) + 1) % (model === 'darner' ? 7 : 4); break;
+    case 'vector': n.vector = Math.max(-30, Math.min(90, (n.vector ?? 0) + (k === ']' ? 15 : -15))); break;
+    case 'noseLines': n.noseLines = n.noseLines === false; break;
     case 'walk': n.walk = !n.walk; n.held = {}; break;   // (0.8.0) the arrows walk while this is on
     case 'door': n.door = !n.door; break;
     // Doily (0.9.0)

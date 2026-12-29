@@ -155,10 +155,10 @@ const VIEW_SPOTS = {
     top: { target: [0, 20, 0], az: 0.0001, el: 1.45, dist: 40 },             // the crown and parachute vent
   },
   darner: {
-    gondola: { target: [0.6, 1.8, -0.6], az: 1.05, el: 0.12, dist: 9.5 },     // the gondola from the door side: windows, door, engines
-    cabin: { target: [0, 1.75, -2.6], az: 0.0001, el: 0.05, dist: 2.9 },      // inside: from the back of the cabin toward the panel
+    gondola: { target: [0.4, 1.8, -0.4], az: 1.0, el: 0.12, dist: 8.5 },      // the gondola from the door side: windscreen, windows, door, engines, wheel
+    cabin: { target: [0, 1.75, -1.9], az: 0.0001, el: 0.05, dist: 2.9 },      // inside: from the back of the cabin toward the panel
     tail: { target: [0, 9.6, 26], az: -0.8, el: 0.15, dist: 22 },             // fins, rudders and elevators
-    engine: { target: [2.35, 2.0, 0.6], az: 0.55, el: 0.15, dist: 4.6 },      // a ducted propeller from behind
+    engine: { target: [2.25, 2.05, -0.65], az: 0.55, el: 0.15, dist: 4.6 },   // a swiveling ducted propeller from behind
     quarter: { target: [0, 6.5, 3], az: -2.45, el: 0.12, dist: 82 },          // the whole blimp, front left
     top: { target: [0, 8, 4], az: 0.0001, el: 1.45, dist: 95 },
   },
@@ -259,9 +259,10 @@ function simulate(dt) {
     // the cruise autopilot (state.js cruise) climbs to the cruise height and flies a slow circle, or lands; the
     // arrows add rudder and elevator (not while walking: then they walk)
     sim.t += dt;
-    const target = state.ground ? 0 : BLIMP_CRUISE, auto = state.auto ? cruise(sim.blimp, target) : { rpm: 0.3, elevator: 0, rudder: 0 };
+    const target = state.ground ? 0 : BLIMP_CRUISE, auto = state.auto ? cruise(sim.blimp, target) : { rpm: 0.3, elevator: 0, rudder: 0, vector: 0 };
     const k = state.walk ? { rudder: 0, elevator: 0 } : blimpControlsFrom(state.held);
-    sim.input = { rpm: state.engine ? auto.rpm : 0, rudder: k.rudder || auto.rudder, elevator: k.elevator || auto.elevator };
+    // ([ ] set the propellers' swivel by hand; G hands it back to the autopilot)
+    sim.input = { rpm: state.engine ? auto.rpm : 0, rudder: k.rudder || auto.rudder, elevator: k.elevator || auto.elevator, vector: state.vector ?? auto.vector ?? 0 };
     sim.blimp = stepBlimpFlight(sim.blimp, sim.input, dt);
     if (sim.blimp.altitude > 1) sim.airborne = true;
     if (state.auto && state.ground && sim.airborne && sim.blimp.altitude <= 0.02) state.engine = false;   // landed: engines off
@@ -294,7 +295,7 @@ function planeState() {
     return { ...sim.input, pilotLight: state.pilotLight, crew: state.crew, pose: state.pose, yaw: sim.flight.yaw, lights: { ...state.lights }, blink: true };
   }
   if (modelId === 'darner') {
-    return { ...sim.input, door: state.door ? 1 : 0, yaw: sim.blimp.yaw, lights: { ...state.lights }, blink: true, onGround: sim.blimp.altitude <= 0.05 };
+    return { ...sim.input, door: state.door ? 1 : 0, noseLines: state.noseLines !== false, yaw: sim.blimp.yaw, lights: { ...state.lights }, blink: true, onGround: sim.blimp.altitude <= 0.05 };
   }
   if (modelId === 'doily') {
     return {
@@ -619,6 +620,8 @@ function statusOf(a) {
       case 'sit': return [w?.seat ? w.seat : '', !!w?.seat];
       case 'door': return [v.door > 0.98 ? 'open' : v.door < 0.02 ? 'shut' : 'moving', v.door > 0.02];
       case 'crew': return [`${state.crew} + pilot`, state.crew > 0];
+      case 'vector': return [`${Math.round(v.vector || 0)}°${state.vector == null ? ' auto' : ''}`, Math.abs(v.vector || 0) > 1];
+      case 'noseLines': return [state.noseLines === false ? 'stowed' : 'hanging', state.noseLines !== false];
       default: return ['', false];
     }
   }
