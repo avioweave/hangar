@@ -34,11 +34,18 @@ export const CABIN = { r: 3.6, floor: 2.3, ceiling: 4.3, collarR: 2.35 };
 CABIN.height = CABIN.ceiling - CABIN.floor;
 
 // the boarding ramp: a panel in the floor (and underside), hinged at its outer edge; its inner end swings down under
-// the saucer's middle and an extension slides out to the ground. Walk up it from under the saucer into the cabin.
-export const RAMP = { halfW: 0.6, z0: 0.85, z1: 3.4, length: 3.6, openAt: 0.6 };
-RAMP.panel = RAMP.z1 - RAMP.z0;                       // 2.55 m panel
-RAMP.extension = RAMP.length - RAMP.panel;            // 1.05 m slides out of its inner end
+// the saucer and an extension slides out to the ground. Walk up it from under the saucer into the cabin.
+// 0.11.0: the ramp moved off the middle to make room for the belly iris (the cow comes in through it): it now runs
+// along +x on the back right, centered on z = zc. RAMP's z0 / z1 / length stay ALONG-the-ramp numbers (a, meters
+// along +x), x across it is c (c = zc - z), so the old math still reads the same; rampToModel(a, c) gives [x, z].
+export const RAMP = { halfW: 0.6, z0: -0.1, z1: 2.35, length: 3.6, openAt: 0.6, zc: 2.1 };
+RAMP.panel = RAMP.z1 - RAMP.z0;                       // 2.45 m panel
+RAMP.extension = RAMP.length - RAMP.panel;            // 1.15 m slides out of its inner end
 RAMP.angle = Math.asin(CABIN.floor / RAMP.length);    // about 40 degrees down when open
+/** A point in the ramp's frame (a along it, c across it) in the model frame: [x, z]. */
+export const rampToModel = (a, c = 0) => [a, RAMP.zc - c];
+/** ... and back: [a, c] for a model point (x, z). */
+export const modelToRamp = (x, z) => [x, RAMP.zc - z];
 /** The ramp's angle (radians, down from level) and extension (m) for ramp 0..1: it swings down, then extends. */
 export function rampPose(t) {
   const k = Math.min(1, Math.max(0, t));
@@ -46,29 +53,70 @@ export function rampPose(t) {
   const e = (x) => x * x * (3 - 2 * x);
   return { angle: e(swing) * RAMP.angle, extension: e(ext) * RAMP.extension };
 }
-/** Where the ramp's walking surface is (y) at z along its middle, fully open; null off the ramp. */
+/** Where the ramp's walking surface is (y) at `a` along its middle, fully open; null off the ramp. */
 export function rampSurfaceY(z) {
   const run = RAMP.length * Math.cos(RAMP.angle), d = RAMP.z1 - z;
   if (d < 0 || d > run) return null;
   return CABIN.floor - d * Math.tan(RAMP.angle);
 }
+/** The ramp foot's position along the ramp (a); rampFoot() gives it in the model frame [x, z]. */
 export const rampFootZ = () => RAMP.z1 - RAMP.length * Math.cos(RAMP.angle);
+export const rampFoot = () => rampToModel(rampFootZ());
 
-// three telescoping landing legs (a tripod), each in a short sleeve under the hull; pads on y = 0 when down
-export const LEGS = (() => {
-  const r = 3.9, angles = [-Math.PI / 2, Math.PI / 6, (5 * Math.PI) / 6];   // front, back right, back left (from +x toward +z)
-  const splay = (10 * Math.PI) / 180, top = lowerY(r) + 0.06, sleeve = 0.5, pad = { r: 0.38, h: 0.12 };
-  const down = (top - pad.h / 2) / Math.cos(splay);    // sleeve top to the pad's middle, along the leg, legs down
-  const up = sleeve + 0.06;                              // ... legs up (pad tucked under the sleeve)
-  return { r, angles, splay, top, sleeve, pad, down, up, travel: (down - up) * Math.cos(splay) };
+// the belly iris (0.11.0): a round hatch in the middle of the underside, eight blades that turn aside; the tractor beam
+// shines out of it and the cow comes in through it (and goes back out the same way). The main ring emitter (the hover
+// thruster) is the glowing ring round it. A cartoon cow (2.1 x 0.9 x 1.45 m) fits through it level.
+export const IRIS = { r: 1.1, blades: 8, recess: 0.09, ringR0: 1.16, ringR1: 1.4 };
+IRIS.y = HULL.rimY - HULL.lowerDepth * Math.sqrt(1 - (IRIS.r / HULL.radius) ** 2);   // where the hull ends (2.02 m)
+IRIS.bladeY = IRIS.y + IRIS.recess;                                                     // the blades sit in a short well
+
+// eight small vectoring thrusters round the lower rim (0.11.0): a ball mount and a bell nozzle each, between the legs
+export const THRUSTERS = (() => {
+  const n = 8, r = 4.9, az = Array.from({ length: n }, (_, k) => ((k + 0.5) / n) * Math.PI * 2);   // from -z, clockwise from above
+  return { n, r, az, y: HULL.rimY - HULL.lowerDepth * Math.sqrt(1 - (r / HULL.radius) ** 2), splay: (38 * Math.PI) / 180, swivel: (25 * Math.PI) / 180 };
 })();
-/** A leg's sleeve-top point (x, y, z) and its unit direction (down and out) in the model frame. */
+/** A thruster's position [x, y, z] and outward unit [x, z] (azimuth from -z, clockwise seen from above). */
+export function thrusterAt(i) {
+  const a = THRUSTERS.az[i], ox = Math.sin(a), oz = -Math.cos(a);
+  return { at: [ox * THRUSTERS.r, THRUSTERS.y, oz * THRUSTERS.r], out: [ox, oz] };
+}
+
+// surface fittings (0.11.0): the fuel filler on the top by the rim (a teaspoon of starlight, labeled in glyphs), louvered
+// vents and access panels. Azimuths from -z, clockwise seen from above; r = radius on the top hull.
+export const FITTINGS = {
+  filler: { az: (118 * Math.PI) / 180, r: 4.95 },
+  vents: [20, 110, 200, 290].map((d) => ({ az: (d * Math.PI) / 180, r: 3.55, w: 0.62, l: 0.34 })),
+  panels: [65, 155, 245, 335].map((d) => ({ az: (d * Math.PI) / 180, r: 4.35, w: 0.7, l: 0.46 })),
+};
+
+// three telescoping landing legs (a tripod). 0.11.0: they fold away FLUSH: each leg's sleeve is inside the hull, the
+// three stages telescope out of a round well in the underside, and two doors close over the well when the leg is up
+// (the seam shows where the pad comes out). Going down: doors open, then the leg extends; going up the other way round.
+export const LEGS = (() => {
+  const angles = [-Math.PI / 2, Math.PI / 6, (5 * Math.PI) / 6];   // front, back right, back left (from +x toward +z)
+  const splay = (10 * Math.PI) / 180, pad = { r: 0.38, h: 0.12 }, well = { r: 0.47, depth: 0.34 };
+  const rw = 4.0, yw = HULL.rimY - HULL.lowerDepth * Math.sqrt(1 - (rw / HULL.radius) ** 2);   // the well's middle, on the hull
+  const above = 1.2;                                     // the leg's root, inside the hull, this far up the leg from the well
+  const tDown = (yw - pad.h / 2) / Math.cos(splay);      // well middle to the pad's middle, along the leg, legs down
+  const tUp = -(pad.h / 2 + 0.15);                       // ... legs up: the pad tucked in the well, over the shut doors
+  const down = above + tDown, up = above + tUp, r = rw + tDown * Math.sin(splay);
+  const travel = yw - tUp * Math.cos(splay) - pad.h / 2; // the pad's bottom over the ground with the legs up (body not lifted)
+  return { r, rw, yw, angles, splay, pad, well, above, sleeve: 1.15, top: yw + above * Math.cos(splay), down, up, travel, doors: 0.25 };
+})();
+/** A leg's root point (x, y, z), inside the hull, and its unit direction (down and out) in the model frame. */
 export function legFrame(i) {
-  const a = LEGS.angles[i], c = Math.cos(a), s = Math.sin(a);
-  return { top: [c * LEGS.r, LEGS.top, s * LEGS.r], dir: [c * Math.sin(LEGS.splay), -Math.cos(LEGS.splay), s * Math.sin(LEGS.splay)] };
+  const a = LEGS.angles[i], c = Math.cos(a), s = Math.sin(a), d = [c * Math.sin(LEGS.splay), -Math.cos(LEGS.splay), s * Math.sin(LEGS.splay)];
+  const w = [c * LEGS.rw, LEGS.yw, s * LEGS.rw];
+  return { top: w.map((v, k) => v - d[k] * LEGS.above), dir: d, well: w };
+}
+const ease01 = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+/** The gear for legs 0..1: { doors 0 shut .. 1 open, ext 0 up .. 1 down }. Doors first, then the leg (and back). */
+export function gearPose(legs) {
+  const k = Math.min(1, Math.max(0, legs));
+  return { doors: ease01(k / LEGS.doors), ext: ease01((k - LEGS.doors) / (1 - LEGS.doors)) };
 }
 /** The lowest point of the pads (model frame, body not lifted) for legs 0 (up) .. 1 (down). */
-export const padBottom = (legs) => LEGS.travel * (1 - Math.min(1, Math.max(0, legs)));
+export const padBottom = (legs) => LEGS.travel * (1 - gearPose(legs).ext);
 
 // inside: four guest seats round the sides of the cabin and the pilot up in the dome (seats as data, walk.js format).
 // 0.9.4: the pilot sat on the cabin floor, 1.9 m under the dome's rim, so from outside the dome looked empty. Now the
@@ -112,38 +160,39 @@ export function seatBox(s) {
   return { id: `seat-${s.id}`, min: [bx - h, CABIN.floor, bz - h], max: [bx + h, CABIN.floor + SEAT.h + SEAT.back, bz + h] };
 }
 /** Where a walker who boards is put: inside the cabin beside the hatch. */
-export const BOARDING_SPOT = [1.35, CABIN.floor, 1.9];
+export const BOARDING_SPOT = [0.9, CABIN.floor, 1.25];
 
 /**
  * The walk space (walk.js format) for the ramp as it stands. The cabin floor is a stack of strips that follow the
  * round wall (walls are where floors end); the hatch strip over the ramp is floor only while the ramp is shut
  * (flag 'hatch'); the ramp's own steps (each under 45 cm) only when it is down (door 'ramp'); the ground round the
- * saucer only when it is parked (flag 'ground'). The console, seats and legs are solids.
+ * saucer only when it is parked (flag 'ground'). The console, seats and legs are solids. (0.11.0: the ramp runs along
+ * +x at z = RAMP.zc, so the strips split at the hatch band's z edges.)
  */
 export function walkSpaceDef({ ramp = 0, ground = true } = {}) {
-  const C = CABIN, R = RAMP, rr = C.r - 0.03, floors = [], step = 0.25;
+  const C = CABIN, R = RAMP, rr = C.r - 0.03, floors = [], step = 0.25, b0 = R.zc - R.halfW, b1 = R.zc + R.halfW;
   for (let z = -rr; z < rr - 1e-9; z += step) {
-    const z1 = Math.min(rr, z + step), far = Math.max(Math.abs(z), Math.abs(z1)), hw = Math.sqrt(Math.max(0, rr * rr - far * far));
-    if (hw < 0.3) continue;
-    const id = `cabin${floors.length}`;
-    if (z1 > R.z0 && z < R.z1) {   // beside the hatch: left, hatch (shut only), right
-      floors.push({ id: `${id}L`, min: [-hw, z], max: [-R.halfW, z1], y: C.floor });
-      floors.push({ id: `${id}R`, min: [R.halfW, z], max: [hw, z1], y: C.floor });
-      const a = Math.max(z, R.z0), b = Math.min(z1, R.z1);
-      floors.push({ id: `${id}H`, min: [-R.halfW, a], max: [R.halfW, b], y: C.floor, requires: ['hatch'] });
-      if (z < R.z0) floors.push({ id: `${id}F`, min: [-R.halfW, z], max: [R.halfW, R.z0], y: C.floor });
-      if (z1 > R.z1) floors.push({ id: `${id}B`, min: [-R.halfW, R.z1], max: [R.halfW, z1], y: C.floor });
-    } else floors.push({ id, min: [-hw, z], max: [hw, z1], y: C.floor });
+    const cuts = [z, ...[b0, b1].filter((q) => q > z + 1e-9 && q < Math.min(rr, z + step) - 1e-9), Math.min(rr, z + step)];
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const za = cuts[k], zb = cuts[k + 1], far = Math.max(Math.abs(za), Math.abs(zb)), hw = Math.sqrt(Math.max(0, rr * rr - far * far));
+      if (hw < 0.3) continue;
+      const id = `cabin${floors.length}`;
+      if (za >= b0 - 1e-9 && zb <= b1 + 1e-9) {   // beside the hatch: left of it, the hatch (shut only), right of it
+        floors.push({ id: `${id}L`, min: [-hw, za], max: [Math.min(hw, R.z0), zb], y: C.floor });
+        if (R.z0 < hw) floors.push({ id: `${id}H`, min: [R.z0, za], max: [Math.min(hw, R.z1), zb], y: C.floor, requires: ['hatch'] });
+        if (R.z1 < hw) floors.push({ id: `${id}R`, min: [R.z1, za], max: [hw, zb], y: C.floor });
+      } else floors.push({ id, min: [-hw, za], max: [hw, zb], y: C.floor });
+    }
   }
-  // the ramp's steps, top (by the hinge) to bottom (on the ground under the middle)
+  // the ramp's steps, top (by the hinge) to bottom (on the ground under the saucer)
   const n = 6, run = R.length * Math.cos(R.angle);
   for (let k = 0; k < n; k++) {
     const za = R.z1 - (run * (k + 1)) / n, zb = R.z1 - (run * k) / n, y = rampSurfaceY((za + zb) / 2);
-    floors.push({ id: `ramp${k}`, min: [-R.halfW + 0.04, za], max: [R.halfW - 0.04, zb], y, requires: ['door:ramp'] });
+    floors.push({ id: `ramp${k}`, min: [za, b0 + 0.04], max: [zb, b1 - 0.04], y, requires: ['door:ramp'] });
   }
   floors.push({ id: 'ground', min: [-20, -20], max: [20, 20], y: 0, requires: ['ground'] });
   const legSolids = LEGS.angles.map((a, i) => {
-    const x = Math.cos(a) * (LEGS.r + 0.2), z = Math.sin(a) * (LEGS.r + 0.2);
+    const x = Math.cos(a) * LEGS.r, z = Math.sin(a) * LEGS.r;
     return { id: `leg${i}`, min: [x - 0.45, 0, z - 0.45], max: [x + 0.45, 1.9, z + 0.45], requires: ['ground'] };
   });
   return {
@@ -156,7 +205,7 @@ export function walkSpaceDef({ ramp = 0, ground = true } = {}) {
       { id: 'deck-ladder', min: [-LADDER.halfW - 0.06, C.floor, LADDER.z - 0.06], max: [LADDER.halfW + 0.06, DECK.y, LADDER.z + 0.06] },
       ...legSolids,
     ],
-    doors: [{ id: 'ramp', min: [-R.halfW, C.floor - 0.25, R.z0], max: [R.halfW, C.floor - 0.05, R.z1], open: ramp }],
+    doors: [{ id: 'ramp', min: [R.z0, C.floor - 0.25, b0], max: [R.z1, C.floor - 0.05, b1], open: ramp }],
     seats: SEATS.map((s) => ({ ...s, at: s.at.slice(), standAt: s.standAt.slice() })),
     flags: { ground: !!ground, hatch: ramp < 0.02 },
   };

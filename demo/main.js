@@ -7,9 +7,10 @@
 // setDistance(m), setView(name), stats() }.
 import * as THREE from 'three';
 import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isValidRegistration, VERSION, parseColorText, colorHex, schemeOf, schemeToString, parseScheme, schemeToParam, schemeFromUrl, restFlight, stepFlight, pilotBalloon, flightPhase, restBlimpFlight, stepBlimpFlight, cruise, blimpPhase,
-  LIGHT_PATTERNS, GLYPH_PHRASES, CROP_PATTERNS, CROP_PATTERN_IDS, buildCow, buildCropCircle, buildLandingPad, blurryPhoto, stepSaucerFlight, restSaucerFlight, tiltOf, hoverPhase } from '../src/index.js';
+  LIGHT_MODES, GLYPH_PHRASES, CROP_PATTERNS, CROP_PATTERN_IDS, buildCow, buildCropCircle, buildLandingPad, blurryPhoto, stepSaucerFlight, restSaucerFlight, saucerAttitude, hoverPhase,
+  stepCowIntake, restCowIntake, DOILY_IRIS } from '../src/index.js';
 import { initLiveries } from './liveries.js';
-import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, LOOK_HINTS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, barControlsFrom, balloonControlsFrom, blimpControlsFrom, walkInputFrom, TATTING_VARIANTS, VARIANT_LABELS, POWERED_VARIANTS, FLAP_NOTCHES } from './keys.js';
+import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, LOOK_HINTS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, barControlsFrom, balloonControlsFrom, blimpControlsFrom, walkInputFrom, saucerControlsFrom, TATTING_VARIANTS, VARIANT_LABELS, POWERED_VARIANTS, FLAP_NOTCHES } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
@@ -50,42 +51,57 @@ function livery() {
   };
 }
 const CAGE_PARAM = new URLSearchParams(location.search).get('cage');   // Tatting: ?cage=on / off (default: on for the powered parachute only)
-// ---- Doily's Academy alien pilot (0.9.4): the rigged Saucer Academy alien from AvioWeave People, a pinned copy in
-// demo/vendor/avioweave-people@0.1.0 (MIT, its LICENSE beside it), loaded only when 'Academy alien pilot' is ticked
-// (or ?alien=medium|low). The library never imports it: the demo hands it to buildDoily as its pilot like any app's
-// character. If it can't load (offline, a missing file) the placeholder keeps flying and the box unticks.
-const PEOPLE_URL = './vendor/avioweave-people@0.1.0/src/index.js';   // (relative to this module)
+// ---- Doily's Academy alien pilot (0.9.4; the default pilot since 0.11.0): the rigged Saucer Academy alien from
+// AvioWeave People, a pinned copy in demo/vendor/avioweave-people@0.1.1 (MIT, its LICENSE beside it). The library
+// never imports it: the demo hands it to buildDoily as its pilot like any app's character, one copy per built level
+// (medium detail on Doily's high level, low detail on its medium and low levels; Doily's placeholder at far and dot).
+// ?alien=low puts low detail on every level; ?alien=off keeps the placeholder. If it can't load (offline, a missing
+// file) the placeholder keeps flying and the box unticks.
+const PEOPLE_VERSION = '0.1.1';
+const PEOPLE_URL = `./vendor/avioweave-people@${PEOPLE_VERSION}/src/index.js`;   // (relative to this module)
 const ALIEN_PARAM = new URLSearchParams(location.search).get('alien');
-const academy = { lod: ALIEN_PARAM === 'low' ? 'low' : 'medium', alien: null, holder: null, loading: null, error: null };
+const academy = { lod: ALIEN_PARAM === 'low' ? 'low' : 'medium', alien: null, holder: null, levels: null, loading: null, error: null };
+/** One seated alien: the people characters face +Z, Doily's seatMount faces -Z, so it turns round inside a holder. */
+async function seatedAlien(loadAcademyAlien, lod) {
+  const alien = await loadAcademyAlien({ lod });
+  const holder = new THREE.Group(); holder.name = `academy-alien-pilot-${lod}`;
+  alien.root.rotation.y = Math.PI; holder.add(alien.root);
+  alien.play('sit', { fade: 0 });
+  // idle on top of sit: its breathing and small head moves, upper body only, added to the seated pose
+  const idle = alien.clips.idle;
+  if (idle) {
+    const upper = idle.clone(); upper.name = 'idle-upper';
+    upper.tracks = upper.tracks.filter((t) => /^(spine|chest|upperChest|neck|head)\.(quaternion)$/.test(t.name));
+    THREE.AnimationUtils.makeClipAdditive(upper);
+    const a = alien.mixer.clipAction(upper); a.blendMode = THREE.AdditiveAnimationBlendMode; a.setEffectiveWeight(1); a.play();
+    alien.idleAction = a;
+  }
+  alien.update(0.5);   // settle the springs before it is first seen
+  return { alien, holder };
+}
 function loadAcademyPilot() {
   if (!academy.loading) academy.loading = (async () => {
     const { loadAcademyAlien } = await import(PEOPLE_URL);
-    const alien = await loadAcademyAlien({ lod: academy.lod });
-    // the people characters face +Z; Doily's seatMount faces -Z (the way it flies), so the alien turns round inside a
-    // holder (buildDoily sets the holder's own position and yaw from the seat)
-    const holder = new THREE.Group(); holder.name = 'academy-alien-pilot';
-    alien.root.rotation.y = Math.PI; holder.add(alien.root);
-    alien.play('sit', { fade: 0 });
-    // idle on top of sit: its breathing and small head moves, upper body only, added to the seated pose
-    const idle = alien.clips.idle;
-    if (idle) {
-      const upper = idle.clone(); upper.name = 'idle-upper';
-      upper.tracks = upper.tracks.filter((t) => /^(spine|chest|upperChest|neck|head)\.(quaternion)$/.test(t.name));
-      THREE.AnimationUtils.makeClipAdditive(upper);
-      const a = alien.mixer.clipAction(upper); a.blendMode = THREE.AdditiveAnimationBlendMode; a.setEffectiveWeight(1); a.play();
-      academy.idle = a;
-    }
-    alien.update(0.5);   // settle the springs before it is first seen
-    academy.alien = alien; academy.holder = holder; academy.error = null;
-    return alien;
+    const [hi, med, low] = await Promise.all([seatedAlien(loadAcademyAlien, academy.lod), seatedAlien(loadAcademyAlien, 'low'), seatedAlien(loadAcademyAlien, 'low')]);
+    academy.alien = hi.alien; academy.holder = hi.holder; academy.idle = hi.alien.idleAction;
+    academy.levels = { high: hi, medium: med, low };
+    academy.error = null;
+    return hi.alien;
   })().catch((e) => { academy.loading = null; academy.error = String(e?.message || e); throw e; });
   return academy.loading;
 }
-const pilotOption = (extra) => (modelId === 'doily' && state?.alien && academy.holder && !extra.levels ? academy.holder : state?.pilot !== false);
+const academyPilots = () => ({ high: academy.levels.high.holder, medium: academy.levels.medium.holder, low: academy.levels.low.holder });
+const pilotOption = (extra) => (modelId === 'doily' && state?.alien && academy.holder && !extra.levels ? academyPilots() : state?.pilot !== false);
+/** The Academy aliens to animate this frame: only the one on the level being drawn. */
+function academyUpdate(dt) {
+  if (!academy.levels || modelId !== 'doily' || plane.pilotObject !== academy.holder || dt <= 0) return;
+  const lv = plane.level === 'far' || plane.level === 'dot' ? null : plane.level, a = lv && academy.levels[lv];
+  if (a) a.alien.update(dt);
+}
 function buildOne(extra = {}) {
   const pilot = pilotOption(extra);
   const p = MODELS[modelId].build({ ...livery(), level: 'auto', mode: state.mode, pilot, basketDoor: !!state?.basketDoor, ...(modelId === 'tatting' && CAGE_PARAM ? { propCage: CAGE_PARAM !== 'off' } : {}), ...extra });
-  if (pilot === academy.holder && state.pilot === false) p.setPilot?.(false);
+  if (pilot && pilot.high === academy.holder && state.pilot === false) p.setPilot?.(false);
   return p;
 }
 let plane = buildOne();
@@ -113,12 +129,18 @@ const placeFloor = () => { floor.position.y = plane.floorY ?? plane.groundY - 0.
 placeFloor();
 // ---- Doily's props (0.9.0, made-up fun): the landing pad, the friendly cow for the beam, the crop circle on the ground
 let pad = null, cow = null, crop = null, cropId = null;
+const cowClip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 100);
 function doilyExtras() {
   const on = modelId === 'doily';
   if (on && !pad) { pad = buildLandingPad(); scene.add(pad); }
-  if (on && !cow) { cow = buildCow(); cow.group.visible = false; scene.add(cow.group); }
+  if (on && !cow) {
+    cow = buildCow(); cow.group.visible = false; scene.add(cow.group);
+    // (0.11.0) she rises through the belly iris: everything of her above it is clipped away (inside the saucer)
+    if (renderer) renderer.localClippingEnabled = true;
+    cow.group.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) m.clippingPlanes = [cowClip]; });
+  }
   const want = CROP_PATTERN_IDS[state.crop || 0];
-  if (on && cropId !== want) { if (crop) { scene.remove(crop); crop.geometry.dispose(); crop.material.map.dispose(); crop.material.dispose(); } crop = buildCropCircle(CROP_PATTERNS[want], { progress: 0 }); crop.visible = false; scene.add(crop); cropId = want; }
+  if (on && cropId !== want) { if (crop) { scene.remove(crop); crop.geometry.dispose(); crop.material.map.dispose(); crop.material.dispose(); } crop = buildCropCircle(CROP_PATTERNS[want], { progress: 0, field: true }); crop.visible = false; scene.add(crop); cropId = want; }
   if (pad) pad.visible = on; if (cow) cow.group.visible = on && !!state.cow; if (crop) crop.visible = on && (sim?.crop || 0) > 0;
 }
 // ---- the blurry photo (F or the Blurry photo button): the view as the classic out-of-focus snapshot
@@ -214,11 +236,14 @@ const VIEW_SPOTS = {
     dome: { target: [0, 4.9, -0.9], az: -2.6, el: 0.22, dist: 3.4 },        // the pilot through the dome glass, close up
     quarter: { target: [0, 3.0, 0], az: -2.45, el: 0.22, dist: 30 },          // the whole saucer, front left
     top: { target: [0, 3, 0], az: 0.0001, el: 1.45, dist: 34 },
+    belly: { target: [0, 2.0, 0], az: -2.6, el: -0.62, dist: 6.5 },         // (0.11.0; demo.setView only) from under it: the iris, the ring emitter, gear doors
   },
 };
 const spots = () => VIEW_SPOTS[modelId];
 function placeCamera() {
-  orbit.el = Math.max(-0.05, Math.min(1.5, orbit.el));
+  // (0.11.0) the camera may look up from below a raised target, but never goes under the floor
+  const elMin = Math.min(-0.05, -Math.asin(Math.min(1, Math.max(0, (target.y - 0.4) / Math.max(0.1, orbit.dist)))));
+  orbit.el = Math.max(elMin, Math.min(1.5, orbit.el));
   orbit.dist = Math.max(MIN_DIST, Math.min(MAX_DIST, orbit.dist));
   camera.position.set(target.x + orbit.dist * Math.cos(orbit.el) * Math.sin(orbit.az), target.y + orbit.dist * Math.sin(orbit.el), target.z + orbit.dist * Math.cos(orbit.el) * Math.cos(orbit.az));
   camera.lookAt(target);
@@ -235,7 +260,12 @@ function setView(name) {
   // ground, and the follow camera then sank under the floor on the way down)
   if (!state.lineup && (modelId === 'skein' || modelId === 'darner') && plane?.group) target.add(plane.group.position);
   // (Doily flies about and hovers: its views look at where it is now)
-  if (modelId === 'doily' && !state.lineup) target.add(new THREE.Vector3(plane.group.position.x, plane.view.body?.y || 0, plane.group.position.z));
+  if (modelId === 'doily' && !state.lineup) {
+    // (0.11.0) it turns as it flies: the view spots turn with its heading
+    const yaw = ((plane.view.yaw || 0) * Math.PI) / 180;
+    if (yaw) { const t = new THREE.Vector3(target.x, 0, target.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), -yaw); target.x = t.x; target.z = t.z; orbit.az -= yaw; }
+    target.add(new THREE.Vector3(plane.group.position.x, plane.view.body?.y || 0, plane.group.position.z));
+  }
   if (state.lineup && name === 'quarter') orbit.dist = spacing() * 3.2;
   lastView = spots()[name] ? name : 'quarter'; placeCamera();
 }
@@ -276,7 +306,9 @@ new ResizeObserver(resize).observe(canvas);
 // ---- the pretend vehicle's moving systems (only what the keys need)
 const approach = (a, b, step) => a + Math.max(-step, Math.min(step, b - a));
 let sim = null;
-const newSim = () => ({ gear: 1, rpm: 0, crank: 0, rotor: 0, flight: restFlight(), blimp: restBlimpFlight(), saucer: restSaucerFlight(), cowLift: 0, cowHome: [0, 0], crop: 0, cropSpot: [0, 0], t: 0, airborne: false, input: { burner: 0, vent: 0, turn: 0, rpm: 0, rudder: 0, elevator: 0 } });
+const newSim = () => ({ gear: 1, rpm: 0, crank: 0, rotor: 0, flight: restFlight(), blimp: restBlimpFlight(), saucer: restSaucerFlight(), cow: restCowIntake(), cowLift: 0, cowHome: [0, 0], cowAt: [0, 0], crop: 0, cropSpot: [0, 0], combYaw: 0, t: 0, airborne: false, input: { burner: 0, vent: 0, turn: 0, rpm: 0, rudder: 0, elevator: 0 } });
+// (0.11.0) Doily's crop comb: it turns the saucer at this rate (degrees a second) over the field, low; one turn lays it
+const COMB = { yawRate: 30, trim: -0.8 };
 // the blimp's cruise height (m above the floor) when G takes it up (0.8.0)
 const BLIMP_CRUISE = 80;
 const WALKER_ID = 'you', WALK_FOV = 60, ORBIT_FOV = 35;
@@ -312,16 +344,28 @@ function simulate(dt) {
     if (sim.blimp.altitude > 1) sim.airborne = true;
     if (state.auto && state.ground && sim.airborne && sim.blimp.altitude <= 0.02) state.engine = false;   // landed: engines off
   } else if (modelId === 'doily') {
-    // (0.9.0) the arrows slide the hovering saucer about (it leans into its travel); the beam lifts the cow gently and
-    // sets her back down where she was; the beam sweeping over the ground lays the crop circle (a night in 8 s)
+    // (0.11.0) flying by the controls: ↑ ↓ pitch, ← → roll, Z X yaw, PgUp PgDn up and down (saucerAttitude banks it into
+    // turns). The beam takes the cow all the way in through the belly iris and, the next time it comes on, brings her
+    // back out (stepCowIntake). The crop comb (J) turns the saucer slowly, low over the field, and lays the pattern.
     sim.t += dt;
-    const h = state.held || {}, airborne = (plane.view.hover || 0) > 0.6;
-    const k = state.walk ? { x: 0, z: 0 } : { x: (h.arrowright ? 1 : 0) - (h.arrowleft ? 1 : 0), z: (h.arrowdown ? 1 : 0) - (h.arrowup ? 1 : 0) };
+    const airborne = (plane.view.hover || 0) > 0.6;
+    const k = state.walk ? { pitch: 0, roll: 0, yaw: 0, climb: 0 } : saucerControlsFrom(state.held || {});
+    if (state.comb && airborne) {   // the comb holds the controls: a slow, steady turn on the spot
+      k.pitch = 0; k.roll = 0; k.yaw = 0;
+      if (sim.crop === 0 && sim.combYaw === 0) sim.cropSpot = [sim.saucer.x, sim.saucer.z];
+      const dy = COMB.yawRate * dt; sim.combYaw += dy; sim.saucer.yaw = (((sim.saucer.yaw + dy) % 360) + 360) % 360;
+      sim.crop = Math.min(1, sim.combYaw / 360);
+      if (sim.crop >= 1) { state.comb = false; sim.combYaw = 0; }
+    }
     sim.saucer = stepSaucerFlight(sim.saucer, k, dt, airborne);
-    const lifting = state.cow && state.beam && airborne, top = Math.max(0, (plane.view.body?.y || 0) + 2.0 - 1.6 - 0.5);
-    sim.cowLift = approach(sim.cowLift, lifting ? top : 0, 0.7 * dt);
-    if (state.beam && airborne) { if (sim.crop === 0) sim.cropSpot = [sim.saucer.x, sim.saucer.z]; sim.crop = Math.min(1, sim.crop + dt / 8); }
-  } else if (modelId === 'tatting') {
+    if (!state.hover) sim.saucer = { ...sim.saucer, alt: approach(sim.saucer.alt, 0, 3 * dt), vy: 0 };   // (landing comes back down)
+    // the cow: under the saucer when the beam comes on, she goes up through the iris; aboard, the next beam brings her back
+    const v = plane.view, irisY = (v.body?.y || 0) + DOILY_IRIS.y + 0.05, hx = sim.cowHome[0], hz = sim.cowHome[1];
+    const under = Math.hypot(sim.saucer.x - hx, sim.saucer.z - hz) < 4;
+    if (state.cow) sim.cow = stepCowIntake(sim.cow, { beam: !!state.beam, airborne, irisY, under }, dt);
+    else sim.cow = restCowIntake();
+    sim.cowLift = sim.cow.y;
+  } else if (modelId === 'tatting') {  } else if (modelId === 'tatting') {
     // an electric-start two-stroke: a short crank, then it runs up to cruise (the prop turns 2.62 times slower)
     if (state.engine && POWERED_VARIANTS.includes(TATTING_VARIANTS[state.variant])) { sim.crank += dt; sim.rpm = sim.crank < 0.8 ? 700 : approach(Math.max(sim.rpm, 1800), 5600, 2400 * dt); }
     else { sim.crank = 0; sim.rpm = approach(sim.rpm, 0, 1800 * dt); }
@@ -347,11 +391,12 @@ function planeState() {
     return { ...sim.input, door: state.door ? 1 : 0, noseLines: state.noseLines !== false, yaw: sim.blimp.yaw, lights: { ...state.lights }, blink: true, onGround: sim.blimp.altitude <= 0.05 };
   }
   if (modelId === 'doily') {
+    const at = saucerAttitude(sim.saucer), lp = state.lightPattern >= LIGHT_MODES.length ? 'off' : LIGHT_MODES[state.lightPattern].id;
     return {
-      hover: state.hover ? 1 : 0, legs: state.legs ? 1 : 0, ramp: state.ramp ? 1 : 0, beam: state.beam ? 1 : 0, trim: state.trim, ringSpin: state.ringSpin ? 1 : 0,
-      move: tiltOf(sim.saucer), lights: { pattern: state.lightPattern >= LIGHT_PATTERNS.length ? 'off' : LIGHT_PATTERNS[state.lightPattern].id },
+      hover: state.hover ? 1 : 0, legs: state.legs ? 1 : 0, ramp: state.ramp ? 1 : 0, beam: state.beam ? 1 : 0, trim: state.comb ? COMB.trim : state.trim, ringSpin: state.ringSpin ? 1 : 0,
+      move: at.move, attitude: at.attitude, yaw: at.yaw, altitude: state.comb ? 0 : at.altitude, lights: { pattern: lp },
       glyphText: GLYPH_PHRASES[state.glyphPhrase || 0], cloak: state.cloak ? 1 : 0, cloakFailure: !!state.cloakFailure, entryHeat: state.entry ? 1 : 0,
-      disguise: state.disguise ? 'balloon' : 'none',
+      disguise: state.disguise ? 'balloon' : 'none', iris: sim.cow?.iris || 0, cropComb: state.comb && (plane.view.hover || 0) > 0.6 ? 1 : 0,
     };
   }
   if (modelId === 'tatting') {
@@ -675,19 +720,21 @@ function statusOf(a) {
     }
   }
   if (modelId === 'doily') {
-    const v = plane.view, w = me(), h = state.held || {}, moving = !state.walk && (h.arrowleft || h.arrowright || h.arrowup || h.arrowdown);
+    const v = plane.view, w = me(), c = saucerControlsFrom(state.held || {}), air = v.hover > 0.6, moving = !state.walk && (c.pitch || c.roll || c.yaw || c.climb);
     const shut = (x, o = 'open', s = 'shut') => (x > 0.98 ? o : x < 0.02 ? s : 'moving');
     switch (a) {
       case 'hover': return [`${hoverPhase(v, state.hover)}${v.body?.lift > 0.05 ? ` ${v.body.lift.toFixed(1)} m` : ''}`, !!state.hover];
-      case 'fly': return [state.walk ? 'walking' : moving ? (v.hover > 0.6 ? 'flying' : 'hover first') : '', !!moving];
+      case 'fly': return [state.walk ? 'walking' : moving && !air ? 'hover first' : Math.abs(v.attitude?.roll || 0) > 1 ? `bank ${Math.round(v.attitude.roll)}°` : c.pitch || c.roll ? 'flying' : '', !!(c.pitch || c.roll)];
+      case 'strafe': return [state.walk ? 'step aside' : `${Math.round(v.yaw || 0)}°`, !!c.yaw];
+      case 'climb': return [`${(v.altitude || 0).toFixed(1)} m up`, !!c.climb];
       case 'trim': return [state.trim === 0 ? '0' : (state.trim > 0 ? '+' : '') + state.trim.toFixed(1), state.trim !== 0];
       case 'ringSpin': return [state.ringSpin ? 'spinning' : 'still', state.ringSpin];
       case 'legs': return [shut(v.legs, 'down', 'up'), v.legs > 0.98];
       case 'beam': return [state.beam ? 'on' : 'off', state.beam];
-      case 'cow': return [!state.cow ? 'off' : sim.cowLift > 0.05 ? `floating ${sim.cowLift.toFixed(1)} m` : 'grazing', state.cow];
-      case 'crop': return [`${CROP_PATTERNS[CROP_PATTERN_IDS[state.crop || 0]].name} ${Math.round(sim.crop * 100)}%`, sim.crop > 0];
+      case 'cow': return [!state.cow ? 'off' : { ground: 'grazing', rising: 'beaming up', aboard: 'aboard', lowering: 'going home' }[sim.cow.phase], state.cow];
+      case 'cropComb': return [`${CROP_PATTERNS[CROP_PATTERN_IDS[state.crop || 0]].name} ${state.comb ? (v.hover > 0.6 ? `${Math.round(sim.crop * 100)}%` : '(hover first)') : sim.crop > 0 ? `${Math.round(sim.crop * 100)}%` : ''}`, !!state.comb];
       case 'ramp': return [shut(v.ramp), v.ramp > 0.02];
-      case 'lightPattern': return [state.lightPattern >= LIGHT_PATTERNS.length ? 'off' : LIGHT_PATTERNS[state.lightPattern].name, state.lightPattern < LIGHT_PATTERNS.length];
+      case 'lightPattern': return [state.lightPattern >= LIGHT_MODES.length ? 'off' : LIGHT_MODES[state.lightPattern].name, state.lightPattern < LIGHT_MODES.length];
       case 'glyphs': return [GLYPH_PHRASES[state.glyphPhrase || 0].toLowerCase(), true];
       case 'cloak': return [state.cloak ? `${Math.round(v.cloak * 100)}%` : 'off', state.cloak];
       case 'cloakFailure': return [state.cloakFailure ? 'flickering' : 'ok', state.cloakFailure];
@@ -823,7 +870,7 @@ async function setAcademyPilot(on) {
   }
   $('academyPilot').checked = !!state.alien;
   $('alienText').textContent = academy.error && !state.alien ? 'Academy alien pilot (not available)' : 'Academy alien pilot';
-  $('alienLabel').title = academy.error && !state.alien ? `Could not load the alien (${academy.error}); the placeholder flies` : 'Seat the rigged Saucer Academy alien (AvioWeave People 0.1.0, vendored) instead of the placeholder; loads when ticked';
+  $('alienLabel').title = academy.error && !state.alien ? `Could not load the alien (${academy.error}); the placeholder flies` : `The rigged Saucer Academy alien (AvioWeave People ${PEOPLE_VERSION}, vendored) flies Doily; untick for the simple placeholder`;
   if (modelId === 'doily' && (plane.pilotObject === academy.holder) !== !!(state.alien && academy.holder)) rebuildPlane();
   return state.alien && plane.pilotObject === academy.holder;
 }
@@ -848,7 +895,7 @@ function setModel(id) {
   lineup = null;
   modelId = id;
   if (camera.fov !== ORBIT_FOV) { camera.fov = ORBIT_FOV; camera.updateProjectionMatrix(); }
-  state = { ...initialState(id), night: state.night, alien: state.alien };
+  state = { ...initialState(id), night: state.night, alien: state.alien ?? (ALIEN_PARAM !== 'off') };
   sim = newSim();
   for (const k of Object.keys(custom)) delete custom[k];
   plane = buildOne(); scene.add(plane.group);
@@ -859,6 +906,7 @@ function setModel(id) {
   doilyExtras(); closePhoto();
   placeFloor(); buildLegend(); applyBar(); applyRegBox(); applyLivery(); applyMode(); resetCamera();
   step(0); panels();
+  if (id === 'doily' && state.alien && !academy.holder) setAcademyPilot(true);   // (0.11.0: the Academy alien is the default pilot)
   return plane;
 }
 $('model').addEventListener('change', (e) => { setModel(e.target.value); canvas.focus(); });
@@ -888,21 +936,26 @@ function step(dt) {
     if (d.some((x) => x)) { p.set(b.x, b.altitude, b.z); if (!state.walk) { target.x += d[0]; target.y += d[1]; target.z += d[2]; placeCamera(); } }
     if (state.walk) { plane.walk(WALKER_ID, walkInputFrom(state.held), dt); walkCamera(); }
   }
-  // the saucer slides about while it hovers; the orbit camera follows it, or (walking) rides at the walker's eyes
+  // the saucer flies about; the orbit camera follows it (and its height), or (walking) rides at the walker's eyes
   if (modelId === 'doily' && !state.lineup) {
-    const s = sim.saucer, p = plane.group.position, d = [s.x - p.x, s.z - p.z];
-    if (d.some((x) => x)) { p.set(s.x, 0, s.z); if (!state.walk) { target.x += d[0]; target.z += d[1]; placeCamera(); } }
+    // (it follows the climb, not the gentle hover bob, so the view stays still while it hovers)
+    const s = sim.saucer, p = plane.group.position, d = [s.x - p.x, s.z - p.z], by = plane.view.altitude || 0, dy = by - (sim.camY ?? by);
+    sim.camY = by;
+    if (d.some((x) => x) || dy) { p.set(s.x, 0, s.z); if (!state.walk) { target.x += d[0]; target.z += d[1]; target.y += dy; placeCamera(); } }
     if (state.walk) { plane.walk(WALKER_ID, walkInputFrom(state.held), dt); walkCamera(); }
-    if (academy.alien && plane.pilotObject === academy.holder && dt > 0) academy.alien.update(dt);   // sit + idle, antenna springs
+    academyUpdate(dt);   // sit + idle, antenna springs (the alien on the level being drawn)
     if (cow) {
-      cow.group.visible = !!state.cow;
-      const k = Math.min(1, sim.cowLift / 0.6), hx = sim.cowHome[0], hz = sim.cowHome[1];
-      cow.group.position.set(hx + (s.x - hx) * k, sim.cowLift, hz + (s.z - hz) * k);
-      cow.setFloat(Math.min(1, sim.cowLift / 0.4), sim.t);
+      // she follows the saucer up the beam; aboard she is inside (hidden); going back down she is set where she was
+      const c = sim.cow, on = !!state.cow, hx = sim.cowHome[0], hz = sim.cowHome[1];
+      const k = c.phase === 'ground' ? 0 : Math.min(1, c.y / 0.6);
+      cow.group.visible = on && !c.inside;
+      cow.group.position.set(hx + (s.x - hx) * k, c.y, hz + (s.z - hz) * k);
+      cow.setFloat(c.float, sim.t);
+      cowClip.constant = by + DOILY_IRIS.y + 0.04;   // (the part of her above the iris is inside the saucer)
     }
     if (crop) { crop.visible = sim.crop > 0; crop.position.set(sim.cropSpot[0], 0.02, sim.cropSpot[1]); crop.userData.setProgress(sim.crop); }
   }
-  if (cow && modelId === 'doily' && state.cow && !cow.placed) { cow.placed = true; sim.cowHome = [sim.saucer.x + 0.2, sim.saucer.z + 0.3]; }
+  if (cow && modelId === 'doily' && state.cow && !cow.placed) { cow.placed = true; sim.cowHome = [sim.saucer.x + 0.2, sim.saucer.z + 0.3]; sim.cow = restCowIntake(); }
   if (cow && !state.cow) cow.placed = false;
 }
 function tick(dt) {
@@ -945,7 +998,9 @@ panels();
 loop();
 canvas.focus();
 
-if (ALIEN_PARAM) setAcademyPilot(true);   // ?alien=medium|low opens with the Academy alien aboard
+// (0.11.0) the Academy alien is Doily's default pilot (?alien=off keeps the placeholder; ?alien=low: low detail everywhere)
+if (ALIEN_PARAM === 'off') state.alien = false;
+if (modelId === 'doily' && state.alien) setAcademyPilot(true);
 
 window.demo = {
   setSurfaceDetail(on) { surfaceDetail = !!on; applyMode(); return surfaceDetail; }, get surfaceDetail() { return surfaceDetail; },
@@ -968,7 +1023,7 @@ window.demo = {
   /** Doily (0.9.0): the blurry photo as a data URL, and its props */
   /** Doily (0.9.4): seat the Academy alien (resolves true once aboard; false = the placeholder) and its state */
   setAcademyPilot, get academy() { return academy; },
-  photo: () => takePhoto(), closePhoto, get cow() { return cow; }, get crop() { return crop; }, get pad() { return pad; },
+  photo: () => takePhoto(), closePhoto, get cow() { return cow; }, get crop() { return crop; }, get pad() { return pad; }, get cowClip() { return cowClip; },
   setWalk, get walking() { return !!state.walk; }, get walker() { return me(); }, look, sit: () => toggleSeat(),
   stats: () => ({ frame: { ...frameInfo }, lod: plane.lodStats(), level: plane.level, frames }),
 };

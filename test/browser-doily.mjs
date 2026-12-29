@@ -68,7 +68,7 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
   }, [view, keys, secs]);
   const fields = {};
   // ring spin first, on the pad (no bob) with every light steady (3): only the spinning rim changes between frames
-  fields.ringSpin = await page.evaluate(() => { demo.setView('rim'); press('3'); run(3); const sp = () => { const a = frame(); run(0.4); return diff(a, frame()); }; const on = sp(); press(' '); run(3); const off = sp(); press(' '); press('1'); return { on, off }; });
+  fields.ringSpin = await page.evaluate(() => { demo.setView('rim'); press('4'); run(3); const sp = () => { const a = frame(); run(0.4); return diff(a, frame()); }; const on = sp(); press(' '); run(3); const off = sp(); press(' '); press('1'); return { on, off }; });
   fields.hover = await field('hover (H)', 'quarter', ['h'], 7);
   fields.legs = await field('legs (G)', 'underside', ['g'], 5);
   fields.trim = await field('trim (] ])', 'quarter', [']', ']', ']', ']', ']'], 4);
@@ -76,8 +76,9 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
   // clearance: the open ramp's tip on the ground (the saucer back on its legs for this), the pads on the ground
   const clear = await page.evaluate(() => {
     const V = demo.camera.position.constructor, g = demo.plane.levels.high.group;
-    const minY = (o) => { o.updateWorldMatrix(true, true); const p = o.geometry.attributes.position; let m = Infinity; for (let i = 0; i < p.count; i++) m = Math.min(m, new V().fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).y); return m; };
-    const pads = []; g.traverse((o) => { if (o.name === 'leg-pad') pads.push(+minY(o).toFixed(3)); });
+    const minY = (o, inst = null) => { o.updateWorldMatrix(true, true); const p = o.geometry.attributes.position, M = o.matrixWorld.clone(); if (inst) M.multiply(inst); let m = Infinity; for (let i = 0; i < p.count; i++) m = Math.min(m, new V().fromBufferAttribute(p, i).applyMatrix4(M).y); return m; };
+    // (0.11.0: the three pads are one instanced mesh)
+    const pm = g.getObjectByName('leg-pad'), pads = []; for (let i = 0; i < pm.count; i++) { const t = new demo.camera.matrixWorld.constructor(); pm.getMatrixAt(i, t); pads.push(+minY(pm, t).toFixed(3)); }
     const r = { ramp: +minY(g.getObjectByName('ramp-extension')).toFixed(3), pads, rampView: demo.plane.view.ramp, hover: demo.plane.view.hover };
     return r;
   });
@@ -93,30 +94,124 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
   // light patterns: each one looks different on the rim (pixels sampled at the same instants)
   const pats = await page.evaluate(() => {
     demo.setView('rim'); press(' '); run(2);   // (ring stopped so only the lights change)
-    const sig = []; for (let k = 1; k <= 7; k++) { press(String(k)); run(0.1); const f = []; for (let i = 0; i < 3; i++) { run(0.37); f.push(frame()); } sig.push(f); }
-    const d = []; for (let a = 0; a < 7; a++) for (let b = a + 1; b < 7; b++) d.push(Math.min(...sig[a].map((f, i) => diff(f, sig[b][i])), Math.max(...sig[a].map((f, i) => diff(f, sig[b][i])))));
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '9'], sig = []; for (const k of keys) { press(k); run(0.1); const f = []; for (let i = 0; i < 3; i++) { run(0.37); f.push(frame()); } sig.push(f); }
+    const d = []; for (let a = 0; a < keys.length; a++) for (let b = a + 1; b < keys.length; b++) d.push(Math.min(...sig[a].map((f, i) => diff(f, sig[b][i])), Math.max(...sig[a].map((f, i) => diff(f, sig[b][i])))));
     return { minPair: Math.min(...d) };
   });
-  check('each rim light pattern (1-6) and off (7) looks different from every other', pats.minPair > 150, JSON.stringify(pats));
-  for (let k = 1; k <= 6; k++) {
+  check('each rim light mode (1 nav, 2-7 signals) and off (9) looks different from every other', pats.minPair > 150, JSON.stringify(pats));
+  for (let k = 1; k <= 7; k++) {
     await page.evaluate((k) => { demo.setNight(true); demo.setView('quarter'); demo.orbit.el = 0.32; demo.setDistance(17); press(String(k)); run(0.6); }, k);
     await shot(`lights-${k}`);
   }
   await page.evaluate(() => { demo.setNight(false); press(' '); press('1'); });
 
-  // ---- underside: legs, ramp, beam and the cow floating up in it
-  const cow = await page.evaluate(() => { press('c'); run(0.1); const y0 = demo.cow.group.position.y; run(8); demo.setView('underside'); demo.render(0); return { y0, y1: demo.cow.group.position.y, shown: demo.cow.group.visible }; });
-  check('C: the cow shows; in the beam she floats up gently', cow.shown && cow.y1 > cow.y0 + 1, JSON.stringify(cow));
-  await shot('underside-legs-ramp-beam-cow');
-  // set the cow back down (the return protocol): beam off
-  const back = await page.evaluate(() => { press('b'); run(12); return demo.cow.group.position.y; });
-  check('beam off: the cow is set back down on the ground', back < 0.02, String(back));
+  // ---- 0.11.0: nav lights from above at night: red on the pilot's left, green on the right, white at the back, while
+  // the pods turn (real pixels, the frame split down the middle; the top view has the saucer's front up the screen)
+  const nav = await page.evaluate(() => {
+    if (demo.state.beam) press('b'); if (!demo.state.ringSpin) press(' ');
+    demo.setNight(true); press('1'); demo.setView('top'); demo.setDistance(22); const out = [];
+    for (let i = 0; i < 4; i++) {
+      run(0.7); const f = frame(), W = f.W, H = f.H; let rl = 0, rr = 0, gl = 0, gr = 0, wb = 0, wt = 0;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const k = (y * W + x) * 4, r = f.px[k], g = f.px[k + 1], b = f.px[k + 2], left = x < W / 2, low = y < H / 2;   // (readPixels rows go bottom up)
+        if (r > 170 && g < 110 && b < 110) left ? rl++ : rr++;
+        if (g > 180 && r < 100 && b < 130) left ? gl++ : gr++;
+        if (r > 235 && g > 230 && b > 215 && Math.abs(x - W / 2) < W * 0.12) low ? wb++ : wt++;
+      }
+      out.push({ rl, rr, gl, gr, wb, wt });
+    }
+    return out;
+  });
+  check('nav lights (1, the Sim default): red only on the pilot\'s left, green only on the right, white at the back, as the pods turn', nav.every((n) => n.rl > 8 && n.rr < n.rl * 0.1 && n.gr > 8 && n.gl < n.gr * 0.1 && n.wb > 3), JSON.stringify(nav));
+  await shot('nav-lights-top-night');
+  await page.evaluate(() => { demo.setView('quarter'); demo.orbit.el = 0.32; demo.setDistance(17); run(0.3); }); await shot('nav-lights-quarter-night');
+  await page.evaluate(() => demo.setNight(false));
 
-  // ---- crop circle: the beam sweeping over the ground lays it, J changes the pattern
-  const crop = await page.evaluate(() => { press('b'); run(9); demo.setView('top'); demo.render(0); const c = demo.crop; return { visible: c.visible, prog: demo.sim.crop }; });
-  await shot('crop-circle');
-  check('the beam sweeping the ground lays the crop circle (a night in 8 s)', crop.visible && crop.prog >= 1, JSON.stringify(crop));
-  await page.evaluate(() => { press('b'); press('c'); run(3); });
+  // ---- gear wells: legs down, the open wells show dark round each leg; folded, doors shut flush over them (pixels at
+  // each well's screen spot, seen from under the saucer)
+  const wells = await page.evaluate(() => {
+    const V = demo.camera.position.constructor, L = demo.plane.levels.high;
+    const spots = () => { const out = []; L.saucer.updateMatrixWorld(true); for (const lg of L.parts.legs) { const p = lg.well.clone().applyMatrix4(L.saucer.matrixWorld).project(demo.camera); out.push(p); } return out; };
+    // (debug color: the well insides drawn flat magenta, then count magenta round each well's spot)
+    const wellMesh = L.group.getObjectByName('leg-well') || L.group.getObjectByName('merged-leg-well'), keep = wellMesh.material;
+    const MB = new (Object.getPrototypeOf(demo.plane.levels.high.materials.lamp).constructor)({ color: 0xff00ff, side: 2 });
+    const darkAround = (f) => { wellMesh.material = MB; const g2 = frame(); wellMesh.material = keep; return spots().map((p) => { const cx = (p.x * 0.5 + 0.5) * g2.W, cy = (p.y * 0.5 + 0.5) * g2.H; let d = 0; for (let y = -40; y <= 40; y++) for (let x = -40; x <= 40; x++) { const X = Math.round(cx + x), Y = Math.round(cy + y); if (X < 0 || Y < 0 || X >= g2.W || Y >= g2.H) continue; const k = (Y * g2.W + X) * 4; if (g2.px[k] > 200 && g2.px[k + 1] < 60 && g2.px[k + 2] > 200) d++; } return d; }); };
+    const under = () => { const by = demo.plane.view.body.y, p = demo.plane.group.position; demo.target.set(p.x, by + 2.3, p.z); demo.orbit.dist = 10; demo.orbit.el = -0.38; demo.orbit.az = -2.6 - (demo.plane.view.yaw || 0) * Math.PI / 180; demo.placeCamera(); run(0.05); };
+    // (hovering and up 4 m, so the camera from below stays above the ground)
+    if (demo.plane.view.hover < 0.5) { press('h'); run(8); }
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true })); run(2); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'PageUp', bubbles: true }));
+    const ext0 = demo.plane.view.gear.ext; if (ext0 < 0.5) { press('g'); run(8); }
+    const extDown = demo.plane.view.gear.ext; under(); const down = darkAround(frame());
+    press('g'); run(8); const extUp = demo.plane.view.gear.ext; under(); const up = darkAround(frame());
+    window.underView = under;
+    return { ext0, extDown, extUp, down, up, legs: demo.plane.view.legs, gear: demo.plane.view.gear };
+  });
+  await page.evaluate(() => window.underView()); await shot('below-legs-folded-doors-shut');
+  check('gear (well insides in debug magenta, from below): folded, the shut doors hide the wells; down, each open well shows', wells.extUp < 0.01 && wells.extDown > 0.99 && wells.up.every((x) => x < 15) && wells.down.every((x) => x > 150), JSON.stringify(wells));
+  await page.evaluate(() => { press('g'); run(2.2); window.underView(); });   // half way: doors open, legs starting
+  await shot('underside-doors-open-legs-coming');
+  await page.evaluate(() => { run(6); window.underView(); });
+  await shot('below-legs-down-wells-open');
+  await page.evaluate(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true })); run(4); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'PageDown', bubbles: true })); });
+  // ---- the belly iris and the cow: she rises through it and is aboard (gone from outside), it shuts; the next beam
+  // brings her back out and sets her down
+    const cow = await page.evaluate(() => {
+    const px = () => { demo.render(0); const f = frame(); return count(f, (r, g, b) => r > 225 && g > 222 && b > 210 && Math.abs(r - b) < 25); };
+    press('c'); run(0.3); demo.setView('underside'); demo.cow.group.visible = true; demo.render(0);
+    const iris0 = demo.plane.view.iris;
+    const out = { iris0, ground: demo.sim.cow.phase };
+    press('b'); run(2.4); out.irisOpening = +demo.plane.view.iris.toFixed(2); out.rising = demo.sim.cow.phase; out.y1 = +demo.cow.group.position.y.toFixed(2);
+    run(8); out.aboard = demo.sim.cow.phase; out.visible = demo.cow.group.visible; run(2); out.irisShut = +demo.plane.view.iris.toFixed(2);
+    return out;
+  });
+  check('beam (B) over the cow: the belly iris opens, she rises through it and is aboard (hidden outside), the iris shuts', cow.iris0 < 0.01 && cow.irisOpening > 0.9 && cow.y1 > 0.5 && cow.aboard === 'aboard' && !cow.visible && cow.irisShut < 0.02, JSON.stringify(cow));
+  // pixels from under it: the iris shut (blades), open (a dark hole), the cow going in (clipped at the iris)
+  const iris = await page.evaluate(() => {
+    const L = demo.plane.levels.high, c = new demo.camera.position.constructor(0, demo.plane.view.body.y + 2.05, 0).add(demo.plane.group.position).project(demo.camera);
+    const centerDark = (f) => { const cx = (c.x * 0.5 + 0.5) * f.W, cy = (c.y * 0.5 + 0.5) * f.H; let n = 0, d = 0; for (let y = -10; y <= 10; y++) for (let x = -10; x <= 10; x++) { const k = (Math.round(cy + y) * f.W + Math.round(cx + x)) * 4; n++; if (f.px[k] + f.px[k + 1] + f.px[k + 2] < 90) d++; } return d / n; };
+    demo.setView('belly'); run(0.2); const shut = centerDark(frame());
+    demo.plane.update({ hover: 1, legs: 1, iris: 1, lights: 'nav', instant: true }, 0); demo.renderer.render(demo.scene, demo.camera);
+    const f = frame(); const open = centerDark(f);
+    return { shut: +shut.toFixed(2), open: +open.toFixed(2) };
+  });
+  check('the iris from below: shut its blades show (light), open a dark round hole', iris.open > iris.shut + 0.4, JSON.stringify(iris));
+  await page.evaluate(() => { demo.setView('belly'); run(0.3); });
+  await shot('belly-iris-shut');
+  const back = await page.evaluate(() => {
+    const out = {}; press('b'); run(0.3); press('b'); run(2.5); out.lowering = demo.sim.cow.phase; out.irisOpen = +demo.plane.view.iris.toFixed(2);
+    demo.setView('belly'); run(0.6); return out;
+  });
+  await shot('belly-iris-open-cow-coming-out');
+  const home = await page.evaluate(() => { run(8); return { phase: demo.sim.cow.phase, y: demo.cow.group.position.y, visible: demo.cow.group.visible, iris: demo.plane.view.iris }; });
+  check('the next beam brings her back out through the iris and sets her down; the iris shuts', back.lowering === 'lowering' && back.irisOpen > 0.9 && home.phase === 'ground' && home.y < 0.01 && home.visible && home.iris < 0.05, JSON.stringify({ back, home }));
+  await page.evaluate(() => { demo.setView('underside'); run(0.1); });
+  await shot('underside-cow-home');
+
+  // ---- crop circles: the beam no longer lays them; the crop comb (J) does, with smooth swirled edges in standing crop
+  const crop = await page.evaluate(() => {
+    const before = demo.sim.crop; press('b'); run(4); const afterBeam = demo.sim.crop; press('b'); press('c'); run(1);
+    press('j'); run(5.5); const mid = demo.sim.crop, comb = demo.plane.view.cropComb; demo.setView('top'); demo.setDistance(42); run(0.05);
+    return { before, afterBeam, mid, comb };
+  });
+  await shot('crop-comb-laying');
+  const crop2 = await page.evaluate(() => {
+    run(9); const done = demo.sim.crop, comb = demo.plane.view.cropComb;
+    // the pattern alone from straight above (saucer hidden): the flattened ring edge has in-between pixels (smooth)
+    demo.setView('top'); demo.target.set(demo.crop.position.x, 0, demo.crop.position.z); demo.orbit.dist = 26; demo.placeCamera(); demo.plane.group.visible = false; demo.render(0);
+    const f = frame(), lum = (k) => 0.3 * f.px[k] + 0.59 * f.px[k + 1] + 0.11 * f.px[k + 2];
+    let flat = 0, stand = 0, soft = 0, n = 0; const hist = [];
+    for (let i = 0; i < f.px.length; i += 4) { const l = lum(i); hist.push(l); }
+    hist.sort((a, b) => a - b); const lo = hist[Math.floor(hist.length * 0.3)], hi = hist[Math.floor(hist.length * 0.995)];
+    for (const l of hist) { n++; if (l >= hi - 12) flat++; else if (l <= lo + 12) stand++; else if (l > lo + 25 && l < hi - 25) soft++; }
+    demo.plane.group.visible = true;
+    return { done, comb, lo: Math.round(lo), hi: Math.round(hi), flat, soft, stand };
+  });
+  await page.evaluate(() => { demo.plane.group.visible = false; demo.render(0); });
+  await shot('crop-circle-pattern-alone');
+  await page.evaluate(() => { demo.plane.group.visible = true; demo.setView('top'); demo.setDistance(42); run(0.1); });
+  await shot('crop-circle-done');
+  check('crop: the beam lays nothing; the crop comb lays the pattern in one slow turn and stops', crop.afterBeam === 0 && crop.before === 0 && crop.mid > 0.2 && crop.mid < 0.9 && crop.comb > 0.9 && crop2.done >= 1 && crop2.comb < 0.05, JSON.stringify({ crop, crop2 }));
+  check('crop pattern: pale flattened crop against darker standing crop, with soft in-between edge pixels (no stepped rings)', crop2.hi - crop2.lo > 60 && crop2.soft > crop2.flat * 0.15, JSON.stringify(crop2));
 
   // ---- flying with the arrows: it moves, and leans into its travel
   const fly = await page.evaluate(() => {
@@ -126,6 +221,27 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
     return { moved: p0.distanceTo(demo.plane.group.position), tilt };
   });
   check('↑ while hovering flies it forward and the hull leans into the travel', fly.moved > 3 && fly.tilt < -6, JSON.stringify(fly));
+  // 0.11.0: pitch, roll, yaw, up / down; the thrusters fire on the side away from the push (pixels at each nozzle)
+  const thr = await page.evaluate(() => {
+    demo.setNight(true); demo.setView('quarter'); demo.setDistance(24); run(1);
+    const L = demo.plane.levels.high, T = L.parts.thrusters, V = demo.camera.position.constructor;
+    // (the mean brightness just under each nozzle, where its plume is)
+    const glow = (f) => T.base.map((b) => { const p = b.at.clone().add(new V(0, -0.5, 0)).applyMatrix4(L.saucer.matrixWorld).project(demo.camera), cx = (p.x * 0.5 + 0.5) * f.W, cy = (p.y * 0.5 + 0.5) * f.H; let n = 0, s2 = 0; for (let y = -8; y <= 8; y++) for (let x = -8; x <= 8; x++) { const X = Math.round(cx + x), Y = Math.round(cy + y); if (X < 0 || Y < 0 || X >= f.W || Y >= f.H) continue; const k = (Y * f.W + X) * 4; s2 += f.px[k] + f.px[k + 1] + f.px[k + 2]; n++; } return n ? Math.round(s2 / n) : 0; });
+    const hold = (k, on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { key: k, bubbles: true }));
+    const y0 = demo.plane.view.yaw; hold('ArrowUp', true); run(1.5); const lv = demo.plane.view.thrusters.slice();
+    const g = glow(frame());
+    hold('x', true); run(2); const bank = demo.plane.view.attitude.roll, yaw = demo.plane.view.yaw; hold('x', false); hold('ArrowUp', false);
+    hold('PageUp', true); run(2); const alt = demo.plane.view.altitude; hold('PageUp', false); hold('PageDown', true); run(2.5); const alt2 = demo.plane.view.altitude; hold('PageDown', false);
+    hold('ArrowRight', true); run(1.5); const rollTilt = demo.plane.view.body.tiltZ; hold('ArrowRight', false); run(3);
+    const back = [], front = []; T.base.forEach((b, i) => (b.out.z > 0.3 ? back : b.out.z < -0.3 ? front : []).push(i));
+    demo.setNight(false);
+    return { backLevel: Math.min(...back.map((i) => lv[i])), frontLevel: Math.max(...front.map((i) => lv[i])), backPx: back.map((i) => g[i]), frontPx: front.map((i) => g[i]), bank: +bank.toFixed(1), yawTurned: +(yaw - y0).toFixed(0), alt: +alt.toFixed(1), alt2: +alt2.toFixed(1), rollTilt: +rollTilt.toFixed(1) };
+  });
+  check('flying: ↑ ahead fires the back thrusters, not the front; Z X turn and it banks into the turn; PgUp / PgDn up and down; → rolls right', thr.backLevel > 0.3 && thr.frontLevel < 0.15 && thr.bank > 5 && thr.yawTurned > 40 && thr.alt > 3 && thr.alt2 < thr.alt - 2 && thr.rollTilt < -4, JSON.stringify(thr));
+  await page.evaluate(() => { demo.setNight(true); const hold = (k, on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { key: k, bubbles: true })); hold('ArrowUp', true); hold('x', true); run(1.6); demo.setView('quarter'); demo.setDistance(22); run(0.05); });
+  await shot('flying-banked-turn-thrusters-night');
+  await page.evaluate(() => { const hold = (k, on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { key: k, bubbles: true })); hold('ArrowUp', false); hold('x', false); run(4); demo.setNight(false); demo.setView('belly'); run(0.2); });
+  await shot('belly-hover-ring-emitter');
 
   // ---- cloak: at 1 mostly invisible; a failure flickers
   const cloak = await page.evaluate(() => {
@@ -145,7 +261,25 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
   check('A: entry heat lights a glowing front and a plasma trail (orange pixels)', heat.b > heat.a + 1500, JSON.stringify(heat));
   const balloon = await page.evaluate(() => { press('a'); run(3); demo.setNight(false); demo.setView('quarter'); demo.setDistance(42); run(0.2); const a = frame(); press('u'); run(6); return { d: diff(a, frame()), shown: demo.plane.view.disguiseAmount, lift: demo.plane.view.body.lift }; });
   await shot('balloon-disguise');
-  check('U: the balloon disguise covers the saucer and floats it up, an instrument box dangling', balloon.d > 3000 && balloon.shown > 0.99 && balloon.lift >= 7, JSON.stringify(balloon));
+  check('U: the balloon disguise covers the saucer and floats it up', balloon.d > 3000 && balloon.shown > 0.99 && balloon.lift >= 7, JSON.stringify(balloon));
+  // 0.11.0: what it is made of in pixels: pale translucent latex (the sky shows through), a small orange parachute, a
+  // small white box at the bottom of the long string
+  const bal = await page.evaluate(() => {
+    const g = demo.plane.levels.high.group, V = demo.camera.position.constructor, env = g.getObjectByName('balloon');
+    const pale = count(frame(), (r, g2, b) => r > 200 && g2 > 195 && b > 180 && Math.abs(r - b) < 45);
+    const m = env.material, op = m.opacity; m.opacity = 1; const solid = frame(); m.opacity = op; const see = diff(solid, frame());
+    // close on the parachute and on the box
+    const at = (n) => g.getObjectByName(n).getWorldPosition(new V());
+    const look = (p, d) => { demo.target.copy(p); demo.orbit.dist = d; demo.orbit.el = 0.1; demo.placeCamera(); demo.render(0); };
+    look(at('balloon-parachute'), 4); const orange = count(frame(), (r, g2, b) => r > 200 && g2 > 70 && g2 < 150 && b < 80);
+    look(at('radiosonde'), 2.2); const white = count(frame(), (r, g2, b) => r > 215 && g2 > 215 && b > 205);
+    return { pale, see, orange, white, opacity: op };
+  });
+  await page.evaluate(() => { const V = demo.camera.position.constructor; demo.target.copy(demo.plane.levels.high.group.getObjectByName('radiosonde').getWorldPosition(new V())); demo.orbit.dist = 2.2; demo.placeCamera(); demo.render(0); });
+  await shot('balloon-radiosonde-close');
+  await page.evaluate(() => { const V = demo.camera.position.constructor; demo.target.copy(demo.plane.levels.high.group.getObjectByName('balloon-parachute').getWorldPosition(new V())).add(new V(0, 2, 0)); demo.orbit.dist = 9; demo.placeCamera(); demo.render(0); });
+  await shot('balloon-parachute-string');
+  check('balloon: pale translucent latex (see-through), an orange parachute, a white radiosonde box', bal.pale > 3000 && bal.see > 500 && bal.orange > 300 && bal.white > 300 && bal.opacity < 0.7, JSON.stringify(bal));
   await page.evaluate(() => { press('u'); press('h'); run(10); demo.setView('quarter'); run(0.2); });
 
   // ---- camera: a paint change keeps zoom and pan; a model change reframes
@@ -155,6 +289,21 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
     return { same: a === b, a, b };
   });
   check('paint changes (P, W, L, Y) keep the camera exactly', cam.same, JSON.stringify(cam));
+  // 0.11.0: the surface detail close up: the fuel filler with its glyph label, vents, access panels, titanium and brushed
+  // finishes, rivets (the filler from close by, day light)
+  const fit = await page.evaluate(() => {
+    const g = demo.plane.levels.high.group, V = demo.camera.position.constructor, lab = g.getObjectByName('filler-label');
+    lab.updateWorldMatrix(true, false); const p = new V().setFromMatrixPosition(lab.matrixWorld);
+    demo.target.copy(p); demo.orbit.dist = 2.2; demo.orbit.el = 0.75; demo.orbit.az = Math.atan2(p.x, p.z); demo.placeCamera(); demo.render(0);
+    const f = frame(), orange = count(f, (r, g2, b) => r > 190 && g2 > 110 && g2 < 190 && b < 90);
+    return { orange, names: ['rivets', 'access-panel', 'brushed-band', 'anodized-ring', 'underside-lights'].filter((n) => !g.getObjectByName(n) && !g.getObjectByName('merged-' + n)) };
+  });
+  await shot('fuel-filler-glyph-label-close');
+  check('surface detail: the fuel filler wears its glyph label (orange glyph pixels); rivets, panels, vents, finishes and the amber underside lights are built', fit.orange > 150 && fit.names.length === 0, JSON.stringify(fit));
+  await page.evaluate(() => { demo.setView('rim'); demo.setDistance(6); demo.orbit.el = 0.45; demo.placeCamera(); run(0.1); });
+  await shot('surface-finishes-vents-panels');
+  const help = await page.evaluate(() => [...document.querySelectorAll('#grp-flight .row')].map((r) => r.textContent.replace(/\s+/g, ' ').trim()));
+  check('the key help shows the flying keys: pitch and roll, yaw, up / down', help.some((t) => /Pitch, roll/.test(t)) && help.some((t) => /Yaw/.test(t)) && help.some((t) => /PgUp.*Up \/ down/.test(t)), JSON.stringify(help));
   // ---- pilot: the placeholder alien in the dome; Show pilot hides it
   const pilot = await page.evaluate(() => { demo.setView('console'); run(0.2); const a = frame(); document.getElementById('showPilot').click(); run(0.2); const d = diff(a, frame()); document.getElementById('showPilot').click(); run(0.2); return d; });
   check('Show pilot: the placeholder alien pilot shows at the glyph console and hides', pilot > 1500, String(pilot));
@@ -164,11 +313,12 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
   const domeInk = await page.evaluate(() => { demo.setView('quarter'); run(0.2); const a = frame(); demo.plane.setPilot(false); run(0.2); const d = diff(a, frame()); demo.plane.setPilot(true); run(0.2); return d; });
   check('3/4 view: the placeholder pilot shows through the dome', domeInk > 60, String(domeInk));
   const aboard = await page.evaluate(async () => {
-    document.getElementById('academyPilot').click();
+    // (0.11.0) the Academy alien is the default pilot: it loads with Doily, one copy per built level
     for (let i = 0; i < 900 && !(demo.academy.holder && demo.plane.pilotObject === demo.academy.holder); i++) await new Promise((r) => setTimeout(r, 100));
-    return { aboard: demo.plane.pilotObject === demo.academy.holder, lod: demo.academy.lod, error: demo.academy.error, box: document.getElementById('academyPilot').checked, clip: demo.academy.alien?.clipName };
+    return { aboard: demo.plane.pilotObject === demo.academy.holder, lod: demo.academy.lod, error: demo.academy.error, box: document.getElementById('academyPilot').checked, clip: demo.academy.alien?.clipName,
+      levels: Object.fromEntries(Object.entries(demo.plane.pilotObjects).map(([k, v]) => [k, v?.name || null])) };
   });
-  check('Academy alien pilot: the vendored AvioWeave People alien (medium) loads and takes the pilot seat, playing sit', aboard.aboard && aboard.box && aboard.lod === 'medium' && aboard.clip === 'sit', JSON.stringify(aboard));
+  check('Academy alien pilot (the default): AvioWeave People 0.1.1, medium on high, low on medium and low, playing sit', aboard.aboard && aboard.box && aboard.lod === 'medium' && aboard.clip === 'sit' && /medium$/.test(aboard.levels.high) && /low$/.test(aboard.levels.medium) && /low$/.test(aboard.levels.low), JSON.stringify(aboard));
   if (aboard.aboard) {
     const alienInk = await page.evaluate(() => { demo.setView('quarter'); run(1); const a = frame(); demo.plane.setPilot(false); run(0.1); const d = diff(a, frame()); demo.plane.setPilot(true); run(0.1); return d; });
     check('3/4 view: the Academy alien\'s head and antennae show through the dome', alienInk > 60, String(alienInk));
@@ -205,6 +355,16 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
     check('Academy alien sit pose: rests on the seat (hips within 3 cm of the cushion top), nothing in the console, deck or backrest over the loop',
       fit.console === 0 && fit.deck === 0 && fit.cushion === 0 && fit.back === 0 && Math.abs(fit.hipLow) <= 0.03, JSON.stringify(fit));
     check('Academy alien animates: sit + idle moves the head; the antenna springs run (a boing lags the tips)', fit.headMoved > 0.001 && fit.springLag > 0.005, JSON.stringify({ headMoved: fit.headMoved, springLag: fit.springLag }));
+    // 0.11.0: the pilot shows on Doily's medium and low levels too (the low-detail alien), hidden at far and dot
+    const lv = await page.evaluate(() => {
+      const out = {};
+      for (const l of ['high', 'medium', 'low']) { demo.plane.setLevel(l); demo.setView('dome'); demo.setDistance(16); run(0.3); const a = frame(); demo.plane.setPilot(false); run(0.05); out[l] = diff(a, frame()); demo.plane.setPilot(true); run(0.05); }
+      demo.plane.setLevel('far'); run(0.05); out.farHidden = !demo.plane.pilotObjects.low.visible; demo.plane.setLevel('auto'); run(0.1);
+      return out;
+    });
+    check('the Academy alien shows through the dome on high, medium and low; hidden at far', lv.high > 60 && lv.medium > 60 && lv.low > 60 && lv.farHidden, JSON.stringify(lv));
+    for (const l of ['medium', 'low']) { await page.evaluate((l) => { demo.plane.setLevel(l); demo.setView('dome'); demo.setDistance(16); run(0.3); }, l); await shot(`alien-dome-${l}-level`); }
+    await page.evaluate(() => { demo.plane.setLevel('auto'); run(0.1); });
     await page.evaluate(() => { demo.setView('dome'); run(0.5); }); await shot('alien-closeup');
     await page.evaluate(() => { demo.setView('console'); run(0.5); }); await shot('alien-console');
     const back = await page.evaluate(async () => { document.getElementById('academyPilot').click(); for (let i = 0; i < 50 && demo.plane.pilotObject; i++) await new Promise((r) => setTimeout(r, 50)); return { placeholder: !demo.plane.pilotObject && !!demo.plane.levels.high.pilotFigure?.visible }; });

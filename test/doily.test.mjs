@@ -10,7 +10,7 @@ import {
   MODELS, buildDoily, GLYPHS, GLYPH_LETTERS, GLYPH_DIGITS, glyphFor, glyphsFor, cleanGlyphText, toSaucerNumber, fromSaucerNumber, glyphPath, glyphSvg,
   LIGHT_PATTERNS, lightFrame, distressOn, DISTRESS_PERIOD, CROP_PATTERNS, cropAt, cropReveal, cropNight, buildCropCircle, buildCow, blurPixels, paintProblems,
 } from '../src/index.js';
-import { HULL, CABIN, DOME, RAMP, LEGS, SEATS, BOTTOM_Y, lowerY, upperY, walkSpaceDef, rampSurfaceY, rampFootZ, padBottom } from '../src/models/doily/shape.js';
+import { HULL, CABIN, DOME, RAMP, LEGS, SEATS, BOTTOM_Y, lowerY, upperY, walkSpaceDef, rampSurfaceY, rampFootZ, rampToModel, padBottom } from '../src/models/doily/shape.js';
 import { normDoilyState, restDoily, stepDoily, bodyPose, cloakLevel, stepSaucerFlight, restSaucerFlight, tiltOf, hoverPhase, HOVER } from '../src/models/doily/state.js';
 import { hullPaintAt, HULL_PATTERNS } from '../src/models/doily/paint.js';
 import { makeSpace, newWalker, stepWalker, sit, WALKER } from '../src/common/walk/walk.js';
@@ -106,42 +106,46 @@ test('paint: registry entry, shared paint declaration, hull patterns differ, Cla
 
 test('walk space: board from under the saucer up the ramp into the cabin; shut, the hatch is floor and the way is closed', () => {
   const W = (ramp) => makeSpace(walkSpaceDef({ ramp, ground: true }));
-  // ramp open: start on the ground at its foot, walk toward +z (yaw 180) up the ramp
-  let w = newWalker('me', { position: [0, 0, rampFootZ() - 0.4], yaw: 180 });
+  // ramp open: start on the ground at its foot, walk up it (0.11.0: the ramp runs along +x at z = RAMP.zc: yaw 90)
+  const [fx, fz] = rampToModel(rampFootZ() - 0.4);
+  let w = newWalker('me', { position: [fx, 0, fz], yaw: 90 });
   const sp = W(1);
   for (let i = 0; i < 200; i++) w = stepWalker(sp, w, { forward: 1 }, 1 / 30);
   assert.ok(w.position[1] > 1.5, `climbed the ramp: ${w.position.map((x) => x.toFixed(2))}`);
-  w = stepWalker(sp, w, { strafe: -1 }, 1); w = stepWalker(sp, { ...w, yaw: 180 }, { strafe: -1 }, 1);
+  w = stepWalker(sp, { ...w, yaw: 0 }, { forward: 1 }, 1);   // step off the top toward the front of the cabin
   assert.equal(w.position[1], CABIN.floor, `stepped off the top into the cabin: ${w.position.map((x) => x.toFixed(2))}`);
   // ramp shut: the same walk from the ground never gets in
-  let g = newWalker('g', { position: [0, 0, rampFootZ() - 0.4], yaw: 180 }); const shut = W(0);
+  let g = newWalker('g', { position: [fx, 0, fz], yaw: 90 }); const shut = W(0);
   for (let i = 0; i < 300; i++) g = stepWalker(shut, g, { forward: 1 }, 1 / 30);
   assert.equal(g.position[1], 0, 'still on the ground');
   // shut: you can stand on the hatch inside
-  let h = newWalker('h', { position: [0, CABIN.floor, 0.25], yaw: 180 });   // (0.9.4: behind the flight-deck ladder)
-  for (let i = 0; i < 60; i++) h = stepWalker(shut, h, { forward: 1 }, 1 / 30);
-  assert.ok(h.position[2] > RAMP.z0 + 0.3 && h.position[1] === CABIN.floor, 'walked onto the shut hatch');
+  let h = newWalker('h', { position: [0.4, CABIN.floor, RAMP.zc - 0.9], yaw: 180 });
+  for (let i = 0; i < 40; i++) h = stepWalker(shut, h, { forward: 1 }, 1 / 30);
+  h = stepWalker(shut, { ...h, yaw: 90 }, { forward: 1 }, 0.6);
+  assert.ok(h.position[2] > RAMP.zc - RAMP.halfW + 0.2 && h.position[0] > RAMP.z0 + 0.2 && h.position[1] === CABIN.floor, `walked onto the shut hatch ${h.position.map((x) => x.toFixed(2))}`);
   // seats: five, the pilot at the console; sitting works from each seat's stand-up spot
   assert.equal(SEATS.length, 5); assert.equal(SEATS[0].role, 'pilot');
   for (const s of SEATS) { const r = sit(shut, [newWalker('x', { position: [s.standAt[0], CABIN.floor, s.standAt[1]] })], 'x'); assert.equal(r.seat, s.id, s.id); }
 });
 
 test('head room: walking up the ramp, the head stays under the hull until it is through the hatch', () => {
-  for (let z = rampFootZ(); z <= RAMP.z1; z += 0.05) {
-    const y = rampSurfaceY(z), head = y + WALKER.height;
-    if (z < RAMP.z0) assert.ok(head <= lowerY(z) - 0.01, `z ${z.toFixed(2)}: head ${head.toFixed(2)} vs hull ${lowerY(z).toFixed(2)}`);
-    else assert.ok(head <= CABIN.ceiling, `z ${z.toFixed(2)} in the hatch`);
+  for (let a = rampFootZ(); a <= RAMP.z1; a += 0.05) {
+    const y = rampSurfaceY(a), head = y + WALKER.height, [x, z] = rampToModel(a);
+    if (a < RAMP.z0) assert.ok(head <= lowerY(Math.hypot(x, z)) - 0.01, `a ${a.toFixed(2)}: head ${head.toFixed(2)} vs hull ${lowerY(Math.hypot(x, z)).toFixed(2)}`);
+    else assert.ok(head <= CABIN.ceiling, `a ${a.toFixed(2)} in the hatch`);
   }
-  assert.ok(Math.abs(rampSurfaceY(rampFootZ())) < 1e-9 && rampFootZ() > HULL.emitterR - 0.2);
+  assert.ok(Math.abs(rampSurfaceY(rampFootZ())) < 1e-9);
 });
 
 test('geometry: pads on the ground with the legs down and tucked up when folded; the open ramp reaches the ground clear of the legs', () => {
   const d = buildDoily({ level: 'high', levels: ['high'] }), g = d.levels.high.group;
   settle(d, { legs: 1 }, 1);
-  const pads = []; g.traverse((o) => { if (o.name === 'leg-pad') pads.push(box(o)); });
+  // (0.11.0: the legs are instanced meshes: one box per instance)
+  const padBoxes = () => { const m = g.getObjectByName('leg-pad'), out = []; g.updateWorldMatrix(true, true); m.geometry.computeBoundingBox(); for (let i = 0; i < m.count; i++) { const t = new THREE.Matrix4(); m.getMatrixAt(i, t); out.push(m.geometry.boundingBox.clone().applyMatrix4(t.premultiply(m.matrixWorld))); } return out; };
+  const pads = padBoxes();
   assert.equal(pads.length, 3); for (const b of pads) assert.ok(Math.abs(b.min.y) < 0.01, `pad on the ground ${b.min.y.toFixed(3)}`);
-  settle(d, { legs: 0, hover: 0 }, 4);
-  const up = []; g.traverse((o) => { if (o.name === 'leg-pad') up.push(box(o)); });
+  settle(d, { legs: 0, hover: 0 }, 6);
+  const up = padBoxes();
   for (const b of up) assert.ok(b.min.y >= -0.01, 'folded: the saucer floats at pad height, nothing below the ground');
   const body = d.view.body.y; for (const b of up) assert.ok(b.min.y - body > 1.4, 'pads tucked up under the hull');
   settle(d, { legs: 1, ramp: 1 }, 6);

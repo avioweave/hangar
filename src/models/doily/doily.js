@@ -15,8 +15,8 @@ import { sharedDetail, setFinishUniforms } from '../../common/surface-detail.js'
 import { makeSpace, allowed, newWalker, stepWalker, sit as sitDown, stand as standUp, seatList, eyeOf, standAt, fromJSON, WALKER } from '../../common/walk/walk.js';
 import { DOILY_PAINT, hullPaintAt } from './paint.js';
 import { buildDoilyLevel, DOILY_DETAIL, slotsTexture } from './build.js';
-import { HULL, DOME, SEATS, BOARDING_SPOT, walkSpaceDef, RAMP, rampFootZ } from './shape.js';
-import { normDoilyState, restDoily, stepDoily, bodyPose, cloakLevel, normMode } from './state.js';
+import { HULL, DOME, SEATS, BOARDING_SPOT, walkSpaceDef, RAMP, rampFootZ, rampFoot, gearPose, IRIS } from './shape.js';
+import { normDoilyState, restDoily, stepDoily, bodyPose, cloakLevel, normMode, FLIGHT } from './state.js';
 import { lightFrame } from './lights.js';
 
 export const DOILY_LOD_DISTANCES = { medium: 45, low: 120, far: 320, dot: 900 };
@@ -50,14 +50,20 @@ export function buildLandingPad({ radius = 7.5 } = {}) {
 }
 
 /**
- * build options: { pattern, second, colors, finish, pilot (true | false | an Object3D to sit in the pilot seat),
- * guests (0..4), mode, level, levels, lodDistances, surfaceDetail }
+ * build options: { pattern, second, colors, finish, pilot, guests (0..4), mode, level, levels, lodDistances, surfaceDetail }
+ * pilot: true (the placeholder) | false (nobody) | an Object3D (your character, on the high level; the placeholder on
+ * the others) | 0.11.0: { high, medium, low } Object3Ds (one per level: an Object3D can only be in one place, so pass a
+ * lighter copy for medium and low) | a function (level) => Object3D | null. The far and dot stages hide your character.
  */
 export function buildDoily({ pattern, second, wingPattern, colors, finish, pilot = true, guests = 0, mode = 'sim', level = 'auto', levels, lodDistances = {}, surfaceDetail = true } = {}) {
-  const external = pilot && typeof pilot === 'object' && pilot.isObject3D ? pilot : null;
+  const isObj = (x) => !!(x && typeof x === 'object' && x.isObject3D);
+  const pilotFor = (lv) => (isObj(pilot) ? (lv === 'high' ? pilot : null) : typeof pilot === 'function' ? (isObj(pilot(lv)) ? pilot(lv) : null) : pilot && typeof pilot === 'object' && isObj(pilot[lv]) ? pilot[lv] : null);
+  const external = isObj(pilot) ? pilot : null, externals = {};
   const detailShared = sharedDetail();
-  const lodm = makeLod('doily', (lv) => buildDoilyLevel(DOILY_DETAIL[lv], { detailShared, externalPilot: lv === 'high' ? external : null }), { levels, distances: { ...DOILY_LOD_DISTANCES, ...lodDistances }, far: { cell: 0.3, silhouette: doilySilhouette } });
+  const lodm = makeLod('doily', (lv) => { externals[lv] = pilotFor(lv); return buildDoilyLevel(DOILY_DETAIL[lv], { detailShared, externalPilot: externals[lv] }); }, { levels, distances: { ...DOILY_LOD_DISTANCES, ...lodDistances }, far: { cell: 0.3, silhouette: doilySilhouette } });
   const { lod, L, built } = lodm;
+  // (0.11.0) the far and dot stages show the low level's meshes: the app's character there hides
+  if (lodm.stagesCtl && L.low) { const st = lodm.stagesCtl, apply = st.apply; st.apply = (x) => { const r = apply(x); L.low.setPilotStage(r !== 'far' && r !== 'dot'); return r; }; }
 
   let livery = null, own = [];
   function setLivery(l = {}) {
@@ -86,7 +92,7 @@ export function buildDoily({ pattern, second, wingPattern, colors, finish, pilot
   let showPilot = pilot !== false, people = Math.max(0, Math.min(4, Math.round(guests) || 0));
   const crew = (n, withPilot) => [...(withPilot ? [seatWalker('pilot', SEATS[0])] : []), ...SEATS.slice(1, 1 + n).map((s, i) => seatWalker(`guest${i + 1}`, s))];
   walkers = crew(people, showPilot);
-  let motion = restDoily(), time = 0, last = {}, visualMode = normMode(mode);
+  let motion = restDoily(), time = 0, last = {}, visualMode = normMode(mode), lastYaw = null, yawRate = 0;
   const space = () => makeSpace(walkSpaceDef({ ramp: motion.ramp, ground: onGround }));
   function drawPeople() { for (const k of built) L[k].setWalkers(walkers, { hide: viewer ? [viewer] : [], showPilot }); }
   const findW = (id) => walkers.find((w) => w.id === id) || null;
@@ -120,20 +126,27 @@ export function buildDoily({ pattern, second, wingPattern, colors, finish, pilot
     dt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
     time += dt;
     last = s && typeof s === 'object' ? s : {};
-    const n = normDoilyState(last);
+    const n = normDoilyState(last, { mode: visualMode });
     motion = stepDoily(motion, n, dt);
     const bp = bodyPose(motion, time);
     onGround = !bp.airborne && last.onGround !== false;
     const cl = cloakLevel(motion.cloak, n.cloakFailure, time);
-    const lights = lightFrame(n.lights.pattern, time, 16, n.lights.colors);
-    const p = { motion, body: bp, time, lights, anyLight: n.lights.pattern !== 'off', cloak: cl, glyphText: n.glyphText, mode: visualMode };
+    const lights = lightFrame(n.lights.pattern, time, 16, n.lights.colors, { ring: motion.ring });
+    // (0.11.0) the thrust for the thrusters: given, or the lean (it pushes toward the side it leans to) and the climb;
+    // a turn (the heading changing) fires them a little too
+    if (dt > 0 && lastYaw !== null) { const dy = ((((n.yaw - lastYaw) % 360) + 540) % 360) - 180; yawRate = n.instant ? 0 : dy / dt / FLIGHT.yawRate; } else if (dt > 0) yawRate = 0;
+    lastYaw = n.yaw;
+    const air = bp.airborne ? 1 : 0, thrust = n.thrust || { x: bp.lean.x * air, y: Math.max(-1, Math.min(1, (motion.climb || 0) / FLIGHT.climbRate)) * air, z: bp.lean.z * air };
+    const p = { motion, body: bp, time, lights, anyLight: n.lights.pattern !== 'off', cloak: cl, glyphText: n.glyphText, mode: visualMode, thrust, yawRate: Math.max(-1, Math.min(1, yawRate)) * air };
     for (const k of built) L[k].pose(p);
     lod.rotation.y = -n.yaw * Math.PI / 180;
     showOverlay();
     Object.assign(view, {
       hover: motion.hover, legs: motion.legs, ramp: motion.ramp, beam: motion.beam, trim: motion.trim, ringSpin: motion.ringSpin, ring: motion.ring,
       cloak: cl.level, cloakFailure: n.cloakFailure, glitch: cl.glitch, entryHeat: motion.heat, disguise: n.disguise, disguiseAmount: motion.disguise,
-      lights: { pattern: n.lights.pattern }, lit: lights.map((x) => x.level), glyphText: n.glyphText, yaw: n.yaw,
+      lights: { pattern: n.lights.pattern }, lit: lights.map((x) => x.level), litColors: lights.map((x) => x.color), glyphText: n.glyphText, yaw: n.yaw,
+      gear: gearPose(motion.legs), iris: motion.iris, cropComb: motion.comb, altitude: motion.altitude, attitude: { pitch: motion.pitch, roll: motion.roll }, thrust: { ...thrust },
+      thrusters: L[built[0]].parts.thrusters ? Array.from(L[lodm.current()].parts.thrusters.level) : [], hoverGlow: motion.hover,
       body: { y: bp.y, lift: bp.lift, tiltX: bp.tiltX, tiltZ: bp.tiltZ, airborne: bp.airborne }, onGround,
       mode: visualMode, level: lodm.stage(), highlights: { walkSpace: visualMode === 'demo' }, walkers: walkers.map((w) => ({ ...w, position: w.position.slice() })), pilot: showPilot,
     });
@@ -159,7 +172,7 @@ export function buildDoily({ pattern, second, wingPattern, colors, finish, pilot
     group: lod, lod, levels: L, builtLevels: built.slice(), groundY: 0, floorY: 0,
     get anchors() { return hi().anchors; },
     update, setLivery, view, setLevel: lodm.setLevel, lodStats: lodm.stats, setMode, setJacks() {}, setSurfaceDetail, get surfaceDetail() { return detailOn; },
-    paint: DOILY_PAINT, specs: { diameter: HULL.radius * 2, height: DOME.topY + 0.36, seats: SEATS.length, rampFootZ: rampFootZ(), rampWidth: RAMP.halfW * 2 },
+    paint: DOILY_PAINT, specs: { diameter: HULL.radius * 2, height: DOME.topY + 0.36, seats: SEATS.length, rampFootZ: rampFootZ(), rampFoot: rampFoot(), rampWidth: RAMP.halfW * 2, irisRadius: IRIS.r, irisY: IRIS.y },
     paintParts: () => paintParts(hi().group),
     get mode() { return visualMode; }, get level() { return lodm.stage(); }, get levelChoice() { return lodm.choice; }, stages: lodm.stages.slice(), lodStages: lodm,
     get livery() { return livery; },
@@ -172,7 +185,9 @@ export function buildDoily({ pattern, second, wingPattern, colors, finish, pilot
     // ---- crew
     get pilot() { return showPilot; },
     /** The app's own pilot character, if one was passed as `pilot` (it sits at seatMount on the high level). */
-    pilotObject: external,
+    pilotObject: external || externals.high || null,
+    /** 0.11.0: the app's character on each built level ({ high, medium, low }, null where the placeholder sits). */
+    pilotObjects: { ...externals },
     /** Show or hide the pilot (the placeholder alien, or the app's character) in the pilot seat. */
     setPilot(on) {
       showPilot = on !== false;
