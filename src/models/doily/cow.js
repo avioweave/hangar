@@ -4,9 +4,41 @@
 //
 //   const cow = buildCow();  scene.add(cow.group);      // hooves on y = 0, facing -z
 //   cow.setFloat(0.6, t);                               // 0 standing .. 1 floating (legs dangle, a slow turn)
+//
+// 0.11.0: the beam takes her all the way in. stepCowIntake() is the timeline (pure): the belly iris opens, she rises
+// through it and is aboard (in 0.12.0 she appears in the bovine research stall), the iris shuts; the next time the beam
+// comes on she goes back out the same way and is set down where she was.
 import * as THREE from 'three';
 
-export const COW = { length: 2.1, height: 1.45 };   // a cartoon cow, a little shorter than a real one (about 1.4 m at the shoulder)
+export const COW = { length: 2.1, height: 1.45, width: 0.9 };
+/** The intake's pace: m/s up and down, seconds for the iris to open before she moves. */
+export const COW_INTAKE = { speed: 0.9, irisTime: 0.95, phases: ['ground', 'rising', 'aboard', 'lowering'] };
+export const restCowIntake = () => ({ phase: 'ground', y: 0, t: 0, beamWas: false, hold: false });
+/**
+ * One step of the intake. io = { beam, airborne, irisY (world height of the iris, where she goes in), under (she is
+ * under the saucer) }. Returns { phase, y (hooves over the ground), t, beamWas, iris (0 shut / 1 open: pass to the
+ * saucer's update), inside (true once she is wholly above the iris: hide her outside), float (0..1 for setFloat) }.
+ */
+export function stepCowIntake(st = restCowIntake(), { beam = false, airborne = false, irisY = 4.2, under = true } = {}, dt = 0) {
+  const s = { ...restCowIntake(), ...st }, top = irisY + 0.12, v = COW_INTAKE.speed * dt, edge = beam && !s.beamWas;
+  s.t += dt;
+  const to = (ph) => { s.phase = ph; s.t = 0; };
+  if (!beam) s.hold = false;   // (set back down, she stays down until the beam goes off and on again)
+  if (s.phase === 'ground') { if (beam && airborne && under && !s.hold) to('rising'); }
+  else if (s.phase === 'rising') {
+    if (!beam || !airborne) to('lowering');
+    else if (s.t > COW_INTAKE.irisTime) { s.y = Math.min(top, s.y + v); if (s.y >= top - 1e-9) to('aboard'); }
+  } else if (s.phase === 'aboard') { if (edge && airborne) to('lowering'); }
+  else if (s.phase === 'lowering') {
+    if (s.t > COW_INTAKE.irisTime || s.y < irisY - COW.height - 0.05) { s.y = Math.max(0, s.y - v); if (s.y <= 0) { to('ground'); s.hold = beam; } }
+  }
+  s.beamWas = beam;
+  const near = s.y + COW.height > irisY - 0.25;   // the iris is open while she is near it or passing through
+  s.iris = (s.phase === 'rising' || s.phase === 'lowering') && (near || s.t <= COW_INTAKE.irisTime || s.phase === 'rising') ? 1 : 0;
+  s.inside = s.phase === 'aboard' || (s.y >= irisY - 0.02 && s.phase !== 'ground');
+  s.float = Math.min(1, s.y / 0.4);
+  return s;
+}   // a cartoon cow, a little shorter than a real one (about 1.4 m at the shoulder)
 
 export function buildCow({ segments = 16 } = {}) {
   const group = new THREE.Group(); group.name = 'cow';

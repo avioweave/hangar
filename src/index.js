@@ -32,7 +32,7 @@ export {
   invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
   thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
 } from './common/livery-catalog.js';
-export const VERSION = '0.10.1';
+export const VERSION = '0.11.0';
 export { SCHEME_FORMAT, SCHEME_VERSION, SchemeError, parseColorText, colorHex, schemeOf, schemeToString, schemeToJson, parseScheme, applyScheme, schemeToParam, schemeFromUrl } from './common/scheme.js';
 export { findPreset } from './common/paint.js';
 
@@ -198,12 +198,12 @@ export { WALKER, OPEN_ENOUGH, makeSpace, setDoor, setFlag, allowed, floorAt, sta
 // blurry photo are exported for the bonus saucer courses (Ground School imports these, so course and model agree)
 export { DOILY_PAINT, DOILY_PRESETS, HULL_PATTERNS as DOILY_PATTERNS, RIM_PATTERNS, hullPaintAt } from './models/doily/paint.js';
 export { drawHull as drawSaucerHull, buildLandingPad, DOILY_LOD_DISTANCES } from './models/doily/doily.js';
-export { HULL as DOILY_HULL, DOME as DOILY_DOME, CABIN as DOILY_CABIN, RAMP as DOILY_RAMP, LEGS as DOILY_LEGS, SEATS as DOILY_SEATS, walkSpaceDef as doilyWalkSpace, rampPose, padBottom } from './models/doily/shape.js';
-export { normDoilyState, restDoily, stepDoily, bodyPose, cloakLevel, stepSaucerFlight, restSaucerFlight, tiltOf, hoverPhase, HOVER as DOILY_HOVER, TILT as DOILY_TILT, FLIGHT as SAUCER_FLIGHT, DISGUISES } from './models/doily/state.js';
+export { HULL as DOILY_HULL, DOME as DOILY_DOME, CABIN as DOILY_CABIN, RAMP as DOILY_RAMP, LEGS as DOILY_LEGS, SEATS as DOILY_SEATS, IRIS as DOILY_IRIS, THRUSTERS as DOILY_THRUSTERS, walkSpaceDef as doilyWalkSpace, rampPose, padBottom, gearPose, rampFoot } from './models/doily/shape.js';
+export { normDoilyState, restDoily, stepDoily, bodyPose, cloakLevel, stepSaucerFlight, restSaucerFlight, tiltOf, saucerAttitude, hoverPhase, HOVER as DOILY_HOVER, TILT as DOILY_TILT, FLIGHT as SAUCER_FLIGHT, DISGUISES } from './models/doily/state.js';
 export { GLYPHS, GLYPH_MAP, LETTERS as GLYPH_LETTERS, DIGITS as GLYPH_DIGITS, MARKS_TABLE as GLYPH_MARKS, GLYPH_BASE, GLYPH_PHRASES, glyphFor, glyphsFor, cleanGlyphText, toSaucerNumber, fromSaucerNumber, glyphPath, glyphSvg, drawGlyph, drawGlyphText } from './models/doily/glyphs.js';
-export { LIGHT_PATTERNS, LIGHT_PATTERN_IDS, lightPattern, lightFrame, distressOn, DISTRESS, DISTRESS_PERIOD } from './models/doily/lights.js';
-export { buildCow, COW } from './models/doily/cow.js';
-export { CROP_PATTERNS, CROP_PATTERN_IDS, cropAt, cropReveal, cropArea, cropNight, cropPixels, buildCropCircle } from './models/doily/crop.js';
+export { LIGHT_PATTERNS, LIGHT_PATTERN_IDS, LIGHT_MODES, LIGHT_MODE_IDS, NAV_LIGHTS, podAzimuth, podAt, lightPattern, lightFrame, distressOn, DISTRESS, DISTRESS_PERIOD } from './models/doily/lights.js';
+export { buildCow, COW, COW_INTAKE, stepCowIntake, restCowIntake } from './models/doily/cow.js';
+export { CROP_PATTERNS, CROP_PATTERN_IDS, cropAt, cropReveal, cropArea, cropNight, cropPixels, cropField, standingCropPixels, buildCropCircle } from './models/doily/crop.js';
 export { blurryPhoto, blurPixels, PHOTO_DEFAULTS } from './models/doily/photo.js';
 export { ALIEN as SAUCER_ALIEN_COLORS } from './models/doily/build.js';
 // Spindle, the high-wing fixed-gear trainer (0.10.0): its paint, shape numbers, mass and balance, light coverage

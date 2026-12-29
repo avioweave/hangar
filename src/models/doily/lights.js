@@ -14,7 +14,26 @@ export const LIGHT_PATTERNS = Object.freeze([
   { id: 'distress', name: 'Distress', colors: [0xffa020], meaning: 'Help, please. Every light flashes amber together: three short, three long, three short, then a pause.' },
 ]);
 export const LIGHT_PATTERN_IDS = LIGHT_PATTERNS.map((p) => p.id);
-export const lightPattern = (id) => LIGHT_PATTERNS.find((p) => p.id === id) || null;
+/**
+ * 0.11.0: navigation lights, the rim's everyday mode (the default in Sim): the pods turn with the rim band, and the pod
+ * passing through the pilot's LEFT (-x; the pilot faces -z) glows red until the next pod reaches that spot, the one on
+ * the right (+x) green, the one at the back (+z) white, the way airplanes show which way they point. Kept apart from
+ * the six signal patterns (LIGHT_PATTERNS), which the light-signals course quizzes.
+ */
+export const NAV_LIGHTS = Object.freeze({ id: 'nav', name: 'Navigation lights', colors: [0xff2a1f, 0x22ff5a, 0xfff6e8], left: 0xff2a1f, right: 0x22ff5a, aft: 0xfff6e8,
+  meaning: 'Everyday flying. The pod passing the pilot\'s left glows red, the one on the right green and the one at the back white, so others can tell which way it points.' });
+/** Every rim mode the model draws: navigation lights first, then the six signal patterns. */
+export const LIGHT_MODES = Object.freeze([NAV_LIGHTS, ...LIGHT_PATTERNS]);
+export const LIGHT_MODE_IDS = LIGHT_MODES.map((p) => p.id);
+export const lightPattern = (id) => LIGHT_MODES.find((p) => p.id === id) || null;
+/** Where a pod is (radians from -z, clockwise seen from above) with the rim band turned by `ring` (stepDoily's ring). */
+export const podAzimuth = (i, n = 16, ring = 0) => ((((i / n) * Math.PI * 2 + ring) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+/** Which pod (index) is nearest an azimuth: the one 'in' that sector. */
+export function podAt(az, n = 16, ring = 0) {
+  let best = 0, bd = Infinity;
+  for (let i = 0; i < n; i++) { const d = Math.abs(((podAzimuth(i, n, ring) - az + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (d < bd) { bd = d; best = i; } }
+  return best;
+}
 /** The distress timing: [on seconds, off seconds] for each flash, then the pause (the saucer's SOS). */
 export const DISTRESS = { short: [0.2, 0.2], long: [0.6, 0.2], pause: 1.4 };
 export const DISTRESS_PERIOD = 3 * (DISTRESS.short[0] + DISTRESS.short[1]) * 2 + 3 * (DISTRESS.long[0] + DISTRESS.long[1]) + DISTRESS.pause;
@@ -36,10 +55,16 @@ export function distressOn(t) {
 
 /**
  * The rim at time t (s): one { color, level } per pod (n pods). Unknown ids and 'off' give all dark. `colors`
- * (optional) replaces the pattern's own colors (an app's color scheme).
+ * (optional) replaces the pattern's own colors (an app's color scheme). `ring` (radians, the rim band's turn) is where
+ * the band is, for 'nav' (the colors stay on the sides while the pods turn through them).
  */
-export function lightFrame(id, t = 0, n = 16, colors = null) {
+export function lightFrame(id, t = 0, n = 16, colors = null, { ring = 0 } = {}) {
   const p = lightPattern(id), out = [];
+  if (p && p.id === 'nav') {
+    const c = colors && colors.length >= 2 ? colors : p.colors, left = podAt(Math.PI * 1.5, n, ring), right = podAt(Math.PI / 2, n, ring), aft = podAt(Math.PI, n, ring);
+    for (let i = 0; i < n; i++) out.push(i === left ? { color: c[0], level: 1 } : i === right ? { color: c[1], level: 1 } : i === aft ? { color: c[2] ?? 0xfff6e8, level: 0.7 } : { color: 0x000000, level: 0 });
+    return out;
+  }
   const col = (k) => (colors && colors.length ? colors[k % colors.length] : p.colors[k % p.colors.length]);
   for (let i = 0; i < n; i++) {
     if (!p) { out.push({ color: 0x000000, level: 0 }); continue; }

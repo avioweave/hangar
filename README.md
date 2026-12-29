@@ -27,7 +27,7 @@ dependency: you bring your own copy).
 | `tatting` | **Tatting** | A generic weight-shift ultralight: a one-seat three-wheel trike (foot-steered nose wheel, mast, front strut, seat, tank, a two-cylinder pusher engine with a 1.64 m propeller) hung under a stiff triangular flexwing (9.6 m span, 15.6 m², 127-degree nose) flown with a control bar. Three more variants: the same wing as a hang glider with a prone pilot who launches and lands on foot, the cart alone, and a powered parachute (the cart under a rectangular ram-air canopy, foot steering bars, caged propeller). An optional propeller cage on the trike. A seated or prone pilot (optional), one white strobe, wingtip LEDs. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.6.9) |
 | `skein` | **Skein** | A generic hot-air balloon of about 2,550 m³ (90,000 cubic feet; 19.8 m tall, 16.6 m across): sixteen gores of satin rip-stop nylon with vertical and horizontal load tapes, a crown with a parachute vent that drops open when pulled, two turning vents with flaps, a dark fire-resistant skirt, cables to a stainless double burner (coils, blast valves, gauges, flames and blue pilot lights) fed by hoses from four padded 20 US gallon propane cylinders, a woven basket on skids with toe holes, a suede padded rim, rope handles and an optional door, a pilot and up to three passengers (standing or seated). The envelope glows from inside when the burner fires. A small flight model with a sightseeing autopilot. Wears AvioWeave Fleet balloon liveries. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 70, 180, 420 and 1400 m. | Ready (0.7.0; look 0.9.1) |
 | `darner` | **Darner** | A generic light passenger blimp built as smooth lofted meshes with PBR materials: a streamlined envelope 52 m long and 12.8 m across (about 4,200 m³ of helium; coated fabric with seam lines) with nose battens and a mooring cone, load patches, suspension cables and ballonet valves, four airfoil fins in a + with hinged rudders and elevators, bracing wires and a tail bumper, two five-blade ducted propellers on outriggers that swivel for vectored thrust, a landing wheel, the ground crew's nose lines (optional), nav lights, beacons and strobes, and a lofted gondola for a pilot, a copilot and six passengers with a wraparound windscreen, side windows in rubber gaskets, skin panels, a door that swings out and a folding step. You can walk around inside the gondola: first-person walking with box collision, the door, seats you can sit in, several people aboard and a ride-along view, all from the shared walk system. A small flight model with a cruise autopilot. Wears AvioWeave Fleet blimp liveries. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 110, 280, 650 and 1400 m. | Ready (0.8.0; rebuilt 0.9.2) |
-| `doily` | **Doily** | **Made-up fun:** a pretend flying saucer for the bonus saucer courses, 11 m across: a lens hull with soft metallic panels and seams, a clear dome on a gasket, a spinning rim band with sixteen light pods that show six patterns (chase, pulse, all on, greeting, we come in peace, distress), a marquee of invented glyphs, three telescoping landing legs, a boarding ramp into a round cabin you can walk around in (four guest seats, and the pilot up on a flight deck in the dome at the glyph console, head and antennae showing through the glass), a tractor beam with drifting motes, anti-gravity trim, a cloak (and a cloak that fails), entry heat with a plasma trail and a weather-balloon disguise. A placeholder alien pilot, or your own character at `seatMount` (the demo can seat the rigged Saucer Academy alien from AvioWeave People). Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 45, 120, 320 and 900 m. | Ready (0.9.0) |
+| `doily` | **Doily** | **Made-up fun:** a pretend flying saucer for the bonus saucer courses, 11 m across: a lens hull with soft metallic panels and seams, a clear dome on a gasket, a spinning rim band with sixteen light pods (navigation lights, red left and green right, plus six signal patterns: chase, pulse, all on, greeting, we come in peace, distress), riveted titanium caps, a brushed band, an anodized ring, vents, access panels and a glyph-labeled fuel filler, eight vectoring thrusters and a ring emitter that glow on the side away from the push, a marquee of invented glyphs, three telescoping landing legs that fold flush behind doors, a belly iris the cow comes in through, a crop comb that lays smooth swirled crop circles, a boarding ramp into a round cabin you can walk around in (four guest seats, and the pilot up on a flight deck in the dome at the glyph console, head and antennae showing through the glass), a tractor beam with drifting motes, anti-gravity trim, a cloak (and a cloak that fails), entry heat with a plasma trail and a weather-balloon disguise (latex balloon, parachute, radiosonde). It flies by pitch, roll, yaw and up / down, banking into turns. A placeholder alien pilot, or your own character at `seatMount` on every level (the demo seats the rigged Saucer Academy alien from AvioWeave People). Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 45, 120, 320 and 900 m. | Ready (0.11.0) |
 
 ### Model pictures
 
@@ -572,39 +572,49 @@ darning egg, the smooth egg-shaped form you stretch a sock over to mend it.
 > friendly and just for fun. A doily is a round piece of lace (the Lace scheme and the petal digits nod to it).
 
 ```js
-import { buildDoily, stepSaucerFlight, restSaucerFlight, tiltOf } from '@lewismoten/avioweave-hangar';
+import { buildDoily, stepSaucerFlight, restSaucerFlight, saucerAttitude } from '@lewismoten/avioweave-hangar';
 const saucer = buildDoily({ pattern: 'classic' });             // foot pads on y = 0
 scene.add(saucer.group);
 let sim = restSaucerFlight();
 function frame(dt, keys) {
-  sim = stepSaucerFlight(sim, { x: keys.x, z: keys.z }, dt, true);   // slides about while it hovers
+  // flying by the controls (0.11.0): pitch (ahead / back), roll (slide, bank), yaw (spin round), climb (up / down)
+  sim = stepSaucerFlight(sim, { pitch: keys.pitch, roll: keys.roll, yaw: keys.yaw, climb: keys.climb }, dt, true);
   saucer.group.position.set(sim.x, 0, sim.z);
-  saucer.update({ hover: 1, legs: 0, move: tiltOf(sim), beam: keys.beam, lights: 'greeting', glyphText: 'HELLO' }, dt);
+  saucer.update({ hover: 1, legs: 0, ...saucerAttitude(sim), beam: keys.beam, lights: 'nav', glyphText: 'HELLO' }, dt);
 }
+// (the old form still works: stepSaucerFlight(sim, { x, z }, dt) and move: tiltOf(sim))
 ```
 
 | Field | Range | Default | What it shows (and the course that uses it) |
 | --- | --- | --- | --- |
 | `hover` | 0..1 or true/false | 0 | Lifts off on anti-gravity to 2.2 m with a gentle bob and wobble; 0 lands on its legs (saucer: landing on the pad). |
-| `legs` | 0..1 | 1 | Three telescoping legs with level rubber pads; folding them on the ground floats it up so the pads clear. |
-| `ramp` | 0..1 | 0 | The boarding ramp swings down from the floor, then its extension slides to the ground under the middle (boarding). |
-| `beam` | 0..1 | 0 | The tractor beam: a soft green cone from the underside emitter to the ground, drifting motes, a glow pool; the emitter and the cabin's floor viewport light up (boarding, specimen-selection). |
+| `legs` | 0..1 | 1 | Three telescoping legs with level rubber pads. 0.11.0: they fold away flush into round wells in the underside: going down, two doors on each well swing open first, then the three stages telescope out; going up the other way round, and the shut doors leave only a seam ring. Folding them on the ground floats it up so the pads clear. |
+| `ramp` | 0..1 | 0 | The boarding ramp swings down from the floor, then its extension slides to the ground. 0.11.0: it runs along +x on the back right (z = 2.1), out of the belly iris's way. |
+| `beam` | 0..1 | 0 | The tractor beam: a soft green cone from the belly iris to the ground, drifting motes, a glow pool; the ring emitter and the cabin's floor viewport light up (boarding, specimen-selection). It no longer lays crop circles (see `cropComb`). |
+| `iris` | 0..1 | 0 | 0.11.0: the belly iris in the middle of the underside: eight blades turn aside and leave a 2.2 m round opening (the cow comes in and goes out through it; `stepCowIntake` gives the timeline). |
+| `cropComb` | 0..1 | 0 | 0.11.0: the crop comb, a thin fan of light from under the saucer to the ground out to 11 m on its right; turn the saucer slowly, low, and it lays the pattern (`buildCropCircle` with the sweep). |
+| `attitude` | `{ pitch, roll }` degrees | 0 | 0.11.0: extra pitch (+ nose down) and roll (+ right side down, banking) on top of the lean into `move`, up to 30 degrees. |
+| `altitude` | 0..40 m | 0 | 0.11.0: climbs above the hover height while hovering (up / down). |
+| `thrust` | `{ x, y, z }` -1..1 | from the lean | 0.11.0: the thrust direction for the eight vectoring thrusters round the lower rim: the side away from the push glows and plumes, the nozzles swivel toward the exhaust; hovering lights the ring emitter round the iris with a soft downwash glow. By default it follows the lean, the climb and turns. |
 | `trim` | -1..1 | 0 | Anti-gravity trim: floats up to 1 m higher (+) or lower (-) while hovering; the trim ring under the hull glows green (+) or orange (-). |
 | `ringSpin` | 0..1 | 0.25 | How fast the rim band with its light pods spins (1: a turn about every 3 s). |
 | `move` | `{ x, z }` -1..1 | 0 | The way it travels: the hull leans up to 12 degrees into it (saucer: tilt to move). |
-| `lights` | `{ pattern, colors? }` or a pattern id | `'chase'` | The rim pods: `chase`, `pulse`, `all-on`, `greeting`, `peace` (we come in peace), `distress`, `off`. `colors` replaces the pattern's own (saucer-lights). |
+| `lights` | `{ pattern, colors? }` or a pattern id | `'nav'` (Sim), `'chase'` (Demo) | The rim pods. 0.11.0: `nav`, navigation lights: the pods turn with the band, and the pod passing the pilot's left (-x; the pilot faces -z) glows red until the next one reaches that spot, the one on the right green, the one at the back white. The six signals: `chase`, `pulse`, `all-on`, `greeting`, `peace` (we come in peace), `distress`; and `off`. `colors` replaces the pattern's own (saucer-lights). |
 | `glyphText` | text | `'HELLO'` | Written in saucer glyphs on the cockpit screen and round the rim marquee (glyphs). |
 | `cloak` | 0..1 | 0 | Fades the saucer to a faint refractive shimmer; at 1 under 25 % of its pixels show. |
 | `cloakFailure` | true/false | false | The cloak flickers in bursts and glitches sideways with colored stripes (cloak-failure, blurry-photos). |
 | `entryHeat` | 0..1 | 0 | A glowing heat front and bow glow on the leading edge (-z) and a plasma trail streaming back and up (entry). |
-| `disguise` | `'none'`, `'balloon'` | `'none'` | Turns into a milky weather balloon that floats it 7.5 m up, with a small parachute and an instrument box swinging below (balloon-disguise, swamp-gas). |
+| `disguise` | `'none'`, `'balloon'` | `'none'` | Turns into a weather balloon, quickly and a little silly (the saucer squashes, spins and shrinks into a puff; the balloon pops out with a wobble, about a second): a big pale translucent latex balloon 8.7 m across with a narrow neck, a long string, a small orange parachute part way down and a small white radiosonde box with its wire antenna at the bottom; it drifts and bobs, 7.5 m up (balloon-disguise, swamp-gas). |
 | `yaw`, `instant` | | | The heading it is drawn at; jump straight to the state. |
 
 **For Ground School (the courses import these, so course and model always agree):**
 
 - `buildDoily(options)`: `{ pattern, second, colors, finish, pilot, guests, mode, level, levels, lodDistances, surfaceDetail }`.
   `pilot: false` leaves the seat empty, `pilot: myCharacter` (any `Object3D`, such as the rigged alien from
-  AvioWeave People) sits it at `seatMount`; `saucer.seatMount` and `saucer.seatMounts` (`pilot`, `g1`..`g4`) are
+  AvioWeave People) sits it at `seatMount` on the high level (the placeholder on the others); 0.11.0:
+  `pilot: { high, medium, low }` (one `Object3D` per level: an object can only be in one place, so pass lighter copies
+  for medium and low) or `pilot: (level) => Object3D` puts your character on every level, and the far and dot stages
+  hide it (`saucer.pilotObjects` lists them); `saucer.seatMount` and `saucer.seatMounts` (`pilot`, `g1`..`g4`) are
   anchors on the body, so they hover and tilt with it. The default pilot is a simple placeholder in the course alien's
   colors (green head, two antennae, navy suit with orange trim), exported as `SAUCER_ALIEN_COLORS`.
 - The pilot sits up in the dome (0.9.4): a raised flight deck (`DECK`, 4.33 m over the pads) on a pedestal in the
@@ -614,12 +624,11 @@ function frame(dt, keys) {
   inside a holder and pass the holder (Doily sets the holder's position and yaw from the seat):
 
   ```js
-  import { loadAcademyAlien } from '@lewismoten/avioweave-people';   // optional: github:lewismoten/avioweave-people#v0.1.0
-  const alien = await loadAcademyAlien({ lod: 'medium' });
-  const holder = new THREE.Group(); alien.root.rotation.y = Math.PI; holder.add(alien.root);
-  const saucer = buildDoily({ pilot: holder });
-  alien.play('sit');                                                // the seat contact lands on seatMount
-  // every frame: alien.update(dt)  (clips, blinking, antenna springs)
+  import { loadAcademyAlien } from '@lewismoten/avioweave-people';   // optional: github:lewismoten/avioweave-people#v0.1.1
+  const seated = async (lod) => { const a = await loadAcademyAlien({ lod }); const h = new THREE.Group(); a.root.rotation.y = Math.PI; h.add(a.root); a.play('sit'); return { a, h }; };
+  const [hi, med, low] = await Promise.all([seated('medium'), seated('low'), seated('low')]);
+  const saucer = buildDoily({ pilot: { high: hi.h, medium: med.h, low: low.h } });   // the seat contact lands on seatMount
+  // every frame: update the one on the level being drawn: ({ high: hi, medium: med, low }[saucer.level])?.a.update(dt)
   ```
 
   The hangar never imports AvioWeave People: the alien stays optional, and the API is the same as before.
@@ -627,43 +636,66 @@ function frame(dt, keys) {
   `GLYPH_DIGITS` (base 8: a ring with 0..7 petals), `GLYPH_MARKS`, `GLYPH_MAP`, `glyphFor(ch)`, `glyphsFor(text)`,
   `cleanGlyphText(text)`, `toSaucerNumber(12)` -> `'14'`, `fromSaucerNumber('14')` -> 12, `glyphPath(glyph)` (an SVG
   path in a 100 box), `glyphSvg(text)`, `drawGlyph(ctx, ...)`, `drawGlyphText(ctx, ...)`, `GLYPH_PHRASES`.
-- Rim lights: `LIGHT_PATTERNS` (`{ id, name, colors, meaning }` for each of the six), `lightFrame(id, t, n, colors)`
-  (one `{ color, level }` per pod), `distressOn(t)`, `DISTRESS` (three short, three long, three short, then a pause).
-- The cow: `buildCow()` returns `{ group, setFloat(0..1, t) }`, a friendly cartoon cow with a bell who floats up
-  calmly in the beam, has a look round and is set back down exactly where she was (return-protocol).
+- Rim lights: `LIGHT_PATTERNS` (`{ id, name, colors, meaning }` for each of the six signals, unchanged for the
+  light-signals course), `NAV_LIGHTS` and `LIGHT_MODES` (nav first, then the six), `lightFrame(id, t, n, colors,
+  { ring })` (one `{ color, level }` per pod; `ring` = the band's turn, for `nav`), `podAzimuth`, `podAt`,
+  `distressOn(t)`, `DISTRESS` (three short, three long, three short, then a pause).
+- The cow: `buildCow()` returns `{ group, setFloat(0..1, t) }`, a friendly cartoon cow with a bell. 0.11.0:
+  `stepCowIntake(state, { beam, airborne, irisY, under }, dt)` is the beam's timeline: the iris opens, she rises
+  through it and is aboard (`inside`: hide her; the demo clips her at the iris with a clipping plane as she goes in), the
+  iris shuts; the next time the beam comes on she goes back out the same way and is set down where she was
+  (return-protocol). Pass its `iris` to `update`.
 - Crop circles: `CROP_PATTERNS` (rings, doily, triplet, galaxy), `cropAt(spec, x, z)`, `cropReveal(spec, x, z,
   progress)` (the sweep), `cropArea(spec)`, `cropNight(spec, { crew, rate, nightHours })` (minutes, and whether it is
-  done by dawn), `buildCropCircle(spec, { progress })` (a flat decal; `mesh.userData.setProgress(p)`).
+  done by dawn), `buildCropCircle(spec, { progress, field })` (a flat decal; `mesh.userData.setProgress(p)`). 0.11.0:
+  `cropField(spec, x, z)` gives the signed distance to the pattern's edge and the lay, so the picture has smooth
+  antialiased edges, stalks swirled round each circle and laid along rings and paths, and a little shade where the
+  standing crop leans over; `field: true` adds the standing crop round it.
 - Blurry photos: `blurryPhoto(canvas, opts)` returns a canvas (defocus, a shake streak, warm fade, grain, vignette);
   `blurPixels(rgba, w, h, opts)` is the pure version. Render first, or use `preserveDrawingBuffer`.
-- Also: `buildLandingPad()`, `stepSaucerFlight` / `tiltOf` / `hoverPhase`, `bodyPose`, `cloakLevel(cloak, failure,
+- Also: `buildLandingPad()`, `stepSaucerFlight` / `tiltOf` / `saucerAttitude` / `hoverPhase`, `gearPose(legs)`,
+  `DOILY_IRIS`, `DOILY_THRUSTERS`, `rampFoot()`, `bodyPose`, `cloakLevel(cloak, failure,
   t)`, `rampPose`, `doilyWalkSpace`, and the walk API every walkable model has (`walkSpace()`, `seats()`,
   `addWalker`, `walk`, `sit`, `stand`, `setViewer`, `eyeMatrix`).
 
 **Walking inside.** The round cabin (3.6 m radius, 2 m head room) uses the shared walk system: floors that follow
 the round wall, the seats, the flight deck's pedestal and ladder as solids (the deck's edge is 1.93 m over the floor;
 E at the foot of the ladder climbs into the pilot seat), a hatch over the ramp that is floor only while the ramp is shut, and
-six ramp steps (each under 45 cm) from under the saucer's middle (2 m clear, so you walk under it standing up) into
-the cabin. The inside is built at high detail only; medium and low show a dark floor under the dome.
+six ramp steps (each under 45 cm) from under the saucer (2 m clear, so you walk under it standing up) into
+the cabin. The inside is built at high detail only; medium and low show a simple flight deck, seat and console for the
+pilot over a dark floor under see-through glass.
 
-**In the demo:** H hovers or lands (also **Take off / Land**), the arrows fly it, B the beam, C the cow, D the ramp,
-1-6 the light patterns, Q the cloak, F (or **Blurry photo**) the blurry photo; every key is in [The demo](#the-demo).
-A landing pad sits under it. **Show systems** draws the cabin's walk space. **Academy alien pilot** (beside Show
-pilot) seats the rigged Saucer Academy alien from [AvioWeave People](https://github.com/lewismoten/avioweave-people)
-in place of the placeholder: a pinned copy (0.1.0, MIT, its LICENSE and ASSETS beside it) in
-`demo/vendor/avioweave-people@0.1.0/`, loaded only when you tick it (medium detail, 3.3 MB; `?alien=low` for the 2.5 MB
-low one, and `?alien=medium` opens the demo with it aboard). It plays `sit` with the `idle` clip's breathing and head
-moves added on top of the upper body, blinks, and its antenna springs bounce when the saucer moves. If it can't load
-(offline, a missing file) the box unticks, says 'not available' and the placeholder keeps flying. Shift+4 (dome) is a
-close-up of the seated pilot through the glass; Shift+2 looks over the pilot's shoulder at the console.
+**The outside (0.11.0).** Panel seams and flush rivet rows on the painted hull, and a few different metals over it:
+darker riveted titanium caps round the dome and round the iris, a blue anodized ring, a brushed stainless band
+(roughness and normal maps, plus real rivet heads at high), louvered vents, access panels with fasteners and a latch,
+twelve recessed amber lights under it, and the fuel filler on the top by the rim (it takes a teaspoon of starlight; its
+label is a ring of saucer glyphs, a spoon and a star, no words).
+
+**In the demo:** H hovers or lands (also **Take off / Land**); ↑ ↓ pitch (fly ahead / back), ← → roll (slide and
+bank), Z X yaw (spin round; it banks into turns), PgUp PgDn (or . ,) up and down; B the beam, C the cow, J the crop comb
+(Shift+J the next pattern), D the ramp, 1 the nav lights, 2-7 the six signals, 9 lights off, Q the cloak, F (or
+**Blurry photo**) the blurry photo; the Flight group in the side panel lists the flying keys, and every key is in
+[The demo](#the-demo). (The demo has no gamepad support yet, so flying is keyboard only.) A landing pad sits under
+it. **Show systems** draws the cabin's walk space. The pilot is the rigged Saucer Academy alien from
+[AvioWeave People](https://github.com/lewismoten/avioweave-people) by default (0.11.0): a pinned copy (0.1.1, MIT, its
+LICENSE and ASSETS beside it) in `demo/vendor/avioweave-people@0.1.1/`, medium detail on Doily's high level and low
+detail on its medium and low levels (Doily's placeholder at far and dot); untick **Academy alien pilot** for the
+placeholder, `?alien=low` for low detail everywhere, `?alien=off` to start with the placeholder. It plays `sit` with
+the `idle` clip's breathing and head moves added on top of the upper body, blinks, and its antenna springs bounce when
+the saucer moves. If it can't load (offline, a missing file) the box unticks, says 'not available' and the placeholder
+keeps flying. Shift+4 (dome) is a close-up of the seated pilot through the glass; Shift+2 looks over the pilot's
+shoulder at the console.
 
 | Level | Triangles | Draw calls | What it has |
 | --- | --- | --- | --- |
-| `high` | 27,935 | 88 | The cabin (floor with the hatch, wall, ceiling, four guest seats, light), the raised flight deck in the dome (pedestal, ladder, pilot seat, console with the glyph screen), the pilot and guests, a 96 x 38 hull with seams and fasteners. |
-| `medium` | 7,526 | 45 | A dark floor under tinted glass, 48 x 19 hull, a fainter seam layer, still parts merged. From 45 m. |
-| `low` | 3,232 | 35 | Opaque tinted dome, 24 x 9 hull, plain finishes; lights, legs, ramp and every effect still work. From 120 m. |
-| `far` | 2,606 | 31 | The low level clustered on 30 cm. From 320 m. |
+| `high` | 34,547 | 97 | The cabin (floor with the hatch, wall, ceiling, four guest seats, light), the raised flight deck in the dome (pedestal, ladder, leather pilot seat, console with the glyph screen), the pilot and guests, a 96 x 38 hull with seams and fasteners, the finishes with normal and roughness maps and real rivet heads, the gear wells as real recesses, the eight-blade iris, the fittings. |
+| `medium` | 11,304 | 50 | A simple flight deck and the pilot under see-through glass, 48 x 19 hull, a fainter seam layer, roughness maps, the fittings, still parts merged. From 45 m. |
+| `low` | 5,398 | 39 | See-through dome with the pilot on a simple deck, 24 x 9 hull, plain finishes; lights, legs, doors, iris, thrusters, ramp and every effect still work. From 120 m. |
+| `far` | 4,266 | 35 | The low level clustered on 30 cm (your own pilot character hides). From 320 m. |
 | `dot` | 56 | 1 | An eight-sided lens and the dome, in the saucer's colors. From 900 m. |
+
+(0.11.0: before, 27,935 / 7,526 / 3,232 / 2,606 / 56 triangles. The counts are with Doily's placeholder pilot; the
+demo's Academy alien adds about 44,000 triangles on high (medium detail) and 29,000 on medium and low (low detail).)
 
 **How it was checked (test/doily.test.mjs, test/browser-doily.mjs).** The cabin's ceiling is under the hull all round
 and its floor above the underside; a person walks under the middle with 25 cm to spare and up the ramp with their
@@ -1300,18 +1332,20 @@ stories; Walk inside. #doily opens it.
 | Group | Key | What it does |
 |---|---|---|
 | **Flight** | H | Hover or land on the pad (also the Take off / Land button) |
-| | ← → ↑ ↓ | Fly while hovering; the hull leans into its travel |
+| | ↑ ↓, ← → | Pitch (fly ahead / back) and roll (slide and bank) while hovering; the hull leans into its travel and the thrusters on the far side fire |
+| | Z X | Yaw: spin round left / right (it banks into turns) |
+| | PgUp PgDn (or . ,) | Up / down (climbs up to 30 m over the hover) |
 | | [ ] T | Anti-gravity trim: sink, float higher, center (the SINK .. FLOAT bar) |
 | | Space, G | Rim band spin; landing legs |
-| **Beam and boarding** | B, C | Tractor beam; the friendly cow (she floats up in the beam and is set back down) |
-| | J | Next crop-circle pattern (the beam sweeping the ground lays it) |
+| **Beam and boarding** | B, C | Tractor beam; the friendly cow (the belly iris opens, she rises through it and is aboard; the next beam brings her back out and sets her down) |
+| | J, ⇧J | The crop comb: a slow, low turn that lays the crop circle (the beam no longer does); the next pattern |
 | | D | Boarding ramp |
-| **Lights and glyphs** | 1-6, 7 | Rim light patterns (chase, pulse, all on, greeting, we come in peace, distress); lights off |
+| **Lights and glyphs** | 1, 2-7, 9 | Navigation lights (red left, green right, white aft); the six signal patterns (chase, pulse, all on, greeting, we come in peace, distress); lights off |
 | | 8 | Next glyph phrase on the screen and marquee |
 | **Cover stories** | Q, ⇧Q | Cloak; cloak failure (flickers) |
 | | A, U | Entry heat; weather-balloon disguise |
 | | F | The blurry photo (also the Blurry photo button; Escape closes it) |
-| **Walk inside** | I, E, Z X | Walk inside (the arrows walk); sit or stand; step sideways |
+| **Walk inside** | I, E, Z X | Walk inside (the arrows walk); sit or stand; step sideways (outside, Z X yaw) |
 
 With the mouse: drag to turn, right-drag or Shift-drag to pan, scroll to zoom (zoom out to watch the level of
 detail switch). Three color pickers set the base, primary and accent colors by hand. The side panel shows each
@@ -1339,7 +1373,7 @@ NODE_PATH=/path/to/node_modules node test/browser-livery.mjs http://127.0.0.1:18
 NODE_PATH=/path/to/node_modules node test/browser-liveries.mjs [liveries folder] shots/       # picker + gallery link
 NODE_PATH=/path/to/node_modules node test/browser-needle.mjs http://127.0.0.1:8080/ shots/    # Needle 0.6.1 review checks
 NODE_PATH=/path/to/node_modules node test/browser-darner.mjs http://127.0.0.1:18761/ shots/   # Darner: walking inside, the door, riding along
-NODE_PATH=/path/to/node_modules node test/browser-doily.mjs http://127.0.0.1:18761/ shots/    # Doily: every state field, cloak, beam and cow, walking inside
+NODE_PATH=/path/to/node_modules node test/browser-doily.mjs http://127.0.0.1:18761/ shots/    # Doily: every state field, nav lights, gear wells, iris and cow, crop comb, balloon, thrusters, walking inside
 NODE_PATH=/path/to/node_modules node test/browser-spindle.mjs http://127.0.0.1:18761/ shots/  # Spindle: doors, flaps, trim, engine, lights, LOD stages, fit at 1280 x 700
 NODE_PATH=/path/to/node_modules node scripts/model-images.mjs http://127.0.0.1:18761/        # the README's model pictures (docs/models)
 NODE_PATH=/path/to/node_modules node test/browser-needle-081.mjs http://127.0.0.1:18761/ shots/   # Needle exhaust stain and stacks (real GPU: Vulkan)
@@ -1390,9 +1424,9 @@ runs in node with three.js (`npm install` brings it in as a development dependen
   (`demo/vendor/three.module.min.js`, with its license in `demo/vendor/three-LICENSE`).
   Since 0.9.4 the demo also carries r170's `GLTFLoader.js` and `BufferGeometryUtils.js` (same license) in
   `demo/vendor/addons/`, for the import map's `three/addons/`.
-- The Academy alien pilot in the demo: [AvioWeave People](https://github.com/lewismoten/avioweave-people) 0.1.0 (MIT
+- The Academy alien pilot in the demo: [AvioWeave People](https://github.com/lewismoten/avioweave-people) 0.1.1 (MIT
   License, Lewis Moten), the Saucer Academy alien, a pinned copy of its module, medium and low GLBs, LICENSE and
-  ASSETS.md in `demo/vendor/avioweave-people@0.1.0/` (see VERSION.md there). The library itself never imports it.
+  ASSETS.md in `demo/vendor/avioweave-people@0.1.1/` (see VERSION.md there). The library itself never imports it.
 - Spindle's geometry: ported from the county simulator's `plane-v2.js` / `kit.js` / `prop-disc.js` (county-sim
   7f18db6, MIT License, Lewis Moten), the same author's original code.
 - Wing and tail sections use the published NACA four-digit airfoil equations (thickness and camber formulas from US

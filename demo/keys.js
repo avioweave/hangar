@@ -173,16 +173,19 @@ export const BINDINGS_BY_MODEL = {
   // stories (cloak, cloak failure, entry heat, balloon disguise, a blurry photo), walking inside
   doily: [
     { keys: ['h'], action: 'hover' },                  // take off / land on the pad
-    { keys: ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'], shift: false, action: 'fly', hold: true },   // (walking: they walk and turn)
+    // (0.11.0) flying by the controls: ↑ ↓ pitch (fly ahead / back), ← → roll (slide and bank), Z X yaw (spin round),
+    // PgUp PgDn (or . ,) up and down. Walking inside, the arrows walk and Z X step sideways instead.
+    { keys: ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'], shift: false, action: 'fly', hold: true },
+    { keys: ['pageup', 'pagedown', '.', ','], action: 'climb', hold: true },
     { keys: ['[', ']'], action: 'trim' },              // anti-gravity trim
     { keys: ['t'], action: 'trimCenter' },
     { keys: [' '], action: 'ringSpin' },
     { keys: ['g'], action: 'legs' },
     { keys: ['b'], action: 'beam' },
     { keys: ['c'], action: 'cow' },
-    { keys: ['j'], action: 'crop' },
+    { keys: ['j'], action: 'cropComb' },                // (0.11.0) the crop comb lays the pattern (the beam no longer does); ⇧J: next pattern
     { keys: ['d'], action: 'ramp' },
-    { keys: ['1', '2', '3', '4', '5', '6', '7'], shift: false, action: 'lightPattern' },   // 1-6 a pattern, 7 lights off
+    { keys: ['1', '2', '3', '4', '5', '6', '7', '9'], shift: false, action: 'lightPattern' },   // 1 nav lights, 2-7 the six signals, 9 off
     { keys: ['8'], action: 'glyphs' },
     { keys: ['q'], shift: false, action: 'cloak' },
     { keys: ['q'], shift: true, action: 'cloakFailure' },
@@ -190,7 +193,7 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['u'], action: 'disguise' },
     { keys: ['f'], action: 'photo' },
     { keys: ['i'], action: 'walk' },
-    { keys: ['z', 'x'], action: 'strafe', hold: true },
+    { keys: ['z', 'x'], action: 'strafe', hold: true },   // (outside: yaw, spin left / right)
     { keys: ['e'], action: 'sit' },
     ...COMMON('doily'),
   ],
@@ -201,7 +204,12 @@ export const VARIANT_LABELS = { trike: 'Trike', hangglider: 'Hang glider', cart:
 /** Tatting variants with a running engine (the trike and the powered parachute). */
 export const POWERED_VARIANTS = ['trike', 'ppc'];
 /** Doily's demo lists (0.9.0): crop-circle patterns (J) and glyph phrases (8), counted here so node can test the keys. */
-export const CROP_COUNT = 4, PHRASE_COUNT = 6;
+export const CROP_COUNT = 4, PHRASE_COUNT = 6, LIGHT_MODE_COUNT = 7;
+/** Doily's flight controls from the held keys (0.11.0): { pitch, roll, yaw, climb } -1..1 (pitch + = ahead). */
+export function saucerControlsFrom(held = {}) {
+  const v = (neg, pos) => (held[pos] ? 1 : 0) - (held[neg] ? 1 : 0);
+  return { pitch: v('arrowdown', 'arrowup'), roll: v('arrowleft', 'arrowright'), yaw: v('z', 'x'), climb: (held.pageup || held['.'] ? 1 : 0) - (held.pagedown || held[','] ? 1 : 0) };
+}
 export const BINDINGS = BINDINGS_BY_MODEL.needle;
 
 /**
@@ -295,11 +303,11 @@ export const LEGEND_GROUPS = {
     { ...LOOK, hint: 'Made-up fun: Doily is a pretend flying saucer for the bonus saucer courses. Show systems: the cabin\'s walk space (green floor, orange boxes).' },
     { id: 'paint', title: 'Paint', open: false, rows: [['P', 'Hull paint', 'pattern'], ['W', 'Rim band', 'wingPattern'], ['K L', 'Colors', 'palette'], ['Y', 'Scheme', 'preset'], ['R', 'Registration', 'registration']] },
     { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
-    { id: 'flight', title: 'Flight', open: true, rows: [['H', 'Hover / land', 'hover'], ['← → ↑ ↓', 'Fly (tilts)', 'fly'], ['[ ] T', 'Anti-grav trim', 'trim'], ['Space', 'Ring spin', 'ringSpin'], ['G', 'Landing legs', 'legs']] },
-    { id: 'beam', title: 'Beam and boarding', open: true, rows: [['B', 'Tractor beam', 'beam'], ['C', 'Cow', 'cow'], ['J', 'Crop circle', 'crop'], ['D', 'Ramp', 'ramp']] },
-    { id: 'lights', title: 'Lights and glyphs', open: true, rows: [['1-6 7', 'Rim lights', 'lightPattern'], ['8', 'Glyph text', 'glyphs']] },
-    { id: 'cover', title: 'Cover stories', open: true, rows: [['Q', 'Cloak', 'cloak'], ['⇧Q', 'Cloak failure', 'cloakFailure'], ['A', 'Entry heat', 'entry'], ['U', 'Balloon disguise', 'disguise'], ['F', 'Blurry photo', 'photo']] },
-    { id: 'walk', title: 'Walk inside', open: false, rows: [['I', 'Walk inside', 'walk'], ['Z X', 'Step sideways', 'strafe'], ['E', 'Sit / stand', 'sit']] },
+    { id: 'flight', title: 'Flight', open: true, rows: [['H', 'Hover / land', 'hover'], ['↑ ↓ ← →', 'Pitch, roll (banks)', 'fly'], ['Z X', 'Yaw: spin round', 'strafe'], ['PgUp PgDn', 'Up / down (. ,)', 'climb'], ['[ ] T', 'Anti-grav trim', 'trim'], ['Space', 'Ring spin', 'ringSpin'], ['G', 'Landing legs', 'legs']] },
+    { id: 'beam', title: 'Beam and boarding', open: true, rows: [['B', 'Tractor beam', 'beam'], ['C', 'Cow', 'cow'], ['J ⇧J', 'Crop comb · pattern', 'cropComb'], ['D', 'Ramp', 'ramp']] },
+    { id: 'lights', title: 'Lights and glyphs', open: true, rows: [['1 2-7 9', 'Nav · signals · off', 'lightPattern'], ['8', 'Glyph text', 'glyphs']] },
+    { id: 'cover', title: 'Cover stories', open: false, rows: [['Q', 'Cloak', 'cloak'], ['⇧Q', 'Cloak failure', 'cloakFailure'], ['A', 'Entry heat', 'entry'], ['U', 'Balloon disguise', 'disguise'], ['F', 'Blurry photo', 'photo']] },
+    { id: 'walk', title: 'Walk inside', open: false, note: 'Walking, the arrows walk and turn and Z X step sideways.', rows: [['I', 'Walk inside', 'walk'], ['E', 'Sit / stand', 'sit']] },
   ],
 };
 /** Every row of a model's key list, flat (the groups in order). */
@@ -327,7 +335,7 @@ export function initialState(model = 'needle') {
   if (model === 'darner') return { ...common, engine: false, ground: true, auto: false, walk: false, door: false, crew: 2, pilot: true, vector: null, noseLines: true, lights: { nav: true, beacon: true, strobe: false, cabin: false } };
   if (model === 'tatting') return { ...common, engine: false, variant: 0, ground: true, pilot: true, lights: { nav: false, strobe: true } };   // parked on its wheels
   if (model === 'spindle') return { ...common, engine: false, doors: false, flapNotch: 0, trim: 0, lights: { nav: true, beacon: true, strobe: false, taxi: false, landing: false, panel: false } };
-  if (model === 'doily') return { ...common, hover: false, legs: true, ramp: false, beam: false, cow: false, crop: 0, trim: 0, ringSpin: true, lightPattern: 0, glyphPhrase: 0, cloak: false, cloakFailure: false, entry: false, disguise: false, walk: false, pilot: true, crew: 0, lights: {} };
+  if (model === 'doily') return { ...common, hover: false, legs: true, ramp: false, beam: false, cow: false, crop: 0, comb: false, trim: 0, ringSpin: true, lightPattern: 0, glyphPhrase: 0, cloak: false, cloakFailure: false, entry: false, disguise: false, walk: false, pilot: true, alien: true, crew: 0, lights: {} };
   return {
     ...common, engine: false, gearDown: true, doors: false, cowl: false, flapNotch: 0, trim: 0,
     lights: { nav: true, beacon: true, strobe: false, taxi: false, landing: false, panel: false },
@@ -370,8 +378,9 @@ export function press(s, key, shift = false, code = '', counts = {}) {
     case 'beam': n.beam = !n.beam; break;
     case 'cow': n.cow = !n.cow; break;
     case 'crop': n.crop = ((n.crop ?? 0) + 1) % CROP_COUNT; break;
+    case 'cropComb': if (shift) n.crop = ((n.crop ?? 0) + 1) % CROP_COUNT; else n.comb = !n.comb; break;
     case 'ringSpin': n.ringSpin = !n.ringSpin; break;
-    case 'lightPattern': n.lightPattern = Number(k) - 1; break;   // 0..5 a pattern, 6 = off
+    case 'lightPattern': n.lightPattern = Math.min(LIGHT_MODE_COUNT, Number(k) - 1); break;   // 0 nav lights, 1..6 the signal patterns, 9: off (7)
     case 'glyphs': n.glyphPhrase = ((n.glyphPhrase ?? 0) + 1) % PHRASE_COUNT; break;
     case 'cloak': n.cloak = !n.cloak; if (!n.cloak) n.cloakFailure = false; break;
     case 'cloakFailure': n.cloakFailure = !n.cloakFailure; if (n.cloakFailure) n.cloak = true; break;
@@ -381,7 +390,7 @@ export function press(s, key, shift = false, code = '', counts = {}) {
     case 'basketDoor': n.basketDoor = !n.basketDoor; break;
     case 'variant': n.variant = ((n.variant || 0) + 1) % TATTING_VARIANTS.length; if (!POWERED_VARIANTS.includes(TATTING_VARIANTS[n.variant])) n.engine = false; break;
     case 'flaps': n.flapNotch = Math.max(0, Math.min(FLAP_NOTCHES, n.flapNotch + (shift ? -1 : 1))); break;
-    case 'aileron': case 'elevator': case 'rudder': case 'brakeLeft': case 'brakeRight': case 'flare': case 'speedbar': case 'barRoll': case 'barPush': case 'barPull': case 'steer': case 'burner': case 'vent': case 'turn': case 'fly': case 'strafe': n.held[k] = true; break;
+    case 'aileron': case 'elevator': case 'rudder': case 'brakeLeft': case 'brakeRight': case 'flare': case 'speedbar': case 'barRoll': case 'barPush': case 'barPull': case 'steer': case 'burner': case 'vent': case 'turn': case 'fly': case 'strafe': case 'climb': n.held[k] = true; break;
     case 'trim': n.trim = Math.max(-1, Math.min(1, r1(n.trim + (k === ']' || k === '}' ? TRIM_STEP : -TRIM_STEP)))); break;
     case 'trimCenter': n.trim = 0; break;
     case 'aim:pan': n.aimPan = Math.max(-1, Math.min(1, r2(n.aimPan + (k === ']' ? AIM_STEP : -AIM_STEP)))); break;
