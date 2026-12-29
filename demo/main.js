@@ -50,7 +50,44 @@ function livery() {
   };
 }
 const CAGE_PARAM = new URLSearchParams(location.search).get('cage');   // Tatting: ?cage=on / off (default: on for the powered parachute only)
-const buildOne = (extra = {}) => MODELS[modelId].build({ ...livery(), level: 'auto', mode: state.mode, pilot: state?.pilot !== false, basketDoor: !!state?.basketDoor, ...(modelId === 'tatting' && CAGE_PARAM ? { propCage: CAGE_PARAM !== 'off' } : {}), ...extra });
+// ---- Doily's Academy alien pilot (0.9.4): the rigged Saucer Academy alien from AvioWeave People, a pinned copy in
+// demo/vendor/avioweave-people@0.1.0 (MIT, its LICENSE beside it), loaded only when 'Academy alien pilot' is ticked
+// (or ?alien=medium|low). The library never imports it: the demo hands it to buildDoily as its pilot like any app's
+// character. If it can't load (offline, a missing file) the placeholder keeps flying and the box unticks.
+const PEOPLE_URL = './vendor/avioweave-people@0.1.0/src/index.js';   // (relative to this module)
+const ALIEN_PARAM = new URLSearchParams(location.search).get('alien');
+const academy = { lod: ALIEN_PARAM === 'low' ? 'low' : 'medium', alien: null, holder: null, loading: null, error: null };
+function loadAcademyPilot() {
+  if (!academy.loading) academy.loading = (async () => {
+    const { loadAcademyAlien } = await import(PEOPLE_URL);
+    const alien = await loadAcademyAlien({ lod: academy.lod });
+    // the people characters face +Z; Doily's seatMount faces -Z (the way it flies), so the alien turns round inside a
+    // holder (buildDoily sets the holder's own position and yaw from the seat)
+    const holder = new THREE.Group(); holder.name = 'academy-alien-pilot';
+    alien.root.rotation.y = Math.PI; holder.add(alien.root);
+    alien.play('sit', { fade: 0 });
+    // idle on top of sit: its breathing and small head moves, upper body only, added to the seated pose
+    const idle = alien.clips.idle;
+    if (idle) {
+      const upper = idle.clone(); upper.name = 'idle-upper';
+      upper.tracks = upper.tracks.filter((t) => /^(spine|chest|upperChest|neck|head)\.(quaternion)$/.test(t.name));
+      THREE.AnimationUtils.makeClipAdditive(upper);
+      const a = alien.mixer.clipAction(upper); a.blendMode = THREE.AdditiveAnimationBlendMode; a.setEffectiveWeight(1); a.play();
+      academy.idle = a;
+    }
+    alien.update(0.5);   // settle the springs before it is first seen
+    academy.alien = alien; academy.holder = holder; academy.error = null;
+    return alien;
+  })().catch((e) => { academy.loading = null; academy.error = String(e?.message || e); throw e; });
+  return academy.loading;
+}
+const pilotOption = (extra) => (modelId === 'doily' && state?.alien && academy.holder && !extra.levels ? academy.holder : state?.pilot !== false);
+function buildOne(extra = {}) {
+  const pilot = pilotOption(extra);
+  const p = MODELS[modelId].build({ ...livery(), level: 'auto', mode: state.mode, pilot, basketDoor: !!state?.basketDoor, ...(modelId === 'tatting' && CAGE_PARAM ? { propCage: CAGE_PARAM !== 'off' } : {}), ...extra });
+  if (pilot === academy.holder && state.pilot === false) p.setPilot?.(false);
+  return p;
+}
 let plane = buildOne();
 scene.add(plane.group);
 let lineup = null;   // one copy per stage at a fixed level, side by side (built the first time S is pressed)
@@ -164,9 +201,9 @@ const VIEW_SPOTS = {
   },
   doily: {
     underside: { target: [0, 2.1, 0.6], az: -2.7, el: -0.03, dist: 15 },      // from low down: legs, ramp, the emitter and beam, the cow
-    console: { target: [-0.2, 3.1, -2.5], az: 0.95, el: 0.32, dist: 2.4 },       // inside, over the pilot's shoulder: the glyph console
+    console: { target: [0, 4.6, -1.6], az: 0.8, el: 0.5, dist: 2.3 },       // inside, over the pilot's shoulder: the glyph console on the flight deck
     rim: { target: [3.0, 3.0, -3.0], az: -2.35, el: 0.22, dist: 9.5 },        // the rim band's light pods and the glyph marquee
-    dome: { target: [0, 5.0, 0], az: -2.4, el: 0.42, dist: 9.5 },             // the dome, the pilot inside, the beacon
+    dome: { target: [0, 4.9, -0.9], az: -2.6, el: 0.22, dist: 3.4 },        // the pilot through the dome glass, close up
     quarter: { target: [0, 3.0, 0], az: -2.45, el: 0.22, dist: 30 },          // the whole saucer, front left
     top: { target: [0, 3, 0], az: 0.0001, el: 1.45, dist: 34 },
   },
@@ -727,6 +764,7 @@ function flightRow() {
   const row = $('flight'); row.hidden = !(modelId === 'bobbin' || modelId === 'skein' || modelId === 'darner' || modelId === 'doily' || (modelId === 'tatting' && plane.view.launch));
   $('walkBtn').hidden = !(modelId === 'darner' || modelId === 'doily');
   $('photoBtn').hidden = modelId !== 'doily';
+  $('alienLabel').hidden = modelId !== 'doily';
   if (row.hidden) return;
   if (modelId === 'doily') {
     const w = me(), v = plane.view;
@@ -764,6 +802,20 @@ $('walkBtn').addEventListener('click', () => { setWalk(!state.walk); canvas.focu
 $('photoBtn').addEventListener('click', () => { takePhoto(); canvas.focus(); });
 $('photoClose').addEventListener('click', () => { closePhoto(); canvas.focus(); });
 $('showPilot').addEventListener('change', (e) => { state.pilot = e.target.checked; for (const p of planes()) p.setPilot?.(state.pilot); flightRow(); canvas.focus(); });
+/** Doily: seat the Academy alien (true) or the placeholder (false); resolves to whether the alien is aboard. */
+async function setAcademyPilot(on) {
+  state.alien = !!on;
+  if (state.alien && !academy.holder) {
+    $('alienText').textContent = 'Academy alien pilot (loading)';
+    try { await loadAcademyPilot(); } catch (e) { state.alien = false; console.warn('Academy alien not available:', e); }
+  }
+  $('academyPilot').checked = !!state.alien;
+  $('alienText').textContent = academy.error && !state.alien ? 'Academy alien pilot (not available)' : 'Academy alien pilot';
+  $('alienLabel').title = academy.error && !state.alien ? `Could not load the alien (${academy.error}); the placeholder flies` : 'Seat the rigged Saucer Academy alien (AvioWeave People 0.1.0, vendored) instead of the placeholder; loads when ticked';
+  if (modelId === 'doily' && (plane.pilotObject === academy.holder) !== !!(state.alien && academy.holder)) rebuildPlane();
+  return state.alien && plane.pilotObject === academy.holder;
+}
+$('academyPilot').addEventListener('change', (e) => { setAcademyPilot(e.target.checked); canvas.focus(); });
 function applyBar() {
   const [lo, hi, title] = BAR[modelId];
   $('barLo').textContent = lo; $('barHi').textContent = hi; $('trim').title = title;
@@ -784,7 +836,7 @@ function setModel(id) {
   lineup = null;
   modelId = id;
   if (camera.fov !== ORBIT_FOV) { camera.fov = ORBIT_FOV; camera.updateProjectionMatrix(); }
-  state = { ...initialState(id), night: state.night };
+  state = { ...initialState(id), night: state.night, alien: state.alien };
   sim = newSim();
   for (const k of Object.keys(custom)) delete custom[k];
   plane = buildOne(); scene.add(plane.group);
@@ -829,6 +881,7 @@ function step(dt) {
     const s = sim.saucer, p = plane.group.position, d = [s.x - p.x, s.z - p.z];
     if (d.some((x) => x)) { p.set(s.x, 0, s.z); if (!state.walk) { target.x += d[0]; target.z += d[1]; placeCamera(); } }
     if (state.walk) { plane.walk(WALKER_ID, walkInputFrom(state.held), dt); walkCamera(); }
+    if (academy.alien && plane.pilotObject === academy.holder && dt > 0) academy.alien.update(dt);   // sit + idle, antenna springs
     if (cow) {
       cow.group.visible = !!state.cow;
       const k = Math.min(1, sim.cowLift / 0.6), hx = sim.cowHome[0], hz = sim.cowHome[1];
@@ -880,6 +933,8 @@ panels();
 loop();
 canvas.focus();
 
+if (ALIEN_PARAM) setAcademyPilot(true);   // ?alien=medium|low opens with the Academy alien aboard
+
 window.demo = {
   setSurfaceDetail(on) { surfaceDetail = !!on; applyMode(); return surfaceDetail; }, get surfaceDetail() { return surfaceDetail; },
   version: VERSION,
@@ -899,6 +954,8 @@ window.demo = {
   setView, pan, placeCamera,
   /** Darner's walk mode (0.8.0): on / off, and the walker the camera rides with */
   /** Doily (0.9.0): the blurry photo as a data URL, and its props */
+  /** Doily (0.9.4): seat the Academy alien (resolves true once aboard; false = the placeholder) and its state */
+  setAcademyPilot, get academy() { return academy; },
   photo: () => takePhoto(), closePhoto, get cow() { return cow; }, get crop() { return crop; }, get pad() { return pad; },
   setWalk, get walking() { return !!state.walk; }, get walker() { return me(); }, look, sit: () => toggleSeat(),
   stats: () => ({ frame: { ...frameInfo }, lod: plane.lodStats(), level: plane.level, frames }),

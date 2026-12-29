@@ -26,7 +26,7 @@ dependency: you bring your own copy).
 | `tatting` | **Tatting** | A generic weight-shift ultralight: a one-seat three-wheel trike (foot-steered nose wheel, mast, front strut, seat, tank, a two-cylinder pusher engine with a 1.64 m propeller) hung under a stiff triangular flexwing (9.6 m span, 15.6 m², 127-degree nose) flown with a control bar. Three more variants: the same wing as a hang glider with a prone pilot who launches and lands on foot, the cart alone, and a powered parachute (the cart under a rectangular ram-air canopy, foot steering bars, caged propeller). An optional propeller cage on the trike. A seated or prone pilot (optional), one white strobe, wingtip LEDs. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.6.9) |
 | `skein` | **Skein** | A generic hot-air balloon of about 2,550 m³ (90,000 cubic feet; 19.8 m tall, 16.6 m across): sixteen gores of satin rip-stop nylon with vertical and horizontal load tapes, a crown with a parachute vent that drops open when pulled, two turning vents with flaps, a dark fire-resistant skirt, cables to a stainless double burner (coils, blast valves, gauges, flames and blue pilot lights) fed by hoses from four padded 20 US gallon propane cylinders, a woven basket on skids with toe holes, a suede padded rim, rope handles and an optional door, a pilot and up to three passengers (standing or seated). The envelope glows from inside when the burner fires. A small flight model with a sightseeing autopilot. Wears AvioWeave Fleet balloon liveries. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 70, 180, 420 and 1400 m. | Ready (0.7.0; look 0.9.1) |
 | `darner` | **Darner** | A generic light passenger blimp built as smooth lofted meshes with PBR materials: a streamlined envelope 52 m long and 12.8 m across (about 4,200 m³ of helium; coated fabric with seam lines) with nose battens and a mooring cone, load patches, suspension cables and ballonet valves, four airfoil fins in a + with hinged rudders and elevators, bracing wires and a tail bumper, two five-blade ducted propellers on outriggers that swivel for vectored thrust, a landing wheel, the ground crew's nose lines (optional), nav lights, beacons and strobes, and a lofted gondola for a pilot, a copilot and six passengers with a wraparound windscreen, side windows in rubber gaskets, skin panels, a door that swings out and a folding step. You can walk around inside the gondola: first-person walking with box collision, the door, seats you can sit in, several people aboard and a ride-along view, all from the shared walk system. A small flight model with a cruise autopilot. Wears AvioWeave Fleet blimp liveries. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 110, 280, 650 and 1400 m. | Ready (0.8.0; rebuilt 0.9.2) |
-| `doily` | **Doily** | **Made-up fun:** a pretend flying saucer for the bonus saucer courses, 11 m across: a lens hull with soft metallic panels and seams, a clear dome on a gasket, a spinning rim band with sixteen light pods that show six patterns (chase, pulse, all on, greeting, we come in peace, distress), a marquee of invented glyphs, three telescoping landing legs, a boarding ramp into a round cabin you can walk around in (a pilot at the glyph console and four guest seats), a tractor beam with drifting motes, anti-gravity trim, a cloak (and a cloak that fails), entry heat with a plasma trail and a weather-balloon disguise. A placeholder alien pilot, or your own character at `seatMount`. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 45, 120, 320 and 900 m. | Ready (0.9.0) |
+| `doily` | **Doily** | **Made-up fun:** a pretend flying saucer for the bonus saucer courses, 11 m across: a lens hull with soft metallic panels and seams, a clear dome on a gasket, a spinning rim band with sixteen light pods that show six patterns (chase, pulse, all on, greeting, we come in peace, distress), a marquee of invented glyphs, three telescoping landing legs, a boarding ramp into a round cabin you can walk around in (four guest seats, and the pilot up on a flight deck in the dome at the glyph console, head and antennae showing through the glass), a tractor beam with drifting motes, anti-gravity trim, a cloak (and a cloak that fails), entry heat with a plasma trail and a weather-balloon disguise. A placeholder alien pilot, or your own character at `seatMount` (the demo can seat the rigged Saucer Academy alien from AvioWeave People). Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 45, 120, 320 and 900 m. | Ready (0.9.0) |
 | `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
 
 ### Model pictures
@@ -566,6 +566,22 @@ function frame(dt, keys) {
   AvioWeave People) sits it at `seatMount`; `saucer.seatMount` and `saucer.seatMounts` (`pilot`, `g1`..`g4`) are
   anchors on the body, so they hover and tilt with it. The default pilot is a simple placeholder in the course alien's
   colors (green head, two antennae, navy suit with orange trim), exported as `SAUCER_ALIEN_COLORS`.
+- The pilot sits up in the dome (0.9.4): a raised flight deck (`DECK`, 4.33 m over the pads) on a pedestal in the
+  middle of the cabin, a ladder at its back, the glyph console on it and a low pilot seat sized for the Saucer Academy
+  alien (a 0.91 m chibi). `seatMount` is on that cushion (4.45 m), facing -z. From the usual 3/4 view the pilot's head
+  and antennae show through the glass. **The rigged alien:** AvioWeave People characters face +Z, so turn yours round
+  inside a holder and pass the holder (Doily sets the holder's position and yaw from the seat):
+
+  ```js
+  import { loadAcademyAlien } from '@lewismoten/avioweave-people';   // optional: github:lewismoten/avioweave-people#v0.1.0
+  const alien = await loadAcademyAlien({ lod: 'medium' });
+  const holder = new THREE.Group(); alien.root.rotation.y = Math.PI; holder.add(alien.root);
+  const saucer = buildDoily({ pilot: holder });
+  alien.play('sit');                                                // the seat contact lands on seatMount
+  // every frame: alien.update(dt)  (clips, blinking, antenna springs)
+  ```
+
+  The hangar never imports AvioWeave People: the alien stays optional, and the API is the same as before.
 - Glyphs: `GLYPHS` (every glyph), `GLYPH_LETTERS` (26, each a frame, a mark and dots, with a made-up spoken `name`),
   `GLYPH_DIGITS` (base 8: a ring with 0..7 petals), `GLYPH_MARKS`, `GLYPH_MAP`, `glyphFor(ch)`, `glyphsFor(text)`,
   `cleanGlyphText(text)`, `toSaucerNumber(12)` -> `'14'`, `fromSaucerNumber('14')` -> 12, `glyphPath(glyph)` (an SVG
@@ -584,17 +600,25 @@ function frame(dt, keys) {
   `addWalker`, `walk`, `sit`, `stand`, `setViewer`, `eyeMatrix`).
 
 **Walking inside.** The round cabin (3.6 m radius, 2 m head room) uses the shared walk system: floors that follow
-the round wall, the console and seats as solids, a hatch over the ramp that is floor only while the ramp is shut, and
+the round wall, the seats, the flight deck's pedestal and ladder as solids (the deck's edge is 1.93 m over the floor;
+E at the foot of the ladder climbs into the pilot seat), a hatch over the ramp that is floor only while the ramp is shut, and
 six ramp steps (each under 45 cm) from under the saucer's middle (2 m clear, so you walk under it standing up) into
 the cabin. The inside is built at high detail only; medium and low show a dark floor under the dome.
 
 **In the demo:** H hovers or lands (also **Take off / Land**), the arrows fly it, B the beam, C the cow, D the ramp,
 1-6 the light patterns, Q the cloak, F (or **Blurry photo**) the blurry photo; every key is in [The demo](#the-demo).
-A landing pad sits under it. **Show systems** draws the cabin's walk space.
+A landing pad sits under it. **Show systems** draws the cabin's walk space. **Academy alien pilot** (beside Show
+pilot) seats the rigged Saucer Academy alien from [AvioWeave People](https://github.com/lewismoten/avioweave-people)
+in place of the placeholder: a pinned copy (0.1.0, MIT, its LICENSE and ASSETS beside it) in
+`demo/vendor/avioweave-people@0.1.0/`, loaded only when you tick it (medium detail, 3.3 MB; `?alien=low` for the 2.5 MB
+low one, and `?alien=medium` opens the demo with it aboard). It plays `sit` with the `idle` clip's breathing and head
+moves added on top of the upper body, blinks, and its antenna springs bounce when the saucer moves. If it can't load
+(offline, a missing file) the box unticks, says 'not available' and the placeholder keeps flying. Shift+4 (dome) is a
+close-up of the seated pilot through the glass; Shift+2 looks over the pilot's shoulder at the console.
 
 | Level | Triangles | Draw calls | What it has |
 | --- | --- | --- | --- |
-| `high` | 26,223 | 88 | The cabin (floor with the hatch, wall, ceiling, console with the glyph screen, five seats, light), the pilot and guests, a 96 x 38 hull with seams and fasteners. |
+| `high` | 27,935 | 88 | The cabin (floor with the hatch, wall, ceiling, four guest seats, light), the raised flight deck in the dome (pedestal, ladder, pilot seat, console with the glyph screen), the pilot and guests, a 96 x 38 hull with seams and fasteners. |
 | `medium` | 7,526 | 45 | A dark floor under tinted glass, 48 x 19 hull, a fainter seam layer, still parts merged. From 45 m. |
 | `low` | 3,232 | 35 | Opaque tinted dome, 24 x 9 hull, plain finishes; lights, legs, ramp and every effect still work. From 120 m. |
 | `far` | 2,606 | 31 | The low level clustered on 30 cm. From 320 m. |
@@ -608,7 +632,17 @@ and the shut panel is flush with the floor. The 26 letters all look different, t
 convert both ways, and every light pattern looks different on the rim; distress flashes three short, three long,
 three short. In the browser every state field changes the picture, cloak at 1 leaves under 25 % of the saucer's
 pixels and a failure flickers, the cow floats up in the beam and comes back down, a paint change keeps the camera,
-and walking inside stops at the console.
+and walking inside stops at the flight deck's pedestal.
+
+**The pilot in the dome (0.9.4, test/doily-pilot.test.mjs and browser-doily.mjs).** In 0.9.3 the pilot sat on the
+cabin floor, 1.9 m under the dome's rim, so from outside the dome looked empty. The fix raised the pilot onto the
+flight deck and widened the dome (4.9 m across, 1.5 m tall; it was 4.5 x 1.45 m) so its rim sits farther in front of
+the pilot. Rays from the demo's 3/4 camera to 35 points on the alien's head (its measured sit pose) and both antenna
+balls now all arrive with nothing opaque in the way: 35/35 and 2/2 (0/35 on 0.9.3); the same for the placeholder's
+head and antenna balls, and from the dome view. The antenna balls stay more than 0.3 m under the glass. In the
+browser the Academy alien is sampled through its sit + idle loop (8 poses, every second vertex): no point in the
+console, the deck, the seat back or the seat sides, nothing sinks more than 3 cm into the cushion, and its hips rest
+on the cushion top (within 3 cm); the head moves with the idle breathing and a boing makes the antenna tips lag.
 
 ## Needle: how believable it is
 
@@ -1311,6 +1345,11 @@ runs in node with three.js (`npm install` brings it in as a development dependen
 
 - [three.js](https://threejs.org/) (MIT License, three.js authors): the 3D engine. The demo carries a copy of r170
   (`demo/vendor/three.module.min.js`, with its license in `demo/vendor/three-LICENSE`).
+  Since 0.9.4 the demo also carries r170's `GLTFLoader.js` and `BufferGeometryUtils.js` (same license) in
+  `demo/vendor/addons/`, for the import map's `three/addons/`.
+- The Academy alien pilot in the demo: [AvioWeave People](https://github.com/lewismoten/avioweave-people) 0.1.0 (MIT
+  License, Lewis Moten), the Saucer Academy alien, a pinned copy of its module, medium and low GLBs, LICENSE and
+  ASSETS.md in `demo/vendor/avioweave-people@0.1.0/` (see VERSION.md there). The library itself never imports it.
 - Wing and tail sections use the published NACA four-digit airfoil equations (thickness and camber formulas from US
   government research reports, public domain).
 - Anticollision light flash rates: 14 CFR 25.1401(c) and the pre-2017 14 CFR 23.1401(c) ("an effective flash

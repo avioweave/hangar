@@ -118,7 +118,7 @@ test('walk space: board from under the saucer up the ramp into the cabin; shut, 
   for (let i = 0; i < 300; i++) g = stepWalker(shut, g, { forward: 1 }, 1 / 30);
   assert.equal(g.position[1], 0, 'still on the ground');
   // shut: you can stand on the hatch inside
-  let h = newWalker('h', { position: [0, CABIN.floor, -0.3], yaw: 180 });
+  let h = newWalker('h', { position: [0, CABIN.floor, 0.25], yaw: 180 });   // (0.9.4: behind the flight-deck ladder)
   for (let i = 0; i < 60; i++) h = stepWalker(shut, h, { forward: 1 }, 1 / 30);
   assert.ok(h.position[2] > RAMP.z0 + 0.3 && h.position[1] === CABIN.floor, 'walked onto the shut hatch');
   // seats: five, the pilot at the console; sitting works from each seat's stand-up spot

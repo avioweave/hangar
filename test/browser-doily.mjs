@@ -3,7 +3,10 @@
 // beam, trim, ring spin, each light pattern, glyph text, cloak, cloak failure, entry heat, balloon disguise, the cow,
 // the crop circle, the pilot, flying with the arrows); cloak at 1 leaves the saucer mostly invisible and a failure
 // flickers; the ramp reaches the ground and the pads stand on it; the camera keeps its zoom and pan on a paint change;
-// the blurry photo comes out; walking inside reaches the console; the five LOD stages. Screenshots for a vision check.
+// the blurry photo comes out; walking inside reaches the flight deck; the five LOD stages. 0.9.4: the pilot shows through
+// the dome from the 3/4 view; the 'Academy alien pilot' box seats the vendored AvioWeave People alien, which rests on
+// the seat, clears the console, deck and seat through its sit + idle loop, animates and runs its antenna springs; and
+// unticking brings the placeholder back. Screenshots for a vision check.
 //   node test/browser-doily.mjs <url> [shots dir]
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -157,6 +160,56 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
   check('Show pilot: the placeholder alien pilot shows at the glyph console and hides', pilot > 1500, String(pilot));
   await page.evaluate(() => { demo.setView('console'); run(0.2); });
   await shot('interior-console');
+  // ---- 0.9.4: the pilot shows through the dome from the 3/4 view (live, the dome looked empty); then the Academy alien
+  const domeInk = await page.evaluate(() => { demo.setView('quarter'); run(0.2); const a = frame(); demo.plane.setPilot(false); run(0.2); const d = diff(a, frame()); demo.plane.setPilot(true); run(0.2); return d; });
+  check('3/4 view: the placeholder pilot shows through the dome', domeInk > 60, String(domeInk));
+  const aboard = await page.evaluate(async () => {
+    document.getElementById('academyPilot').click();
+    for (let i = 0; i < 900 && !(demo.academy.holder && demo.plane.pilotObject === demo.academy.holder); i++) await new Promise((r) => setTimeout(r, 100));
+    return { aboard: demo.plane.pilotObject === demo.academy.holder, lod: demo.academy.lod, error: demo.academy.error, box: document.getElementById('academyPilot').checked, clip: demo.academy.alien?.clipName };
+  });
+  check('Academy alien pilot: the vendored AvioWeave People alien (medium) loads and takes the pilot seat, playing sit', aboard.aboard && aboard.box && aboard.lod === 'medium' && aboard.clip === 'sit', JSON.stringify(aboard));
+  if (aboard.aboard) {
+    const alienInk = await page.evaluate(() => { demo.setView('quarter'); run(1); const a = frame(); demo.plane.setPilot(false); run(0.1); const d = diff(a, frame()); demo.plane.setPilot(true); run(0.1); return d; });
+    check('3/4 view: the Academy alien\'s head and antennae show through the dome', alienInk > 60, String(alienInk));
+    await shot('alien-quarter');
+    // the sit pose rests on the pilot seat and clears the console, deck and seat through the sit + idle loop
+    const fit = await page.evaluate(async () => {
+      const S = await import(new URL('src/models/doily/shape.js', location.href).href), V = demo.camera.position.constructor;
+      const a = demo.academy.alien, saucer = demo.plane.levels.high.saucer, P = S.PILOT_SEAT, seat = S.SEATS[0].at, top = seat[1];
+      const r = { samples: 0, points: 0, console: 0, deck: 0, cushion: 0, back: 0, low: Infinity, hipLow: Infinity, headTop: -Infinity, head: [] };
+      const v = new V(), inv = saucer.matrixWorld.clone();
+      for (let k = 0; k < 8; k++) {
+        run(0.5); saucer.updateMatrixWorld(true); inv.copy(saucer.matrixWorld).invert(); r.samples++;
+        for (const m of a.meshes) {
+          const p = m.geometry.attributes.position;
+          for (let i = 0; i < p.count; i += 2) {
+            v.fromBufferAttribute(p, i); if (m.isSkinnedMesh) m.applyBoneTransform(i, v); v.applyMatrix4(m.matrixWorld).applyMatrix4(inv); r.points++;
+            const x = v.x - seat[0], y = v.y - top, z = v.z - seat[2];
+            if (S.inConsole(v.x, v.y, v.z)) r.console++;
+            if (v.y < S.DECK.y - 0.005) r.deck++;
+            const onSeat = Math.abs(x) < P.w / 2 && z > P.front && z < P.rear;
+            if (onSeat && y < -0.03 && v.y > S.DECK.y) r.cushion++;
+            if (Math.abs(x) < P.w * 0.45 && z > P.rear + 0.005 && z < P.rear + 0.07 && y > -0.02 && y < P.back) r.back++;
+            r.low = Math.min(r.low, y); r.headTop = Math.max(r.headTop, y);
+            if (onSeat) r.hipLow = Math.min(r.hipLow, y);
+          }
+        }
+        r.head.push(a.bones.head.getWorldPosition(new V()).applyMatrix4(inv).toArray());   // (in the saucer's frame: it may be hovering)
+      }
+      const h = r.head, moved = Math.max(...h.map((q) => Math.hypot(q[0] - h[0][0], q[1] - h[0][1], q[2] - h[0][2])));
+      a.boing(1); run(0.1); const lag = Math.max(...a.tipStats().map((t) => t.lag));
+      return { ...r, head: undefined, headMoved: +moved.toFixed(4), springLag: +lag.toFixed(4), low: +r.low.toFixed(3), hipLow: +r.hipLow.toFixed(3), headTop: +r.headTop.toFixed(3) };
+    });
+    console.log('alien fit', JSON.stringify(fit));
+    check('Academy alien sit pose: rests on the seat (hips within 3 cm of the cushion top), nothing in the console, deck or backrest over the loop',
+      fit.console === 0 && fit.deck === 0 && fit.cushion === 0 && fit.back === 0 && Math.abs(fit.hipLow) <= 0.03, JSON.stringify(fit));
+    check('Academy alien animates: sit + idle moves the head; the antenna springs run (a boing lags the tips)', fit.headMoved > 0.001 && fit.springLag > 0.005, JSON.stringify({ headMoved: fit.headMoved, springLag: fit.springLag }));
+    await page.evaluate(() => { demo.setView('dome'); run(0.5); }); await shot('alien-closeup');
+    await page.evaluate(() => { demo.setView('console'); run(0.5); }); await shot('alien-console');
+    const back = await page.evaluate(async () => { document.getElementById('academyPilot').click(); for (let i = 0; i < 50 && demo.plane.pilotObject; i++) await new Promise((r) => setTimeout(r, 50)); return { placeholder: !demo.plane.pilotObject && !!demo.plane.levels.high.pilotFigure?.visible }; });
+    check('unticked: the placeholder pilot is back', back.placeholder, JSON.stringify(back));
+  }
   // ---- blurry photo
   const photo = await page.evaluate(() => { demo.setView('quarter'); run(0.2); document.getElementById('photoBtn').click(); const img = document.getElementById('photoImg'); return { box: !document.getElementById('photoBox').hidden, src: img.src.slice(0, 23), len: img.src.length }; });
   await page.screenshot({ path: `${out}/blurry-photo-page.png` });
@@ -168,12 +221,12 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
   const inside = await page.evaluate(() => { demo.render(0); const w = demo.walker; return { walking: demo.walking, level: demo.plane.level, w }; });
   check('Walk inside: walk mode at high detail, standing in the cabin', inside.walking && inside.level === 'high' && inside.w && inside.w.position[1] > 2.2, JSON.stringify(inside));
   const walked = await page.evaluate(() => {
-    demo.plane.setWalkers(demo.plane.walkers.map((w) => (w.id === 'you' ? { ...w, position: [0.9, 2.3, 0.2], yaw: 0, pitch: -10 } : w)));
+    demo.plane.setWalkers(demo.plane.walkers.map((w) => (w.id === 'you' ? { ...w, position: [0.6, 2.3, 0.4], yaw: 0, pitch: -10 } : w)));
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); for (let i = 0; i < 150; i++) demo.step(1 / 30);
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowUp', bubbles: true })); demo.render(0); return demo.walker.position;
   });
   await shot('walk-to-console');
-  check('↑ walks forward to the glyph console, which stops you', walked[2] < -1.6 && walked[2] > -2.5, JSON.stringify(walked));
+  check('↑ walks forward to the flight deck\'s pedestal (the pilot and console are up on the deck), which stops you', walked[2] < -0.3 && walked[2] > -0.8, JSON.stringify(walked));
   await page.click('#walkBtn');
   // ---- LOD stages
   await page.locator('#scene').focus();
