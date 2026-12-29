@@ -79,7 +79,7 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
     const minY = (o, inst = null) => { o.updateWorldMatrix(true, true); const p = o.geometry.attributes.position, M = o.matrixWorld.clone(); if (inst) M.multiply(inst); let m = Infinity; for (let i = 0; i < p.count; i++) m = Math.min(m, new V().fromBufferAttribute(p, i).applyMatrix4(M).y); return m; };
     // (0.11.0: the three pads are one instanced mesh)
     const pm = g.getObjectByName('leg-pad'), pads = []; for (let i = 0; i < pm.count; i++) { const t = new demo.camera.matrixWorld.constructor(); pm.getMatrixAt(i, t); pads.push(+minY(pm, t).toFixed(3)); }
-    const r = { ramp: +minY(g.getObjectByName('ramp-extension')).toFixed(3), pads, rampView: demo.plane.view.ramp, hover: demo.plane.view.hover };
+    const r = { ramp: +minY(g.getObjectByName('ramp-extension-flight')).toFixed(3), pads, rampView: demo.plane.view.ramp, hover: demo.plane.view.hover };
     return r;
   });
   await page.evaluate(() => { demo.setView('underside'); run(0.2); });
@@ -381,12 +381,12 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
   const inside = await page.evaluate(() => { demo.render(0); const w = demo.walker; return { walking: demo.walking, level: demo.plane.level, w }; });
   check('Walk inside: walk mode at high detail, standing in the cabin', inside.walking && inside.level === 'high' && inside.w && inside.w.position[1] > 2.2, JSON.stringify(inside));
   const walked = await page.evaluate(() => {
-    demo.plane.setWalkers(demo.plane.walkers.map((w) => (w.id === 'you' ? { ...w, position: [0.6, 2.3, 0.4], yaw: 0, pitch: -10 } : w)));
+    demo.plane.setWalkers(demo.plane.walkers.map((w) => (w.id === 'you' ? { ...w, position: [0.3, 2.3, -2.55], yaw: 180, pitch: -10 } : w)));   // (0.12.0: from the front toward the wide pedestal)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); for (let i = 0; i < 150; i++) demo.step(1 / 30);
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowUp', bubbles: true })); demo.render(0); return demo.walker.position;
   });
   await shot('walk-to-console');
-  check('↑ walks forward to the flight deck\'s pedestal (the pilot and console are up on the deck), which stops you', walked[2] < -0.3 && walked[2] > -0.8, JSON.stringify(walked));
+  check('↑ walks forward to the flight deck\'s pedestal (the pilot and console are up on the deck), which stops you', walked[2] < -1.45 && walked[2] > -2.6, JSON.stringify(walked));
   await page.click('#walkBtn');
   // ---- LOD stages
   await page.locator('#scene').focus();

@@ -27,6 +27,13 @@
 //                                        from the lean (the side away from the travel fires) and the climb
 //     iris:         0..1                 the belly iris (the cow comes in and goes out through it)
 //     cropComb:     0..1                 the crop comb: a thin fan of light that lays crop circles (a slow, low pass)
+//   0.12.0 (the inside; all optional):
+//     inside:       true/false           the camera is inside (a passenger or the pilot): the rooms and decor are
+//                                        built (once) and shown; outside they are hidden, so the outside stays light
+//     cabinLights:  true/false           the recessed ceiling lights (the cabin light; default on)
+//     engineDoor:   0..1                 the engine room's small door in the pedestal (0 shut)
+//     daysSinceAbduction: 0..999         the number on the 'DAYS SINCE LAST UNPLANNED ABDUCTION' sign (default 3)
+//     cowAboard:    true/false           the cow is in the bovine research stall (the demo sets it when she is aboard)
 //     instant:      true                 jump straight to the state (no easing)
 //   }
 import { clamp, approach } from '../needle/state.js';
@@ -38,7 +45,7 @@ export { MODES, normMode } from '../needle/state.js';
 const num = (x, fallback) => (typeof x === 'boolean' ? +x : Number.isFinite(x) ? x : fallback);
 export const DISGUISES = ['none', 'balloon'];
 /** How fast things follow (per second of the 0..1 range). */
-export const RATES = { hover: 0.4, legs: 0.4, ramp: 0.35, beam: 1.2, trim: 0.8, ringSpin: 0.5, tilt: 1.6, cloak: 0.6, heat: 0.7, disguise: 0.9, iris: 1.1, comb: 1.5, altitude: 3, attitude: 60 };
+export const RATES = { engineDoor: 1.4, hover: 0.4, legs: 0.4, ramp: 0.35, beam: 1.2, trim: 0.8, ringSpin: 0.5, tilt: 1.6, cloak: 0.6, heat: 0.7, disguise: 0.9, iris: 1.1, comb: 1.5, altitude: 3, attitude: 60 };
 export const HOVER = { height: 2.2, trim: 1.0, bob: 0.08, bobPeriod: 2.6, balloonLift: 7.5 };
 export const TILT = { max: 12, attitude: 30 };   // degrees toward travel at full move; extra pitch / roll at most
 export const RING = { speed: 2.1 };       // rad/s at ringSpin 1
@@ -64,9 +71,11 @@ export function normDoilyState(s = {}, { mode = 'sim' } = {}) {
     altitude: clamp(num(s.altitude, 0), 0, 40),
     thrust: th ? { x: clamp(num(th.x, 0), -1, 1), y: clamp(num(th.y, 0), -1, 1), z: clamp(num(th.z, 0), -1, 1) } : null,
     iris: clamp(num(s.iris, 0)), cropComb: clamp(num(s.cropComb, 0)),
+    inside: !!s.inside, cabinLights: s.cabinLights !== false, engineDoor: clamp(num(s.engineDoor, 0)),
+    days: Math.max(0, Math.min(999, Math.round(num(s.daysSinceAbduction, 3)))), cowAboard: !!s.cowAboard,
   };
 }
-export const restDoily = () => ({ hover: 0, legs: 1, ramp: 0, beam: 0, trim: 0, ringSpin: 0, ring: 0, tiltX: 0, tiltZ: 0, cloak: 0, heat: 0, disguise: 0, iris: 0, comb: 0, altitude: 0, climb: 0, pitch: 0, roll: 0 });
+export const restDoily = () => ({ hover: 0, legs: 1, ramp: 0, beam: 0, trim: 0, ringSpin: 0, ring: 0, tiltX: 0, tiltZ: 0, cloak: 0, heat: 0, disguise: 0, iris: 0, comb: 0, altitude: 0, climb: 0, pitch: 0, roll: 0, engineDoor: 0 });
 export function stepDoily(m, n, dt) {
   const go = (from, to, rate) => (n.instant ? to : approach(from, to, rate, dt));
   const ringSpin = go(m.ringSpin, n.ringSpin, RATES.ringSpin);
@@ -80,6 +89,7 @@ export function stepDoily(m, n, dt) {
     iris: go(m.iris ?? 0, n.iris, RATES.iris), comb: go(m.comb ?? 0, n.cropComb, RATES.comb),
     altitude, climb: dt > 0 && !n.instant ? (altitude - (m.altitude ?? 0)) / dt : 0,
     pitch: go(m.pitch ?? 0, n.attitude.pitch, RATES.attitude), roll: go(m.roll ?? 0, n.attitude.roll, RATES.attitude),
+    engineDoor: go(m.engineDoor ?? 0, n.engineDoor ?? 0, RATES.engineDoor),
   };
 }
 const ease = (x) => x * x * (3 - 2 * x);

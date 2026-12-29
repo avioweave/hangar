@@ -32,7 +32,7 @@ export {
   invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
   thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
 } from './common/livery-catalog.js';
-export const VERSION = '0.11.0';
+export const VERSION = '0.12.0';
 export { SCHEME_FORMAT, SCHEME_VERSION, SchemeError, parseColorText, colorHex, schemeOf, schemeToString, schemeToJson, parseScheme, applyScheme, schemeToParam, schemeFromUrl } from './common/scheme.js';
 export { findPreset } from './common/paint.js';
 
@@ -198,7 +198,10 @@ export { WALKER, OPEN_ENOUGH, makeSpace, setDoor, setFlag, allowed, floorAt, sta
 // blurry photo are exported for the bonus saucer courses (Ground School imports these, so course and model agree)
 export { DOILY_PAINT, DOILY_PRESETS, HULL_PATTERNS as DOILY_PATTERNS, RIM_PATTERNS, hullPaintAt } from './models/doily/paint.js';
 export { drawHull as drawSaucerHull, buildLandingPad, DOILY_LOD_DISTANCES } from './models/doily/doily.js';
-export { HULL as DOILY_HULL, DOME as DOILY_DOME, CABIN as DOILY_CABIN, RAMP as DOILY_RAMP, LEGS as DOILY_LEGS, SEATS as DOILY_SEATS, IRIS as DOILY_IRIS, THRUSTERS as DOILY_THRUSTERS, walkSpaceDef as doilyWalkSpace, rampPose, padBottom, gearPose, rampFoot } from './models/doily/shape.js';
+export { HULL as DOILY_HULL, DOME as DOILY_DOME, CABIN as DOILY_CABIN, RAMP as DOILY_RAMP, LEGS as DOILY_LEGS, SEATS as DOILY_SEATS, IRIS as DOILY_IRIS, THRUSTERS as DOILY_THRUSTERS, walkSpaceDef as doilyWalkSpace, rampPose, padBottom, gearPose, rampFoot, DECK as DOILY_DECK, STAIR as DOILY_STAIR, ENGINE_DOOR as DOILY_ENGINE_DOOR, BOARDING_SPOT as DOILY_BOARDING_SPOT, stairTread, eyeLimit as doilyEyeLimit } from './models/doily/shape.js';
+// (0.12.0) Doily's inside as data: rooms, furniture, portholes, ceiling lights, the cabin radio's stations, souvenirs
+export { ROOMS as DOILY_ROOMS, RING_ROOMS as DOILY_RING_ROOMS, ROOM_SPOTS as DOILY_ROOM_SPOTS, FURNITURE as DOILY_FURNITURE, PORTHOLES as DOILY_PORTHOLES, CEILING_LIGHTS as DOILY_CEILING_LIGHTS, RADIO_STATIONS as DOILY_RADIO_STATIONS, roomAt as doilyRoomAt, furnitureSolids as doilyFurnitureSolids, stallCow, cleanDays } from './models/doily/rooms.js';
+export { DEFAULT_SOUVENIRS as DOILY_SOUVENIRS, cleanSouvenirs } from './models/doily/souvenirs.js';
 export { normDoilyState, restDoily, stepDoily, bodyPose, cloakLevel, stepSaucerFlight, restSaucerFlight, tiltOf, saucerAttitude, hoverPhase, HOVER as DOILY_HOVER, TILT as DOILY_TILT, FLIGHT as SAUCER_FLIGHT, DISGUISES } from './models/doily/state.js';
 export { GLYPHS, GLYPH_MAP, LETTERS as GLYPH_LETTERS, DIGITS as GLYPH_DIGITS, MARKS_TABLE as GLYPH_MARKS, GLYPH_BASE, GLYPH_PHRASES, glyphFor, glyphsFor, cleanGlyphText, toSaucerNumber, fromSaucerNumber, glyphPath, glyphSvg, drawGlyph, drawGlyphText } from './models/doily/glyphs.js';
 export { LIGHT_PATTERNS, LIGHT_PATTERN_IDS, LIGHT_MODES, LIGHT_MODE_IDS, NAV_LIGHTS, podAzimuth, podAt, lightPattern, lightFrame, distressOn, DISTRESS, DISTRESS_PERIOD } from './models/doily/lights.js';

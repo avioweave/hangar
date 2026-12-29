@@ -119,7 +119,7 @@ test('walk space: board from under the saucer up the ramp into the cabin; shut, 
   for (let i = 0; i < 300; i++) g = stepWalker(shut, g, { forward: 1 }, 1 / 30);
   assert.equal(g.position[1], 0, 'still on the ground');
   // shut: you can stand on the hatch inside
-  let h = newWalker('h', { position: [0.4, CABIN.floor, RAMP.zc - 0.9], yaw: 180 });
+  let h = newWalker('h', { position: [1.6, CABIN.floor, RAMP.zc - 1.0], yaw: 180 });   // (0.12.0: beside the spiral stair)
   for (let i = 0; i < 40; i++) h = stepWalker(shut, h, { forward: 1 }, 1 / 30);
   h = stepWalker(shut, { ...h, yaw: 90 }, { forward: 1 }, 0.6);
   assert.ok(h.position[2] > RAMP.zc - RAMP.halfW + 0.2 && h.position[0] > RAMP.z0 + 0.2 && h.position[1] === CABIN.floor, `walked onto the shut hatch ${h.position.map((x) => x.toFixed(2))}`);
@@ -153,7 +153,7 @@ test('geometry: pads on the ground with the legs down and tucked up when folded;
   assert.ok(ext.min.y > -0.06 && ext.min.y < 0.08, `ramp tip at the ground: ${ext.min.y.toFixed(3)}`);
   for (const b of pads) assert.ok(!b.intersectsBox(panel) && !b.intersectsBox(ext), 'ramp clear of the legs');
   settle(d, { ramp: 0 }, 6);
-  const shut = box(g.getObjectByName('ramp-panel')); assert.ok(Math.abs(shut.max.y - CABIN.floor) < 0.02, 'shut: the panel is flush with the floor');
+  const shut = box(g.getObjectByName('ramp-panel')); assert.ok(shut.max.y <= CABIN.floor + 0.002 && shut.max.y > CABIN.floor - 0.06, 'shut: the panel sits just under the floor');   // (0.12.0: its treads lie flat in it, flush)
 });
 
 test('effects switch: beam, cloak (fades every saucer material), entry heat and trail, balloon disguise, light pods', () => {

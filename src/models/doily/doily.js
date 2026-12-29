@@ -15,7 +15,9 @@ import { sharedDetail, setFinishUniforms } from '../../common/surface-detail.js'
 import { makeSpace, allowed, newWalker, stepWalker, sit as sitDown, stand as standUp, seatList, eyeOf, standAt, fromJSON, WALKER } from '../../common/walk/walk.js';
 import { DOILY_PAINT, hullPaintAt } from './paint.js';
 import { buildDoilyLevel, DOILY_DETAIL, slotsTexture } from './build.js';
-import { HULL, DOME, SEATS, BOARDING_SPOT, walkSpaceDef, RAMP, rampFootZ, rampFoot, gearPose, IRIS } from './shape.js';
+import { HULL, DOME, SEATS, BOARDING_SPOT, walkSpaceDef, RAMP, rampFootZ, rampFoot, gearPose, IRIS, eyeLimit } from './shape.js';
+import { furnitureSolids, stallCow, RADIO_STATIONS } from './rooms.js';
+import { cleanSouvenirs } from './souvenirs.js';
 import { normDoilyState, restDoily, stepDoily, bodyPose, cloakLevel, normMode, FLIGHT } from './state.js';
 import { lightFrame } from './lights.js';
 
@@ -55,7 +57,7 @@ export function buildLandingPad({ radius = 7.5 } = {}) {
  * the others) | 0.11.0: { high, medium, low } Object3Ds (one per level: an Object3D can only be in one place, so pass a
  * lighter copy for medium and low) | a function (level) => Object3D | null. The far and dot stages hide your character.
  */
-export function buildDoily({ pattern, second, wingPattern, colors, finish, pilot = true, guests = 0, mode = 'sim', level = 'auto', levels, lodDistances = {}, surfaceDetail = true } = {}) {
+export function buildDoily({ pattern, second, wingPattern, colors, finish, pilot = true, guests = 0, mode = 'sim', level = 'auto', levels, lodDistances = {}, surfaceDetail = true, souvenirs = null } = {}) {
   const isObj = (x) => !!(x && typeof x === 'object' && x.isObject3D);
   const pilotFor = (lv) => (isObj(pilot) ? (lv === 'high' ? pilot : null) : typeof pilot === 'function' ? (isObj(pilot(lv)) ? pilot(lv) : null) : pilot && typeof pilot === 'object' && isObj(pilot[lv]) ? pilot[lv] : null);
   const external = isObj(pilot) ? pilot : null, externals = {};
@@ -93,7 +95,18 @@ export function buildDoily({ pattern, second, wingPattern, colors, finish, pilot
   const crew = (n, withPilot) => [...(withPilot ? [seatWalker('pilot', SEATS[0])] : []), ...SEATS.slice(1, 1 + n).map((s, i) => seatWalker(`guest${i + 1}`, s))];
   walkers = crew(people, showPilot);
   let motion = restDoily(), time = 0, last = {}, visualMode = normMode(mode), lastYaw = null, yawRate = 0;
-  const space = () => makeSpace(walkSpaceDef({ ramp: motion.ramp, ground: onGround }));
+  const extraSolids = furnitureSolids();
+  const space = () => makeSpace(walkSpaceDef({ ramp: motion.ramp, ground: onGround, engineDoor: motion.engineDoor ?? 0, extra: extraSolids }));
+  // (0.12.0) the inside's rooms and decor: built and shown only while the camera is inside (state.inside / setInside)
+  let insideNow = false, souvenirSet = cleanSouvenirs(souvenirs), daysNow = 3;
+  function setInside(on) {
+    insideNow = !!on;
+    let shown = false;
+    for (const k of built) shown = L[k].setInside(insideNow && k === 'high', { souvenirs: souvenirSet, days: daysNow }) || shown;
+    if (insideNow && L.high && lodm.choice !== 'high') { /* the app forces the high level while inside (the demo does) */ }
+    view.inside = shown;
+    return shown;
+  }
   function drawPeople() { for (const k of built) L[k].setWalkers(walkers, { hide: viewer ? [viewer] : [], showPilot }); }
   const findW = (id) => walkers.find((w) => w.id === id) || null;
   const replace = (w) => { walkers = walkers.map((x) => (x.id === w.id ? w : x)); drawPeople(); return w; };
@@ -103,7 +116,7 @@ export function buildDoily({ pattern, second, wingPattern, colors, finish, pilot
   function showOverlay() {
     if (visualMode === 'demo' && !overlay && L.high) {
       overlay = new THREE.Group(); overlay.name = 'walk-space'; L.high.saucer.add(overlay);
-      const def = makeSpace(walkSpaceDef({ ramp: 1, ground: true }));
+      const def = makeSpace(walkSpaceDef({ ramp: 1, ground: true, engineDoor: 1, extra: extraSolids }));
       const fm = new THREE.MeshBasicMaterial({ color: 0x2ee66b, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
       for (const f of def.floors) {
         if (f.id === 'ground') continue;
@@ -137,7 +150,9 @@ export function buildDoily({ pattern, second, wingPattern, colors, finish, pilot
     if (dt > 0 && lastYaw !== null) { const dy = ((((n.yaw - lastYaw) % 360) + 540) % 360) - 180; yawRate = n.instant ? 0 : dy / dt / FLIGHT.yawRate; } else if (dt > 0) yawRate = 0;
     lastYaw = n.yaw;
     const air = bp.airborne ? 1 : 0, thrust = n.thrust || { x: bp.lean.x * air, y: Math.max(-1, Math.min(1, (motion.climb || 0) / FLIGHT.climbRate)) * air, z: bp.lean.z * air };
-    const p = { motion, body: bp, time, lights, anyLight: n.lights.pattern !== 'off', cloak: cl, glyphText: n.glyphText, mode: visualMode, thrust, yawRate: Math.max(-1, Math.min(1, yawRate)) * air };
+    if (n.inside !== insideNow && (n.inside || last.inside === false)) setInside(n.inside);
+    daysNow = n.days;
+    const p = { motion, body: bp, time, lights, anyLight: n.lights.pattern !== 'off', cloak: cl, glyphText: n.glyphText, mode: visualMode, thrust, yawRate: Math.max(-1, Math.min(1, yawRate)) * air, cabin: { lights: n.cabinLights, days: n.days } };
     for (const k of built) L[k].pose(p);
     lod.rotation.y = -n.yaw * Math.PI / 180;
     showOverlay();
@@ -147,6 +162,7 @@ export function buildDoily({ pattern, second, wingPattern, colors, finish, pilot
       lights: { pattern: n.lights.pattern }, lit: lights.map((x) => x.level), litColors: lights.map((x) => x.color), glyphText: n.glyphText, yaw: n.yaw,
       gear: gearPose(motion.legs), iris: motion.iris, cropComb: motion.comb, altitude: motion.altitude, attitude: { pitch: motion.pitch, roll: motion.roll }, thrust: { ...thrust },
       thrusters: L[built[0]].parts.thrusters ? Array.from(L[lodm.current()].parts.thrusters.level) : [], hoverGlow: motion.hover,
+      inside: !!(L.high && L.high.interior && L.high.interior.group.visible), cabinLights: n.cabinLights, engineDoor: motion.engineDoor, daysSinceAbduction: n.days, cowAboard: n.cowAboard,
       body: { y: bp.y, lift: bp.lift, tiltX: bp.tiltX, tiltZ: bp.tiltZ, airborne: bp.airborne }, onGround,
       mode: visualMode, level: lodm.stage(), highlights: { walkSpace: visualMode === 'demo' }, walkers: walkers.map((w) => ({ ...w, position: w.position.slice() })), pilot: showPilot,
     });
@@ -200,6 +216,20 @@ export function buildDoily({ pattern, second, wingPattern, colors, finish, pilot
     /** Every seat's mount: { pilot, g1, g2, g3, g4 } (Object3Ds on the body, so they hover and tilt with it). */
     get seatMounts() { const a = hi().anchors; return { pilot: a.seatMount, g1: a.seat_g1, g2: a.seat_g2, g3: a.seat_g3, g4: a.seat_g4 }; },
     get crewAnchors() { return this.seatMounts; },
+    // ---- the inside (0.12.0)
+    /** Build (once) and show the rooms and decor, or hide them (the camera went outside). Returns whether shown. */
+    setInside,
+    get inside() { return insideNow; },
+    /** The built inside of the high level ({ group, parts, setRadio, ... }), or null until the camera first went in. */
+    get interior() { return L.high ? L.high.interior : null; },
+    /** Where the bovine research stall keeps the cow (an Object3D on the body), or null until the inside is built. */
+    get cowStallMount() { return L.high ? L.high.anchors.cowStall || null : null; },
+    stallCow,
+    radioStations: RADIO_STATIONS,
+    /** Show the cabin radio's state on its dial: { on, name, freq, playing } (the demo's radio module calls it). */
+    setRadioDisplay(info) { L.high?.interior?.setRadio(info); },
+    /** The highest a standing eye can be at (x, z) of the cabin, under the ceiling and the dome (walk cameras). */
+    eyeLimit,
     // ---- the walk system
     walkSpace: space,
     seats: () => seatList(space(), walkers),
