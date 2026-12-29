@@ -7,6 +7,8 @@ of open-source libraries that connects physical flight simulator hardware to web
 cockpit integration without manufacturer-specific desktop software. The hangar holds AvioWeave's own 3D vehicle
 models: free to drop into your own three.js games and demos.
 
+**See the family together:** [AvioWeave Sim](https://github.com/lewismoten/avioweave-sim) is a browser sim where you drive and fly a real county (Warren County, Virginia). Live demo: https://lewismoten.github.io/avioweave-sim/
+
 > **Working name.** "AvioWeave Hangar" and the model names below are working names until they are confirmed. The
 > package name and the code may change with them.
 
