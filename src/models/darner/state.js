@@ -6,6 +6,9 @@
 //     rudder:   -1..1   the rudders on the top and bottom fins (+ right)
 //     elevator: -1..1   the elevators on the side fins (+ trailing edge up: nose up)
 //     door:     0..1    the gondola's door (hinged at its front edge, swings out)
+//     vector:   degrees the ducted propellers swiveled on their outriggers (0 = thrust forward, +90 = blowing down
+//               for lift, -30 = blowing up to push the nose down; 0.9.2)
+//     noseLines: true / false  the ground crew's nose lines hanging from the mooring cone (default true)
 //     yaw:      degrees the heading it is drawn at (an app's flight model owns it; stepFlight gives one)
 //     lights:   { nav, beacon, strobe, cabin }
 //     blink, instant
@@ -16,24 +19,24 @@ export { flashOn, FLASH, MODES, normMode } from '../needle/state.js';
 const num = (x, fallback) => (typeof x === 'boolean' ? +x : Number.isFinite(x) ? x : fallback);
 export const LIGHT_NAMES = ['nav', 'beacon', 'strobe', 'cabin'];
 /** How fast things follow (per second): props spool up and down, surfaces at servo speed, the door by hand. */
-export const RATES = { rpm: 0.5, surface: 2, door: 0.7 };
-export const LIMITS = { rudder: 25, elevator: 25 };   // degrees of travel
+export const RATES = { rpm: 0.5, surface: 2, door: 0.7, vector: 30 };   // (vector: degrees a second)
+export const LIMITS = { rudder: 25, elevator: 25, vectorMin: -30, vectorMax: 90 };   // degrees of travel
 
 export function normDarnerState(s = {}) {
   s = s && typeof s === 'object' ? s : {};
   const L = s.lights && typeof s.lights === 'object' ? s.lights : {};
   return {
     rpm: clamp(num(s.rpm, 0)), rudder: clamp(num(s.rudder, 0), -1, 1), elevator: clamp(num(s.elevator, 0), -1, 1),
-    door: clamp(num(s.door, 0)), yaw: num(s.yaw, 0),
+    door: clamp(num(s.door, 0)), yaw: num(s.yaw, 0), vector: clamp(num(s.vector, 0), LIMITS.vectorMin, LIMITS.vectorMax), noseLines: s.noseLines !== false,
     lights: Object.fromEntries(LIGHT_NAMES.map((k) => [k, !!L[k]])),
     blink: !!s.blink, instant: !!s.instant,
   };
 }
-export const restDarner = () => ({ rpm: 0, rudder: 0, elevator: 0, door: 0, spin: 0 });
+export const restDarner = () => ({ rpm: 0, rudder: 0, elevator: 0, door: 0, vector: 0, spin: 0 });
 export function stepDarner(m, n, dt) {
   const go = (from, to, rate) => (n.instant ? to : approach(from, to, rate, dt));
   const rpm = go(m.rpm, n.rpm, RATES.rpm);
-  return { rpm, rudder: go(m.rudder, n.rudder, RATES.surface), elevator: go(m.elevator, n.elevator, RATES.surface), door: go(m.door, n.door, RATES.door), spin: (m.spin + rpm * 22 * dt) % (Math.PI * 2) };
+  return { rpm, rudder: go(m.rudder, n.rudder, RATES.surface), elevator: go(m.elevator, n.elevator, RATES.surface), door: go(m.door, n.door, RATES.door), vector: go(m.vector ?? 0, n.vector, RATES.vector), spin: (m.spin + rpm * 22 * dt) % (Math.PI * 2) };
 }
 
 /**
@@ -41,13 +44,14 @@ export function stepDarner(m, n, dt) {
  * 25-35 knots); the elevators pitch it into a climb or descent (at most 4 m/s); the rudders turn it, faster at speed.
  * Near neutral buoyancy it holds height on its own. sim = { x, z, altitude, speed, vs, yaw } (yaw 0 = flying -z).
  */
-export const FLIGHT = { maxSpeed: 15, accel: 0.6, climb: 0.27, maxVs: 4, turn: 0.55, ground: 0 };
+export const FLIGHT = { maxSpeed: 15, accel: 0.6, climb: 0.27, maxVs: 4, turn: 0.55, ground: 0, vectorLift: 2 };   // (vectorLift: m/s of climb at full power blowing straight down)
 export const restFlight = () => ({ x: 0, z: 0, altitude: 0, speed: 0, vs: 0, yaw: 0 });
 export function stepFlight(sim, input = {}, dt = 0) {
   dt = Math.max(0, Number.isFinite(dt) ? dt : 0);
   const thr = clamp(num(input.rpm, 0)), elev = clamp(num(input.elevator, 0), -1, 1), rud = clamp(num(input.rudder, 0), -1, 1);
-  let speed = sim.speed + (thr * FLIGHT.maxSpeed - sim.speed) * Math.min(1, FLIGHT.accel * dt / 2);
-  const wantVs = clamp(elev * speed * FLIGHT.climb, -FLIGHT.maxVs, FLIGHT.maxVs);
+  const vec = (clamp(num(input.vector, 0), LIMITS.vectorMin, LIMITS.vectorMax) * Math.PI) / 180;   // (swiveled: part of the thrust lifts)
+  let speed = sim.speed + (thr * FLIGHT.maxSpeed * Math.max(0, Math.cos(vec)) - sim.speed) * Math.min(1, FLIGHT.accel * dt / 2);
+  const wantVs = clamp(elev * speed * FLIGHT.climb + thr * Math.sin(vec) * FLIGHT.vectorLift, -FLIGHT.maxVs, FLIGHT.maxVs);
   let vs = sim.vs + (wantVs - sim.vs) * Math.min(1, 1.2 * dt);
   let altitude = sim.altitude + vs * dt;
   const onGround = altitude <= FLIGHT.ground;
@@ -59,17 +63,19 @@ export function stepFlight(sim, input = {}, dt = 0) {
 /**
  * Cruise autopilot: climb at about 2.5 m/s to `target` meters and hold it, flying a slow circle (about 2.5 degrees a
  * second) so the view goes round; target 0 = descend at about 1 m/s, land and stop the propellers. Returns
- * { rpm, elevator, rudder } for stepFlight / update.
+ * { rpm, elevator, rudder, vector } for stepFlight / update (the propellers swivel up 45 degrees for the takeoff and
+ * 20 for the last 15 m of a landing).
  */
 export function cruise(sim, target = 80) {
   if (target <= FLIGHT.ground) {
-    if (sim.altitude <= FLIGHT.ground + 0.02) return { rpm: 0, elevator: 0, rudder: 0 };
+    if (sim.altitude <= FLIGHT.ground + 0.02) return { rpm: 0, elevator: 0, rudder: 0, vector: 0 };
     const wantVs = sim.altitude > 6 ? -1.2 : -0.5;
-    return { rpm: 0.35, elevator: clamp((wantVs - sim.vs) * 0.8 + wantVs / Math.max(2, sim.speed * FLIGHT.climb), -1, 0.5), rudder: 0 };
+    return { rpm: 0.35, elevator: clamp((wantVs - sim.vs) * 0.8 + wantVs / Math.max(2, sim.speed * FLIGHT.climb), -1, 0.5), rudder: 0, vector: sim.altitude < 15 ? 20 : 0 };
   }
   const err = target - sim.altitude, wantVs = clamp(err * 0.08, -2.5, 2.5);
   const k = Math.max(1, sim.speed * FLIGHT.climb);
-  return { rpm: 0.65, elevator: clamp(wantVs / k + (wantVs - sim.vs) * 0.3, -1, 1), rudder: sim.altitude > 15 ? 0.3 : 0 };
+  // (0.9.2) the props swivel up for the takeoff (lift while the blimp has no airspeed yet), level out above 25 m
+  return { rpm: 0.65, elevator: clamp(wantVs / k + (wantVs - sim.vs) * 0.3, -1, 1), rudder: sim.altitude > 15 ? 0.3 : 0, vector: sim.altitude < 25 && err > 10 ? 45 : 0 };
 }
 /** The phase for a readout: 'ground' | 'climbing' | 'cruising' | 'descending' | 'landed'. */
 export function flightPhase(sim, target, wasAirborne = false) {

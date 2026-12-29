@@ -1,16 +1,20 @@
-// darner.js - Darner (working name): a generic small passenger blimp built from code with three.js, in five stages of
-// detail, with a gondola you can walk around in. The envelope (52 m, about 4,100 m3) with nose battens and a mooring
-// cone, four fins in a + with rudders and elevators, the gondola (windows, a door, two crew seats and six passenger
-// seats, a panel, an elevator wheel, a cabin light), two ducted propellers on outriggers, a landing wheel and lights.
+// darner.js - Darner (working name): a generic light passenger blimp built from code with three.js, in five stages of
+// detail, with a gondola you can walk around in. Smooth lofted meshes with PBR materials (0.9.2): the envelope (52 m,
+// about 4,200 m3, coated fabric with seam lines) with nose battens and a mooring spindle, load patches, suspension
+// cables and ballonet valves; four airfoil fins in a + with hinged rudders and elevators, bracing wires and a tail
+// bumper; the lofted gondola (wraparound windscreen, side windows in gaskets, a door, skin panels; inside: two crew
+// seats and four passenger seats, a panel, an elevator wheel, a cabin light); two swiveling ducted propellers on
+// outriggers, a landing wheel, nose lines and lights. Wears AvioWeave Fleet blimp liveries (envelope, gondola, fins).
 // The walk system (src/common/walk/walk.js) does the walking; Darner supplies the walk space and draws the people.
 //
-//   const blimp = buildDarner({ colors, registration, passengers: 2 });
+//   const blimp = buildDarner({ colors, registration, passengers: 2, noseLines: true });
 //   scene.add(blimp.group);                                     // landing wheel on y = 0
-//   blimp.update({ rpm: 0.6, rudder: 0, elevator: 0, door: 0, lights: { nav: true }, onGround: true }, dt);
+//   blimp.update({ rpm: 0.6, rudder: 0, elevator: 0, vector: 0, door: 0, lights: { nav: true }, onGround: true }, dt);
 //   blimp.addWalker('me'); blimp.walk('me', { forward: 1 }, dt); blimp.sit('me'); camera.matrix = blimp.eyeMatrix('me');
 import * as THREE from 'three';
 import { normModelLivery, hexCss } from '../../common/paint.js';
 import { makeLod, paintParts } from '../../common/lod-model.js';
+import { liveryUniforms, setLiveryUniforms, addLiveryShader, loadLiveryAtlas, loadLiveryDesign } from '../../common/livery-design.js';
 import { marksTexture } from '../needle/textures.js';
 import { makeSpace, allowed, newWalker, stepWalker, sit as sitDown, stand as standUp, seatList, eyeOf, standAt, fromJSON, WALKER } from '../../common/walk/walk.js';
 import { DARNER_PAINT, envelopePaintAt } from './paint.js';
@@ -41,9 +45,14 @@ const darnerSilhouette = () => [
 /** Where a walker who boards is put: the aisle just inside the door. */
 export const BOARDING_SPOT = [0, GONDOLA.floor, (GONDOLA.door.z0 + GONDOLA.door.z1) / 2];
 
-export function buildDarner({ pattern, second, wingPattern, colors, registration, passengers = 2, pilot = true, mode = 'sim', level = 'auto', levels, lodDistances = {} } = {}) {
-  const lodm = makeLod('darner', (lv) => buildDarnerLevel(DARNER_DETAIL[lv]), { levels, distances: { ...DARNER_LOD_DISTANCES, ...lodDistances }, far: { cell: 0.5, silhouette: darnerSilhouette } });
+export const MAX_PASSENGERS = SEATS.filter((s) => s.role === 'passenger').length;
+
+export function buildDarner({ pattern, second, wingPattern, colors, registration, passengers = 2, pilot = true, noseLines = true, mode = 'sim', level = 'auto', levels, lodDistances = {} } = {}) {
+  const liveryU = liveryUniforms();
+  const lodm = makeLod('darner', (lv) => buildDarnerLevel(DARNER_DETAIL[lv], { noseLines }), { levels, distances: { ...DARNER_LOD_DISTANCES, ...lodDistances }, liveryU, far: { cell: 0.5, silhouette: darnerSilhouette } });
   const { lod, L, built } = lodm;
+  for (const k of built) for (const m of ['envelope', 'fin', 'control', 'skin', 'lower']) addLiveryShader(L[k].materials[m], liveryU);
+  let showNoseLines = noseLines !== false, surface = true;
 
   let livery = null, own = [];
   function setLivery(l = {}) {
@@ -60,17 +69,41 @@ export function buildDarner({ pattern, second, wingPattern, colors, registration
     return livery;
   }
 
+  // ---- AvioWeave Fleet 'blimp' liveries (0.9.2): the envelope picture on each side (U nose -> tail, V top -> bottom),
+  // the gondola picture on its sides, blimpFin on every fin and control surface. The procedural paint stays underneath.
+  let design = null, designAtlas = null;
+  function setDesign(d = null, atlas = null) {
+    if (d && !atlas) throw new Error('setDesign needs the mask atlas: await loadLiveryAtlas(design) first, or use applyDesign');
+    if (d && d.type !== 'blimp') throw new Error(`Darner wears blimp liveries, not ${d.type || 'airplane'}`);
+    design = d || null; designAtlas = d ? atlas : null;
+    setLiveryUniforms(liveryU, design, designAtlas);
+    lodm.refresh();
+    view.design = design ? { id: design.id, name: design.name, version: design.version, palette: design.palette, colors: { ...design.colors } } : null;
+    return design;
+  }
+  async function applyDesign(src, options = {}) {
+    const d = typeof src === 'string' ? await loadLiveryDesign(src, { type: 'blimp', ...options }) : src;
+    if (d.type !== 'blimp') throw new Error(`Darner wears blimp liveries, not ${d.type || 'airplane'}`);
+    return setDesign(d, await loadLiveryAtlas(d));
+  }
+  function setDesignColors(c, palette) {
+    if (!design) return null;
+    const num = (x) => (typeof x === 'number' ? x : parseInt(String(x).replace('#', ''), 16)), next = { ...design.colors };
+    for (const k of ['primary', 'accent', 'base']) if (c?.[k] != null && Number.isFinite(num(c[k]))) next[k] = num(c[k]);
+    return setDesign({ ...design, colors: next, palette: palette || design.palette }, designAtlas);
+  }
+
   // ---- people aboard: walkers (walk.js), JSON all the way. The pilot sits in the pilot seat unless pilot: false;
-  // passengers (0..6) sit in the passenger seats in order.
+  // passengers (0..MAX_PASSENGERS) sit in the passenger seats in order.
   let walkers = [], viewer = null, onGround = true;
   const seatsOf = (role) => SEATS.filter((s) => s.role === role);
   function seatWalker(id, seat) { return { ...newWalker(id, { position: seat.at, yaw: seat.yaw }), seat: seat.id }; }
   function crew(n, withPilot) {
     const out = withPilot ? [seatWalker('pilot', SEATS[0])] : [];
-    seatsOf('passenger').slice(0, Math.max(0, Math.min(6, Math.round(n) || 0))).forEach((s, i) => out.push(seatWalker(`passenger${i + 1}`, s)));
+    seatsOf('passenger').slice(0, Math.max(0, Math.min(MAX_PASSENGERS, Math.round(n) || 0))).forEach((s, i) => out.push(seatWalker(`passenger${i + 1}`, s)));
     return out;
   }
-  let showPilot = pilot !== false, people = Math.max(0, Math.min(6, Math.round(passengers) || 0));
+  let showPilot = pilot !== false, people = Math.max(0, Math.min(MAX_PASSENGERS, Math.round(passengers) || 0));
   walkers = crew(people, showPilot);
   const space = () => makeSpace(walkSpaceDef({ door: motion.door, ground: onGround }));
   function drawPeople() { for (const k of built) L[k].setWalkers(walkers, { hide: viewer ? [viewer] : [] }); }
@@ -105,7 +138,7 @@ export function buildDarner({ pattern, second, wingPattern, colors, registration
   }
 
   let motion = restDarner(), time = 0, last = {}, visualMode = normMode(mode);
-  const view = { model: 'darner', rpm: 0, rudder: 0, elevator: 0, door: 0, yaw: 0, mode: visualMode, level: 'high', livery: null, walkers: [], onGround: true };
+  const view = { model: 'darner', rpm: 0, rudder: 0, elevator: 0, door: 0, vector: 0, yaw: 0, mode: visualMode, level: 'high', livery: null, design: null, walkers: [], onGround: true };
   function update(s = {}, dt = 0) {
     dt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
     time += dt;
@@ -114,12 +147,12 @@ export function buildDarner({ pattern, second, wingPattern, colors, registration
     onGround = last.onGround !== false;
     motion = stepDarner(motion, n, dt);
     const lit = { nav: n.lights.nav, cabin: n.lights.cabin, beacon: n.lights.beacon && flashOn('beacon', time, n.blink), strobe: n.lights.strobe && flashOn('strobe', time, n.blink) };
-    const p = { ...motion, lit, time, mode: visualMode };
+    const p = { ...motion, lit, time, mode: visualMode, noseLines: showNoseLines && n.noseLines };
     for (const k of built) L[k].pose(p);
     lod.rotation.y = -n.yaw * Math.PI / 180;
     showOverlay();
     Object.assign(view, {
-      rpm: motion.rpm, rudder: motion.rudder, elevator: motion.elevator, door: motion.door, yaw: n.yaw, lights: { ...n.lights, blink: n.blink }, lit: { ...lit },
+      rpm: motion.rpm, rudder: motion.rudder, elevator: motion.elevator, door: motion.door, vector: motion.vector, noseLines: showNoseLines && n.noseLines, yaw: n.yaw, lights: { ...n.lights, blink: n.blink }, lit: { ...lit },
       mode: visualMode, level: lodm.stage(), onGround, highlights: { walkSpace: visualMode === 'demo' }, walkers: walkers.map((w) => ({ ...w, position: w.position.slice() })), pilot: showPilot,
     });
     return view;
@@ -139,11 +172,16 @@ export function buildDarner({ pattern, second, wingPattern, colors, registration
   update({ instant: true }, 0);
   drawPeople();
   return {
-    model: 'darner', wearsLiveries: false, liveryType: null,
+    model: 'darner', wearsLiveries: true, liveryType: 'blimp',
     group: lod, lod, levels: L, builtLevels: built.slice(), groundY: 0, floorY: 0,
     get anchors() { return L[built[0]].anchors; },
     update, setLivery, view, setLevel: lodm.setLevel, lodStats: lodm.stats, setMode, setJacks() {},
-    paint: DARNER_PAINT, specs: { length: ENVELOPE.length, diameter: ENVELOPE.radius * 2, volume: Math.round(envelopeVolume()), seats: SEATS.length },
+    setDesign, applyDesign, setDesignColors, get design() { return design; }, get designAtlas() { return designAtlas; }, liveryUniforms: liveryU,
+    /** Close-up surface maps (envelope seams, gondola skin panels) on or off (0.9.2). */
+    setSurfaceDetail(on) { surface = on !== false; for (const k of built) L[k].setDetail(surface); return surface; }, get surfaceDetail() { return surface; },
+    /** The ground crew's nose lines on or off (also the build option noseLines and update({ noseLines })). */
+    setNoseLines(on) { showNoseLines = on !== false; update({ ...last, instant: false }, 0); return showNoseLines; }, get noseLines() { return showNoseLines; },
+    paint: DARNER_PAINT, specs: { length: ENVELOPE.length, diameter: ENVELOPE.radius * 2, volume: Math.round(envelopeVolume()), seats: SEATS.length, gondola: { length: GONDOLA.rear - GONDOLA.front, width: GONDOLA.halfW * 2, height: GONDOLA.roof - GONDOLA.belly } },
     paintParts: () => paintParts(L[built[0]].group),
     get mode() { return visualMode; }, get level() { return lodm.stage(); }, get levelChoice() { return lodm.choice; }, stages: lodm.stages.slice(), lodStages: lodm,
     get livery() { return livery; },
@@ -189,9 +227,9 @@ export function buildDarner({ pattern, second, wingPattern, colors, registration
     eye: (id) => { const w = findW(id); return w ? eyeOf(w) : null; },
     eyeMatrix,
     walker: WALKER,
-    /** Passengers seated by number (0..6), keeping other walkers. */
+    /** Passengers seated by number (0..MAX_PASSENGERS), keeping other walkers. */
     setPassengers(k) {
-      people = Math.max(0, Math.min(6, Math.round(k) || 0));
+      people = Math.max(0, Math.min(MAX_PASSENGERS, Math.round(k) || 0));
       walkers = [...walkers.filter((w) => !/^passenger\d+$/.test(w.id)), ...crew(people, false).filter((p) => !walkers.some((w) => w.seat === p.seat && !/^passenger\d+$/.test(w.id)))];
       drawPeople(); return people;
     },

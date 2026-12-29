@@ -25,7 +25,7 @@ dependency: you bring your own copy).
 | `bobbin` | **Bobbin** | A generic paraglider: an arched ram-air canopy with 48 cells (puffed between the ribs, open cell mouths at the front), suspension lines cascading in A, B, C and D rows down to four risers, brake lines to the pilot's hands, a speed bar, a pilot seated in a harness (a pod harness in free flight) and an optional paramotor: back-mounted engine, fuel tank, two-blade propeller and a round cage with a net. Brakes bend the trailing edge and bank the glider; the speed bar shortens the front risers. Canopy patterns: alternating cells, colored tips, sunburst, chevrons and more. Realistic and Show systems looks. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.5.0) |
 | `tatting` | **Tatting** | A generic weight-shift ultralight: a one-seat three-wheel trike (foot-steered nose wheel, mast, front strut, seat, tank, a two-cylinder pusher engine with a 1.64 m propeller) hung under a stiff triangular flexwing (9.6 m span, 15.6 m², 127-degree nose) flown with a control bar. Three more variants: the same wing as a hang glider with a prone pilot who launches and lands on foot, the cart alone, and a powered parachute (the cart under a rectangular ram-air canopy, foot steering bars, caged propeller). An optional propeller cage on the trike. A seated or prone pilot (optional), one white strobe, wingtip LEDs. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.6.9) |
 | `skein` | **Skein** | A generic hot-air balloon of about 2,550 m³ (90,000 cubic feet; 19.8 m tall, 16.6 m across): sixteen gores of satin rip-stop nylon with vertical and horizontal load tapes, a crown with a parachute vent that drops open when pulled, two turning vents with flaps, a dark fire-resistant skirt, cables to a stainless double burner (coils, blast valves, gauges, flames and blue pilot lights) fed by hoses from four padded 20 US gallon propane cylinders, a woven basket on skids with toe holes, a suede padded rim, rope handles and an optional door, a pilot and up to three passengers (standing or seated). The envelope glows from inside when the burner fires. A small flight model with a sightseeing autopilot. Wears AvioWeave Fleet balloon liveries. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 70, 180, 420 and 1400 m. | Ready (0.7.0; look 0.9.1) |
-| `darner` | **Darner** | A generic small passenger blimp: an envelope 52 m long and 12.8 m across (about 4,050 m³ of helium) with nose battens and a mooring cone, four fins in a + with rudders and elevators, two five-blade ducted propellers on outriggers, a landing wheel, nav lights, beacons and strobes, and a gondola for a pilot, a copilot and six passengers with windows, a door that swings out and a folding step. You can walk around inside the gondola: first-person walking with box collision, the door, seats you can sit in, several people aboard and a ride-along view, all from the shared walk system. A small flight model with a cruise autopilot. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 110, 280, 650 and 1400 m. | Ready (0.8.0) |
+| `darner` | **Darner** | A generic light passenger blimp built as smooth lofted meshes with PBR materials: a streamlined envelope 52 m long and 12.8 m across (about 4,200 m³ of helium; coated fabric with seam lines) with nose battens and a mooring cone, load patches, suspension cables and ballonet valves, four airfoil fins in a + with hinged rudders and elevators, bracing wires and a tail bumper, two five-blade ducted propellers on outriggers that swivel for vectored thrust, a landing wheel, the ground crew's nose lines (optional), nav lights, beacons and strobes, and a lofted gondola for a pilot, a copilot and six passengers with a wraparound windscreen, side windows in rubber gaskets, skin panels, a door that swings out and a folding step. You can walk around inside the gondola: first-person walking with box collision, the door, seats you can sit in, several people aboard and a ride-along view, all from the shared walk system. A small flight model with a cruise autopilot. Wears AvioWeave Fleet blimp liveries. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 110, 280, 650 and 1400 m. | Ready (0.8.0; rebuilt 0.9.2) |
 | `doily` | **Doily** | **Made-up fun:** a pretend flying saucer for the bonus saucer courses, 11 m across: a lens hull with soft metallic panels and seams, a clear dome on a gasket, a spinning rim band with sixteen light pods that show six patterns (chase, pulse, all on, greeting, we come in peace, distress), a marquee of invented glyphs, three telescoping landing legs, a boarding ramp into a round cabin you can walk around in (a pilot at the glyph console and four guest seats), a tractor beam with drifting motes, anti-gravity trim, a cloak (and a cloak that fails), entry heat with a plasma trail and a weather-balloon disguise. A placeholder alien pilot, or your own character at `seatMount`. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 45, 120, 320 and 900 m. | Ready (0.9.0) |
 | `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
 
@@ -424,7 +424,7 @@ as round and soft as an envelope.
 
 ```js
 import { buildDarner, stepBlimpFlight, restBlimpFlight, cruise } from '@lewismoten/avioweave-hangar';
-const blimp = buildDarner({ registration: 'N47AW', passengers: 2 });   // the landing wheel on y = 0
+const blimp = buildDarner({ registration: 'N47AW', passengers: 2, noseLines: true });   // the landing wheel on y = 0
 scene.add(blimp.group);
 let sim = restBlimpFlight();                               // your own flight model, or this small one
 function frame(dt) {
@@ -440,15 +440,17 @@ function frame(dt) {
 | `rpm` | 0..1 or true/false | 0 | The two ducted propellers (0 stopped, 1 full power); they blur into a disc at speed. |
 | `rudder` | -1..1 | 0 | The rudders on the top and bottom fins (+ right), up to 25 degrees. |
 | `elevator` | -1..1 | 0 | The elevators on the side fins (+ trailing edge up: nose up), up to 25 degrees. |
+| `vector` | -30..90 degrees | 0 | The ducted propellers swivel on their outriggers (vectored thrust): 0 pushes forward, 90 blows straight down to lift the blimp with no airspeed, -30 pushes the nose down. The cruise autopilot swivels them 45 degrees for the takeoff and 20 for the end of a landing. |
 | `door` | 0..1 | 0 | The gondola door on the right, hinged at its front edge; it swings out 100 degrees and a step folds down. |
+| `noseLines` | true/false | true | The two nose lines the ground crew hold, hanging from the mooring cone (also the build option and `setNoseLines(on)`). |
 | `yaw` | degrees | 0 | The heading it is drawn at (your flight model owns this). |
 | `onGround` | true/false | true | Parked: the ground round the blimp is walkable and people can step out of the open door. |
 | `lights` | `{ nav, beacon, strobe, cabin }` | off | Red and green nav lights on the outer sides of the ducts and a white one on the tail; red beacons on top of the envelope and under the gondola; white strobes on the side fin tips; the cabin light. |
 | `blink`, `instant` | | | As for Needle. |
 
-**Flight model (state.js).** `stepBlimpFlight(sim, { rpm, elevator, rudder }, dt)` turns propeller power into
-airspeed (up to 15 m/s, about 30 knots; small blimps cruise at 25 to 35 knots), the elevators into a climb or descent
-(at most 4 m/s) and the rudders into a turn that is faster at speed. `cruise(sim, target)` climbs to `target` meters,
+**Flight model (state.js).** `stepBlimpFlight(sim, { rpm, elevator, rudder, vector }, dt)` turns propeller power into
+airspeed (up to 15 m/s, about 30 knots; small blimps cruise at 25 to 35 knots; swiveled props give part of it as lift
+instead, up to 2 m/s straight down), the elevators into a climb or descent (at most 4 m/s) and the rudders into a turn that is faster at speed. `cruise(sim, target)` climbs to `target` meters,
 holds it and flies a slow circle; with `target` 0 it descends at about 1 m/s, lands and stops the propellers.
 `blimpPhase(sim, target, wasAirborne)` names it (`ground`, `climbing`, `cruising`, `descending`, `landed`).
 
@@ -481,24 +483,42 @@ built.
 
 **In the demo:** **Walk inside** (or I) puts the camera at your eyes in the aisle; ↑ ↓ walk, ← → turn, Z X step
 sideways, drag to look round, E sits down in the nearest seat or stands up, D opens the door (on the ground you can
-walk out, down the step and back in), C changes the number of passengers. **Take off** with you seated is the ride-along
+walk out, down the step and back in), C changes the number of passengers, [ ] swivel the propellers (G hands them back
+to the autopilot) and H stows the nose lines. **Take off** with you seated is the ride-along
 view. **Show systems** draws the walk space in the gondola: green where feet can go, orange boxes you bump into.
 
 | Level | Triangles | Draw calls | What it has |
 | --- | --- | --- | --- |
-| `high` | 11,016 | 81 | The inside of the gondola and the people aboard, 40 x 56 envelope, nose battens, duct stators, five-blade propellers. |
-| `medium` | 4,866 | 44 | A dark cabin behind tinted glass, 24 x 30 envelope, still parts merged. From 110 m. |
-| `low` | 2,006 | 31 | Opaque tinted windows, 12 x 14 envelope, three-blade propellers, no battens. From 280 m. |
-| `far` | 1,534 | 28 | The low level clustered on 50 cm. From 650 m. |
+| `high` | 25,874 | 98 | The inside of the gondola and the people aboard, 48 x 64 envelope with seam and skin-panel maps, load patches, valves, nose battens, airfoil fins with hinges and bracing wires, duct stators, five-blade propellers, the full suspension. |
+| `medium` | 11,350 | 63 | A dark cabin behind tinted glass, 28 x 34 envelope, the main cables, still parts merged. From 110 m. |
+| `low` | 2,514 | 32 | Opaque tinted windows (no cut-outs), 14 x 16 envelope, three-blade propellers, no battens, patches or lines. From 280 m. |
+| `far` | 2,020 | 28 | The low level clustered on 50 cm. From 650 m. |
 | `dot` | 60 | 1 | Two six-sided drums and the gondola, in the blimp's colors. From 1,400 m. |
 
+**How it is built (0.9.2).** Every part is a smooth mesh: the envelope is a body of revolution (a superellipse nose,
+widest 40 % back, a long taper to the tail) in a coated fabric (a light clear coat and sheen, no metal) with 24 welded
+gore seams and the panel joins in a normal map; load patches and the scalloped curtain line on its underside take
+the suspension cables down to hard points on the gondola roof. The fins are lofted symmetric airfoils (NACA 00xx,
+about 3.5 % thick) split at the hinge line into the fixed fin and the rudder or elevator. The gondola is lofted from
+rounded-rectangle sections that taper into a rounded bow and stern; its wall is an outer and an inner skin 6 cm
+apart, joined round every window by a rubber gasket reveal, with the glass at mid-wall and a clear-coated painted
+skin with panel seams and rivet rows in a normal map. The ducted propellers sit on streamlined outriggers and swivel
+from -30 to 90 degrees. The size is that of the real light passenger blimp class of 130,000 to 150,000 cubic feet
+(about 50 m long, 12 to 14 m across, a pilot and six to eight passengers in a gondola of about 7 x 2.3 m); the
+numbers come from public descriptions of that class.
+
 **How it was checked (test/darner.test.mjs, test/walk.test.mjs, test/browser-darner.mjs).** The envelope's volume
-from its profile is 4,052 m³ with a length-to-width ratio of 4.1 (real blimps are about 4); the gondola has 2.0 m
-headroom and its roof sits 15 to 60 cm under the envelope along its whole length; the bottom fin is more than 1.5 m
-over the ground; the propeller tips are 8 cm inside the ducts and the open door clears the right duct. The rudders
-and elevators are checked to move their trailing edges the right way. Walls are at least 7 cm thick with a separate
-inside face, every window pane sits in its opening, every seat and the walk floor are inside the walls, and the walk
-door matches the door opening. The walk tests walk into walls, tables, doors and other people, sit in every seat,
+from its profile is 4,197 m³ with a length-to-width ratio of 4.1 (real blimps are about 4 to 4.5), widest 40 % back,
+with a blunt nose (56 % of the radius 5 % back) and no kinks in the profile; the mesh lies on the profile; the
+gondola (7.4 x 2.3 m) has 2.0 m headroom and its roof sits 15 to 60 cm under the envelope along its whole length;
+the bottom fin is more than 1.5 m over the ground and the tail bumper is the lowest point of the tail; the fins are at
+most 5 % thick; the propeller tips are 8 cm inside the ducts and, at every swivel angle (-30, 0, 45, 90 degrees), the
+thrust axis turns by that angle, the ducts stay off the gondola wall and the ground and the open door clears the
+right engine. The rudders and elevators are checked to move their trailing edges the right way. The lofted gondola
+wall is at least 5 cm thick at every station, every pane sits inside the wall in a window band, the cabin floor
+crosses no outer-skin triangle (0 of them), every seat and the walk floor are inside the inner skin, and the walk door
+matches the door opening. The Fleet blimp livery uv is checked side by side (U nose to tail, V top to bottom) and the
+gondola and fins inside their atlas rects; the nose lines end above the ground and stow. The walk tests walk into walls, tables, doors and other people, sit in every seat,
 leave by the door only when parked with it open, and round-trip walkers through JSON. In the browser: walking stops at
 the walls, the door lets you out and back in, the shell has no holes (no background pixels with the glass made
 opaque), sitting in a passenger seat rides along at 80 m, and nothing scrolls or covers the view. A darner is a
