@@ -5,6 +5,7 @@
 //   const plane = buildNeedle({ registration: 'NAVIO' });
 //   scene.add(plane.group);
 //   plane.update({ gear: { nose: 1, left: 1, right: 1 }, lights: { nav: true } }, dt);
+//   const trainer = buildSpindle({ registration: false });   // the high-wing, fixed-gear trainer (0.10.0)
 import { buildNeedle } from './models/needle/needle.js';
 import { MODES } from './models/needle/state.js';
 import { LIVERY_PATTERNS, WING_PATTERNS, LIVERY_PRESETS } from './models/needle/livery.js';
@@ -20,6 +21,8 @@ import { buildDarner } from './models/darner/darner.js';
 import { DARNER_PAINT } from './models/darner/paint.js';
 import { buildDoily } from './models/doily/doily.js';
 import { DOILY_PAINT } from './models/doily/paint.js';
+import { buildSpindle } from './models/spindle/spindle.js';
+import { SPINDLE_PAINT } from './models/spindle/paint.js';
 
 import { LIVERY_SURFACES, LIVERY_ASSETS } from './common/livery-design.js';
 export { LIVERY_SURFACES, LIVERY_ASSETS, ATLAS as LIVERY_ATLAS, ATLASES as LIVERY_ATLASES, atlasFor, atlasUV, sourceUV, designFromJson, loadLiveryDesign, loadLiveryAtlas, bodyIdRect, liveryPaint, addLiveryShader, liveryUniforms, setLiveryUniforms } from './common/livery-design.js';
@@ -29,7 +32,7 @@ export {
   invertMatrix, applyMatrix, isIdentity, recordVersion, recordTypes, recordBase, paletteColors, hasColorful, resolveSurface, designFromRecord,
   thumbnailUrl, filterCatalog, findDesign, catalogRecords, liveriesBase, loadLiveryCatalog, normSelection, noLiveryApi,
 } from './common/livery-catalog.js';
-export const VERSION = '0.9.4';
+export const VERSION = '0.10.0';
 export { SCHEME_FORMAT, SCHEME_VERSION, SchemeError, parseColorText, colorHex, schemeOf, schemeToString, schemeToJson, parseScheme, applyScheme, schemeToParam, schemeFromUrl } from './common/scheme.js';
 export { findPreset } from './common/paint.js';
 
@@ -56,6 +59,15 @@ export const MODELS = {
     description: 'A generic low-wing single-engine trainer with retractable tricycle landing gear.',
     paint: NEEDLE_PAINT,
     build: buildNeedle,
+  },
+  spindle: {
+    name: 'Spindle',
+    kind: 'airplane',
+    aircraftType: 'airplane',   // (0.10.0) an airplane, but AvioWeave Liveries' airplane designs fit Needle's UV islands only (yet)
+    modes: MODES,
+    description: 'A generic four-seat high-wing trainer: a strut-braced wing over the cabin, fixed tricycle landing gear with wheel fairings, a cabin door on each side, flaps, ailerons, elevator with a trim tab, rudder and a steerable nose wheel.',
+    paint: SPINDLE_PAINT,
+    build: buildSpindle,
   },
   whorl: {
     name: 'Whorl',
@@ -133,7 +145,7 @@ export function buildModel(id, options) {
   return m.build(options);
 }
 
-export { buildNeedle, buildWhorl, buildBobbin, buildTatting, buildSkein, buildDarner, buildDoily };
+export { buildNeedle, buildSpindle, buildWhorl, buildBobbin, buildTatting, buildSkein, buildDarner, buildDoily };
 /** The name the device demos used before the hangar existed; same function as buildNeedle. */
 export const buildRetractablePlane = buildNeedle;
 
@@ -186,3 +198,10 @@ export { buildCow, COW } from './models/doily/cow.js';
 export { CROP_PATTERNS, CROP_PATTERN_IDS, cropAt, cropReveal, cropArea, cropNight, cropPixels, buildCropCircle } from './models/doily/crop.js';
 export { blurryPhoto, blurPixels, PHOTO_DEFAULTS } from './models/doily/photo.js';
 export { ALIEN as SAUCER_ALIEN_COLORS } from './models/doily/build.js';
+// Spindle, the high-wing fixed-gear trainer (0.10.0): its paint, shape numbers, mass and balance, light coverage
+export { SPINDLE_PAINT, SPINDLE_PRESETS, SPINDLE_PATTERNS, TRIM_PATTERNS as SPINDLE_TRIM_PATTERNS, trimColors as spindleTrimColors } from './models/spindle/paint.js';
+export { SPINDLE_LOD_DISTANCES } from './models/spindle/spindle.js';
+export { WING as SPINDLE_WING, STAB as SPINDLE_STAB, FIN as SPINDLE_FIN, GEAR as SPINDLE_GEAR, PROP as SPINDLE_PROP, LIGHTS as SPINDLE_LIGHTS, SEATS as SPINDLE_SEATS, NOSE_END as SPINDLE_NOSE_END, EYE as SPINDLE_EYE, dimensions as spindleDimensions, wingArea as spindleWingArea, mac as spindleMac } from './models/spindle/shape.js';
+export { cg as spindleCg, balanceReport as spindleBalance, armIn as spindleArmIn, components as spindleComponents } from './models/spindle/balance.js';
+export { LIGHT_COVERAGE as SPINDLE_LIGHT_COVERAGE, lightVisibility as spindleLightVisibility } from './models/spindle/visibility.js';
+export { propBlend as spindlePropBlend, PROP_RPM as SPINDLE_PROP_RPM } from './models/spindle/prop.js';

@@ -1,4 +1,4 @@
-# Spindle: plan (not built yet)
+# Spindle: plan (built in 0.10.0; kept as the record of what was planned)
 
 Spindle (working name) is the hangar's planned second model: a generic high-wing single-engine trainer with fixed
 tricycle landing gear. This page lists what it needs so it can be built in one go.

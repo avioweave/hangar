@@ -21,13 +21,13 @@ dependency: you bring your own copy).
 | Id | Name (working name) | What it is | Status |
 | --- | --- | --- | --- |
 | `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a one-piece bubble canopy that slides back over a two-seat side-by-side cockpit, wheel fairings, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, a nose bowl that curves into an ogive spinner with two air intakes set into it, wheel wells with doors, a sculpted two-blade propeller, every outside light, a lit cabin with seats, pitot heat, inflating de-ice boots and propeller heat. Realistic and Show systems looks. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 25, 70, 200 and 800 m. | Ready (0.6.1) |
+| `spindle` | **Spindle** | A generic four-seat high-wing trainer: a wing over the cabin (NACA 2412, 11.0 m span, about 16.2 m²) braced by a streamlined lift strut and a jury strut each side, fixed tricycle landing gear (spring-steel main legs, a steerable nose wheel on an oleo, wheel fairings), a cabin door on each side hinged at its front edge with a window in it, windshield and rear windows cut flush from one lofted skin, slotted flaps, ailerons, elevator with a trim tab, rudder, a two-blade propeller that blurs into a disc, real lens units for every outside light (nav, strobes, beacon, tail, landing and taxi in the left wing), seats and a lit panel inside, and seat anchors for your own characters. Wears the same body patterns and color sets as Needle. Realistic and Show systems looks. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 25, 70, 200 and 800 m. | Ready (0.10.0) |
 | `whorl` | **Whorl** | A generic light single-engine helicopter: a three-blade main rotor and a two-blade tail rotor that turn at the rate you ask (`rotor`), blades that droop at rest and cone up at speed, a disc you tilt with the cyclic, skids, a cabin with hinged pilot doors and sliding cabin doors, seats and a panel inside, nav lights, two beacons, strobes, a landing light and a steerable searchlight that lights a spot on the ground. Rescue, medical, police, news and Charcoal & Gold paint schemes (generic). Realistic and Show systems looks. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 25, 70, 200 and 800 m. | Ready (0.4.0) |
 | `bobbin` | **Bobbin** | A generic paraglider: an arched ram-air canopy with 48 cells (puffed between the ribs, open cell mouths at the front), suspension lines cascading in A, B, C and D rows down to four risers, brake lines to the pilot's hands, a speed bar, a pilot seated in a harness (a pod harness in free flight) and an optional paramotor: back-mounted engine, fuel tank, two-blade propeller and a round cage with a net. Brakes bend the trailing edge and bank the glider; the speed bar shortens the front risers. Canopy patterns: alternating cells, colored tips, sunburst, chevrons and more. Realistic and Show systems looks. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.5.0) |
 | `tatting` | **Tatting** | A generic weight-shift ultralight: a one-seat three-wheel trike (foot-steered nose wheel, mast, front strut, seat, tank, a two-cylinder pusher engine with a 1.64 m propeller) hung under a stiff triangular flexwing (9.6 m span, 15.6 m², 127-degree nose) flown with a control bar. Three more variants: the same wing as a hang glider with a prone pilot who launches and lands on foot, the cart alone, and a powered parachute (the cart under a rectangular ram-air canopy, foot steering bars, caged propeller). An optional propeller cage on the trike. A seated or prone pilot (optional), one white strobe, wingtip LEDs. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.6.9) |
 | `skein` | **Skein** | A generic hot-air balloon of about 2,550 m³ (90,000 cubic feet; 19.8 m tall, 16.6 m across): sixteen gores of satin rip-stop nylon with vertical and horizontal load tapes, a crown with a parachute vent that drops open when pulled, two turning vents with flaps, a dark fire-resistant skirt, cables to a stainless double burner (coils, blast valves, gauges, flames and blue pilot lights) fed by hoses from four padded 20 US gallon propane cylinders, a woven basket on skids with toe holes, a suede padded rim, rope handles and an optional door, a pilot and up to three passengers (standing or seated). The envelope glows from inside when the burner fires. A small flight model with a sightseeing autopilot. Wears AvioWeave Fleet balloon liveries. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 70, 180, 420 and 1400 m. | Ready (0.7.0; look 0.9.1) |
 | `darner` | **Darner** | A generic light passenger blimp built as smooth lofted meshes with PBR materials: a streamlined envelope 52 m long and 12.8 m across (about 4,200 m³ of helium; coated fabric with seam lines) with nose battens and a mooring cone, load patches, suspension cables and ballonet valves, four airfoil fins in a + with hinged rudders and elevators, bracing wires and a tail bumper, two five-blade ducted propellers on outriggers that swivel for vectored thrust, a landing wheel, the ground crew's nose lines (optional), nav lights, beacons and strobes, and a lofted gondola for a pilot, a copilot and six passengers with a wraparound windscreen, side windows in rubber gaskets, skin panels, a door that swings out and a folding step. You can walk around inside the gondola: first-person walking with box collision, the door, seats you can sit in, several people aboard and a ride-along view, all from the shared walk system. A small flight model with a cruise autopilot. Wears AvioWeave Fleet blimp liveries. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 110, 280, 650 and 1400 m. | Ready (0.8.0; rebuilt 0.9.2) |
 | `doily` | **Doily** | **Made-up fun:** a pretend flying saucer for the bonus saucer courses, 11 m across: a lens hull with soft metallic panels and seams, a clear dome on a gasket, a spinning rim band with sixteen light pods that show six patterns (chase, pulse, all on, greeting, we come in peace, distress), a marquee of invented glyphs, three telescoping landing legs, a boarding ramp into a round cabin you can walk around in (four guest seats, and the pilot up on a flight deck in the dome at the glyph console, head and antennae showing through the glass), a tractor beam with drifting motes, anti-gravity trim, a cloak (and a cloak that fails), entry heat with a plasma trail and a weather-balloon disguise. A placeholder alien pilot, or your own character at `seatMount` (the demo can seat the rigged Saucer Academy alien from AvioWeave People). Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 45, 120, 320 and 900 m. | Ready (0.9.0) |
-| `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
 
 ### Model pictures
 
@@ -35,6 +35,7 @@ Each picture is drawn from the real model in the demo (default paint, Realistic 
 click one to open it in the demo.
 
 [![Needle](docs/models/needle.png)](https://lewismoten.github.io/avioweave-hangar/)
+[![Spindle](docs/models/spindle.png)](https://lewismoten.github.io/avioweave-hangar/#spindle)
 [![Whorl](docs/models/whorl.png)](https://lewismoten.github.io/avioweave-hangar/#whorl)
 [![Bobbin](docs/models/bobbin.png)](https://lewismoten.github.io/avioweave-hangar/#bobbin)
 [![Tatting](docs/models/tatting.png)](https://lewismoten.github.io/avioweave-hangar/#tatting)
@@ -54,7 +55,6 @@ Not built yet; all working names and generic designs. Each name comes from sewin
 - **Pincushion**: a target-practice drone. The cushion you stick pins into.
 - **Twine**: a two-wing (biplane) trainer of the kind flown in the 1940s. Twine is two strands twisted together.
 - **Silk**: a sailplane (a glider with long, thin wings and no engine). Silk is the lightest, smoothest thread.
-- **Spindle** (low priority): a high-wing trainer with fixed gear (see the table above).
 
 Every model goes into the same `MODELS` registry (`{ name, kind, description, modes, paint, build }`, where `kind` is
 `'airplane'`, `'helicopter'`, `'glider'` and so on) and takes the same paint (`{ registration, pattern, second,
@@ -65,6 +65,45 @@ no gear), so a game can drive any of them with the same code.
 
 The models are original designs built from code. They are not copies of any real aircraft and carry no maker's
 names, logos or paint schemes.
+
+## Spindle, the high-wing trainer
+
+Spindle is a generic four-seat, single-engine, high-wing trainer with fixed tricycle gear: the most common kind of
+airplane people learn to fly in. Needle is its low-wing, retractable-gear counterpart, so the two together show the
+classic differences: high wing vs low wing, lift struts vs a cantilever wing, fixed vs retractable gear, cabin doors
+vs a sliding canopy. Open it in the demo with `#spindle`.
+
+```js
+import { buildSpindle } from '@lewismoten/avioweave-hangar';
+const trainer = buildSpindle({ registration: false });   // false / null / '' = no tail number (default: NAVIO, like Needle)
+scene.add(trainer.group);
+trainer.update({ controls: { aileron: 0.5 }, flaps: 1, trim: 0.3, doors: { left: 1 }, rpm: 2300, lights: { nav: true, beacon: true } }, dt);
+```
+
+- **State**: the same `update(state, dt)` as Needle (`controls`, `flaps`, `trim`, `rpm`, `lights`, `blink`); `doors` is
+  a number or `{ left, right }` for the two cabin doors. `gear` and `cowlOpen` are accepted and ignored (fixed gear, no
+  cowl flaps). The nose wheel steers with the rudder. `view` reports `doors`, `flapDeg`, `tabDeg`, `surfaceDeg`,
+  `steerDeg`, `propDisc`, `lit` and `lightSeen`.
+- **Sizes** (`spindleDimensions()`, from the shape constants): span 11.0 m, length 8.23 m, height 2.74 m, wheelbase
+  1.65 m, main-wheel track 2.55 m, propeller 1.9 m with 0.35 m of ground clearance; wing area 16.2 m².
+- **Mass and balance** (`spindleBalance()`, generic estimates, not any real airplane's data): about 690 to 1,045 kg;
+  the center of gravity sits 37 to 46 inches aft of the firewall (20 to 36 % of the mean aerodynamic chord) from one
+  occupant with minimum fuel to four with full tanks, 6 to 8 inches ahead of the main wheels. The high wing puts the
+  center of gravity high (about 1.7 m), so the tip-back angle is 10 to 19 degrees.
+- **Seats**: `seatMount` (the pilot's, left front) and `seatMounts` `{ pilot, copilot, rearLeft, rearRight }`: origin at
+  the hip point on the cushion, +y up the reclined back, -z forward. Spindle draws no pilot; pass your own character as
+  `pilot: <Object3D>` (or `setPilot(obj)`) and it is seated at `seatMount`.
+- **Paint**: the shared side patterns on the body (Needle's 1024 x 256 layout) and a second pattern for the wings and
+  tail (`classic`, `tips`, `plain`); schemes AvioWeave, classic red and navy, trainer blue and gold, plain white and
+  Charcoal & Gold. AvioWeave Liveries' airplane designs are laid out on Needle's UV islands, so Spindle does not wear
+  them yet (`setDesign` says so).
+- **Demo keys**: Space engine, D cabin doors, F / Shift+F flaps, arrows ailerons and elevator, Z X rudder and nose
+  wheel, [ ] T trim, 1-6 lights, Shift+1-6 views (nose, tail, wing, cabin, quarter, top).
+- **Where it came from**: ported from the same author's county simulator (`web/js/models/plane-v2.js`, `kit.js` and
+  `prop-disc.js` at county-sim commit 7f18db6, MIT). The hangar version adds PBR materials, the shared paint and
+  surface-detail layers, named parts, the trim tab, lens-unit lights with real coverage, the five-stage LOD and seat
+  anchors. Its proportions follow the published size class of four-seat high-wing trainers; no maker's name, logo,
+  paint scheme or documents were used.
 
 ## Whorl, the helicopter
 
@@ -1298,6 +1337,7 @@ NODE_PATH=/path/to/node_modules node test/browser-liveries.mjs [liveries folder]
 NODE_PATH=/path/to/node_modules node test/browser-needle.mjs http://127.0.0.1:8080/ shots/    # Needle 0.6.1 review checks
 NODE_PATH=/path/to/node_modules node test/browser-darner.mjs http://127.0.0.1:18761/ shots/   # Darner: walking inside, the door, riding along
 NODE_PATH=/path/to/node_modules node test/browser-doily.mjs http://127.0.0.1:18761/ shots/    # Doily: every state field, cloak, beam and cow, walking inside
+NODE_PATH=/path/to/node_modules node test/browser-spindle.mjs http://127.0.0.1:18761/ shots/  # Spindle: doors, flaps, trim, engine, lights, LOD stages, fit at 1280 x 700
 NODE_PATH=/path/to/node_modules node scripts/model-images.mjs http://127.0.0.1:18761/        # the README's model pictures (docs/models)
 NODE_PATH=/path/to/node_modules node test/browser-needle-081.mjs http://127.0.0.1:18761/ shots/   # Needle exhaust stain and stacks (real GPU: Vulkan)
 NODE_PATH=/path/to/node_modules node test/browser-whorl-082.mjs http://127.0.0.1:18761/ shots/    # Whorl surface detail (real GPU: Vulkan)
@@ -1350,6 +1390,8 @@ runs in node with three.js (`npm install` brings it in as a development dependen
 - The Academy alien pilot in the demo: [AvioWeave People](https://github.com/lewismoten/avioweave-people) 0.1.0 (MIT
   License, Lewis Moten), the Saucer Academy alien, a pinned copy of its module, medium and low GLBs, LICENSE and
   ASSETS.md in `demo/vendor/avioweave-people@0.1.0/` (see VERSION.md there). The library itself never imports it.
+- Spindle's geometry: ported from the county simulator's `plane-v2.js` / `kit.js` / `prop-disc.js` (county-sim
+  7f18db6, MIT License, Lewis Moten), the same author's original code.
 - Wing and tail sections use the published NACA four-digit airfoil equations (thickness and camber formulas from US
   government research reports, public domain).
 - Anticollision light flash rates: 14 CFR 25.1401(c) and the pre-2017 14 CFR 23.1401(c) ("an effective flash

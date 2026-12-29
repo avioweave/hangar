@@ -10,6 +10,7 @@ export const LOD_CHOICES = ['auto', 'high', 'medium', 'low', 'far', 'dot'];
 // camera views on Shift+1 .. Shift+6 (the page knows where each one looks)
 export const VIEWS_BY_MODEL = {
   needle: ['nose', 'tail', 'wing', 'cabin', 'quarter', 'top'],
+  spindle: ['nose', 'tail', 'wing', 'cabin', 'quarter', 'top'],
   whorl: ['nose', 'tail', 'rotor', 'cabin', 'quarter', 'top'],
   bobbin: ['pilot', 'lines', 'canopy', 'motor', 'quarter', 'top'],
   tatting: ['pilot', 'cart', 'wing', 'engine', 'quarter', 'top'],
@@ -74,6 +75,24 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['h'], action: 'propHeat' },
     { keys: ['j'], action: 'jacks' },
     ...COMMON('needle'),
+  ],
+  // Spindle (0.10.0): the high-wing trainer: fixed gear (no G), cabin doors (D), no cowl flaps or ice protection
+  spindle: [
+    { keys: [' '], action: 'engine' },
+    { keys: ['d'], action: 'doors' },
+    { keys: ['f'], action: 'flaps' },
+    { keys: ['arrowleft', 'arrowright'], shift: false, action: 'aileron', hold: true },
+    { keys: ['arrowup', 'arrowdown'], shift: false, action: 'elevator', hold: true },
+    { keys: ['z', 'x'], action: 'rudder', hold: true },
+    { keys: ['[', ']', '{', '}'], action: 'trim' },
+    { keys: ['t'], action: 'trimCenter' },
+    { keys: ['1'], shift: false, action: 'light:nav' },
+    { keys: ['2', 'b'], shift: false, action: 'light:beacon' },
+    { keys: ['3'], shift: false, action: 'light:strobe' },
+    { keys: ['4'], shift: false, action: 'light:taxi' },
+    { keys: ['5'], shift: false, action: 'light:landing' },
+    { keys: ['6'], shift: false, action: 'light:panel' },
+    ...COMMON('spindle'),
   ],
   whorl: [
     { keys: [' '], action: 'engine' },
@@ -195,6 +214,7 @@ const LOOK = { id: 'look', title: 'Look', open: true, rows: [['M', 'Look', 'mode
 // what Show systems does on each model (the Look group's hint)
 export const LOOK_HINTS = {
   needle: LOOK.hint,
+  spindle: 'Show systems: the control surfaces and trim tab move farther so you can see them.',
   whorl: 'Show systems: the rotor disc tilts twice as far and the searchlight shows its aim. Light helicopters have no rotor de-ice, so nothing glows.',
   bobbin: 'Show systems: each line group gets its own color so you can follow it from the canopy to the risers.',
   tatting: 'Show systems: the wing moves 1.5 times further on the control bar and the propeller\'s arc is ringed.',
@@ -219,6 +239,14 @@ export const LEGEND_GROUPS = {
       ['H', 'Prop heat', 'propHeat', 'heats the propeller blades'],
       ['9', 'De-ice boots', 'deIce', 'inflates rubber boots on wings and tail'],
     ] },
+    { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Nav lights', 'light:nav'], ['3', 'Strobes', 'light:strobe'], ['2 B', 'Beacon', 'light:beacon'], ['5', 'Landing light', 'light:landing'], ['4', 'Taxi light', 'light:taxi'], ['6', 'Panel light', 'light:panel']] },
+  ],
+  spindle: [
+    { ...LOOK, hint: 'Show systems: the control surfaces and trim tab move farther so you can see them.' },
+    { id: 'paint', title: 'Paint', open: false, rows: [['P', 'Body paint', 'pattern'], ['W', 'Wings and tail', 'wingPattern'], ['K L', 'Colors', 'palette'], ['Y', 'Scheme', 'preset'], ['R', 'Tail number', 'registration']] },
+    { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
+    { id: 'engine', title: 'Engine and doors', open: true, rows: [['Space', 'Engine', 'engine'], ['D', 'Cabin doors', 'doors']] },
+    { id: 'controls', title: 'Flight controls', open: true, rows: [['← →', 'Ailerons', 'aileron'], ['↑ ↓', 'Elevator', 'elevator'], ['Z X', 'Rudder, nose wheel', 'rudder'], ['F ⇧F', 'Flaps', 'flaps'], ['[ ] T', 'Trim', 'trim']] },
     { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Nav lights', 'light:nav'], ['3', 'Strobes', 'light:strobe'], ['2 B', 'Beacon', 'light:beacon'], ['5', 'Landing light', 'light:landing'], ['4', 'Taxi light', 'light:taxi'], ['6', 'Panel light', 'light:panel']] },
   ],
   whorl: [
@@ -298,6 +326,7 @@ export function initialState(model = 'needle') {
   if (model === 'skein') return { ...common, ground: true, pilot: true, pilotLight: true, crew: 2, pose: 'standing', basketDoor: false, lights: { strobe: false, panel: false } };
   if (model === 'darner') return { ...common, engine: false, ground: true, auto: false, walk: false, door: false, crew: 2, pilot: true, vector: null, noseLines: true, lights: { nav: true, beacon: true, strobe: false, cabin: false } };
   if (model === 'tatting') return { ...common, engine: false, variant: 0, ground: true, pilot: true, lights: { nav: false, strobe: true } };   // parked on its wheels
+  if (model === 'spindle') return { ...common, engine: false, doors: false, flapNotch: 0, trim: 0, lights: { nav: true, beacon: true, strobe: false, taxi: false, landing: false, panel: false } };
   if (model === 'doily') return { ...common, hover: false, legs: true, ramp: false, beam: false, cow: false, crop: 0, trim: 0, ringSpin: true, lightPattern: 0, glyphPhrase: 0, cloak: false, cloakFailure: false, entry: false, disguise: false, walk: false, pilot: true, crew: 0, lights: {} };
   return {
     ...common, engine: false, gearDown: true, doors: false, cowl: false, flapNotch: 0, trim: 0,

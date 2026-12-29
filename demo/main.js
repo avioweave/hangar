@@ -1,7 +1,7 @@
 // main.js - the AvioWeave Hangar demo: one model in a hangar, picked from the Model list and driven only by the
 // the keyboard (keys.js), with a Sim / Demo mode switch, an indicator bar, paint pickers, a livery picker (liveries.js:
 // designs loaded live from the AvioWeave Liveries site) and a level-of-detail panel beside the view. Not wired to any
-// hardware. #whorl, #bobbin, #tatting, #skein, #darner or #doily in the address opens that model. Darner (0.8.0) has a walk
+// hardware. #spindle, #whorl, #bobbin, #tatting, #skein, #darner or #doily in the address opens that model. Darner (0.8.0) has a walk
 // mode: I (or Walk inside) puts the camera at a walker's eyes in the gondola; the arrows walk, E sits, D opens the door.
 // Test hooks: window.demo = { plane, model, setModel(id), state, render(dt), stop(), start(), camera, orbit, target,
 // setDistance(m), setView(name), stats() }.
@@ -159,6 +159,14 @@ const VIEW_SPOTS = {
     quarter: { target: [0, 0.9, 0], az: -2.35, el: 0.3, dist: 15 },          // the whole airplane, front left
     top: { target: [0, 1.0, 0.2], az: 0.0001, el: 1.45, dist: 17 },          // from above, nose up the screen
   },
+  spindle: {
+    nose: { target: [0, 1.25, -3.4], az: -2.5, el: 0.1, dist: 3.2 },        // spinner, cowl inlets, nose wheel
+    tail: { target: [-0.6, 1.9, 3.7], az: -0.6, el: 0.45, dist: 3.8 },      // elevator and its trim tab, rudder, from behind
+    wing: { target: [-2.8, 2.0, -1.2], az: -1.0, el: 0.35, dist: 6.5 },     // left wing and its strut, flaps, aileron
+    cabin: { target: [-0.3, 1.6, -1.6], az: -1.75, el: 0.12, dist: 3.4 },   // the left door and the cabin through it
+    quarter: { target: [0, 1.2, 0], az: -2.35, el: 0.28, dist: 15 },          // the whole airplane, front left
+    top: { target: [0, 1.4, 0.2], az: 0.0001, el: 1.45, dist: 17 },
+  },
   whorl: {
     nose: { target: [0.2, 0.9, -1.9], az: -2.6, el: 0.12, dist: 4.2 },       // windscreen, chin windows, searchlight
     tail: { target: [-0.2, 1.7, 5.6], az: -1.05, el: 0.2, dist: 4.0 },       // tail rotor, fin, stabilizer
@@ -276,7 +284,7 @@ const WALKER_ID = 'you', WALK_FOV = 60, ORBIT_FOV = 35;
 const CRUISE = 60;
 sim = newSim();
 function simulate(dt) {
-  if (modelId === 'needle') {
+  if (modelId === 'needle' || modelId === 'spindle') {
     sim.gear = approach(sim.gear, state.gearDown ? 1 : 0, dt / 3);   // about 3 seconds from up to down
     if (state.engine) { sim.crank += dt; sim.rpm = sim.crank < 1.2 ? 140 : approach(Math.max(sim.rpm, 600), 2300, 1500 * dt); }
     else { sim.crank = 0; sim.rpm = approach(sim.rpm, 0, 900 * dt); }
@@ -328,6 +336,10 @@ function planeState() {
     return { rotor: sim.rotor, lights: { ...state.lights }, blink: true, avionics: state.avionics, avionicsBus1: state.avionicsBus1, avionicsBus2: state.avionicsBus2, cabinBright, controls: controlsFrom(state.held),
       doors: state.doors ? 1 : 0, pilotDoors: state.pilotDoors ? 1 : 0, searchlight: { pan: state.aimPan, tilt: state.aimTilt } };
   }
+  if (modelId === 'spindle') {
+    return { rpm: sim.rpm, lights: { ...state.lights }, blink: true, cabinBright, controls: controlsFrom(state.held), flaps: state.flapNotch / FLAP_NOTCHES, trim: state.trim,
+      doors: state.doors ? 1 : 0 };   // D opens both cabin doors
+  }
   if (modelId === 'skein') {
     return { ...sim.input, pilotLight: state.pilotLight, crew: state.crew, pose: state.pose, yaw: sim.flight.yaw, lights: { ...state.lights }, blink: true };
   }
@@ -357,7 +369,7 @@ function planeState() {
 }
 
 // ---- visual mode: sim (realistic only) or demo (visuals that explain)
-const MODE_NOTES = { sim: { needle: 'what the real airplane shows', whorl: 'what the real one shows', bobbin: 'what the real one shows', tatting: 'what the real one shows', skein: 'what the real one shows', darner: 'what the real one shows', doily: 'made-up fun' }, demo: 'extra visuals that explain' };
+const MODE_NOTES = { sim: { needle: 'what the real airplane shows', spindle: 'what the real airplane shows', whorl: 'what the real one shows', bobbin: 'what the real one shows', tatting: 'what the real one shows', skein: 'what the real one shows', darner: 'what the real one shows', doily: 'made-up fun' }, demo: 'extra visuals that explain' };
 let surfaceDetail = new URLSearchParams(location.search).get('detail') !== 'off';   // ?detail=off starts with it off
 function applyMode() {
   for (const p of planes()) { p.setMode(state.mode); p.setSurfaceDetail?.(surfaceDetail); }
@@ -716,7 +728,7 @@ function statusOf(a) {
   switch (a) {
     case 'engine': return [sim.rpm > 0 ? `${Math.round(sim.rpm)} rpm` : 'off', state.engine];
     case 'gear': return [sim.gear === 1 ? 'down' : sim.gear === 0 ? 'up' : 'moving', sim.gear === 1];
-    case 'doors': { const c = v.canopy; return [c > 0.98 ? 'open' : c < 0.02 ? 'shut' : 'sliding', c > 0.02]; }
+    case 'doors': { const c = modelId === 'spindle' ? v.doors.left : v.canopy; return [c > 0.98 ? 'open' : c < 0.02 ? 'shut' : modelId === 'spindle' ? 'swinging' : 'sliding', c > 0.02]; }
     case 'cowl': return [state.cowl ? 'open' : 'shut', state.cowl];
     case 'flaps': return [`${state.flapNotch * 10}°`, state.flapNotch > 0];
     case 'trim': return [state.trim === 0 ? '0' : (state.trim > 0 ? '+' : '') + state.trim.toFixed(1), state.trim !== 0];
@@ -726,7 +738,7 @@ function statusOf(a) {
   }
 }
 // the indicator bar: Needle's elevator trim, Whorl's searchlight turn, Bobbin's brakes (left - right)
-const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers. The trim tab moves opposite the elevator; that is how it pushes the elevator.'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'], bobbin: ['L BRAKE', 'R BRAKE', 'Brakes: left and right arrows'], skein: ['TURN L', 'TURN R', 'Turning vents: ← → open one side\'s vent and the balloon turns slowly'], darner: ['RUDDER L', 'RUDDER R', 'Rudders: ← → (walking inside, the arrows walk instead)'], doily: ['SINK', 'FLOAT', 'Anti-gravity trim: [ sinks it, ] floats it higher while hovering, T centers'], tatting: ['ROLL L', 'ROLL R', 'Control bar: ← → roll (the bar moves the other way: the pilot shifts his weight), ↑ push out to climb, ↓ pull in to dive'] };
+const BAR = { needle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers. The trim tab moves opposite the elevator; that is how it pushes the elevator.'], spindle: ['NOSE DN', 'NOSE UP', 'Elevator trim: [ nose down, ] nose up, T centers. The trim tab moves opposite the elevator; that is how it pushes the elevator.'], whorl: ['LIGHT L', 'LIGHT R', 'Searchlight: [ turns it left, ] right, T centers'], bobbin: ['L BRAKE', 'R BRAKE', 'Brakes: left and right arrows'], skein: ['TURN L', 'TURN R', 'Turning vents: ← → open one side\'s vent and the balloon turns slowly'], darner: ['RUDDER L', 'RUDDER R', 'Rudders: ← → (walking inside, the arrows walk instead)'], doily: ['SINK', 'FLOAT', 'Anti-gravity trim: [ sinks it, ] floats it higher while hovering, T centers'], tatting: ['ROLL L', 'ROLL R', 'Control bar: ← → roll (the bar moves the other way: the pilot shifts his weight), ↑ push out to climb, ↓ pull in to dive'] };
 function barValue() {
   if (modelId === 'whorl') return plane.view.searchlight.pan;
   if (modelId === 'bobbin') { const b = plane.view.brakes; return b.right - b.left; }

@@ -176,19 +176,19 @@ test('gallery selection message: palette names, custom colors, registration, jun
 
 test('models: Needle wears airplane liveries; Whorl and Bobbin have none yet', () => {
   assert.equal(liveryTypeOf('needle'), 'airplane');
-  assert.equal(liveryTypeOf('whorl'), null); assert.equal(liveryTypeOf('bobbin'), null);
+  assert.equal(liveryTypeOf('whorl'), null); assert.equal(liveryTypeOf('bobbin'), null); assert.equal(liveryTypeOf('spindle'), null);
   assert.equal(modelForLiveryType('airplane'), 'needle'); assert.equal(modelForLiveryType('helicopter'), null); assert.equal(modelForLiveryType('balloon'), 'skein');
   assert.deepEqual(MODELS.needle.paint.livery.versions, [1, 2]);
-  assert.deepEqual(Object.fromEntries(Object.entries(MODELS).map(([id, m]) => [id, m.aircraftType])), { needle: 'airplane', whorl: 'helicopter', bobbin: 'paraglider', tatting: null, skein: 'balloon', darner: 'blimp', doily: null });   // (0.6.9: no weight-shift type; 0.7.0 Skein wears balloon designs)
+  assert.deepEqual(Object.fromEntries(Object.entries(MODELS).map(([id, m]) => [id, m.aircraftType])), { needle: 'airplane', spindle: 'airplane', whorl: 'helicopter', bobbin: 'paraglider', tatting: null, skein: 'balloon', darner: 'blimp', doily: null });   // (0.10.0 Spindle is an airplane but wears none yet; 0.6.9: no weight-shift type; 0.7.0 Skein wears balloon designs)
 });
 
 test('stable entry: every model has the livery methods; Whorl and Bobbin refuse a design clearly, accept null', async () => {
   const d = designFromRecord(c09, CATALOG_URL);
-  for (const id of ['whorl', 'bobbin']) {
+  for (const id of ['whorl', 'bobbin', 'spindle']) {
     const m = MODELS[id].build({});
     assert.equal(m.wearsLiveries, false); assert.equal(m.liveryType, MODELS[id].aircraftType);
     assert.equal(m.setDesign(null), null);
-    assert.throws(() => m.setDesign(d, {}), /doesn't wear (helicopter|paraglider) liveries yet/);
+    assert.throws(() => m.setDesign(d, {}), /doesn't wear (helicopter|paraglider|airplane) liveries yet/);
     await assert.rejects(m.applyDesign(d), /liveries yet/);
     assert.equal(m.setDesignColors({ primary: 0 }), null);
   }
