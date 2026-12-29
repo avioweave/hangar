@@ -88,7 +88,7 @@ test('bad scheme text is refused with a short reason', () => {
 test('share link: ?scheme= round-trips, and reads alongside other parameters and a hash', () => {
   const s = parseScheme(CG_TEXT), p = schemeToParam(s);
   assert.doesNotMatch(p, /[ #&?]/);
-  assert.deepEqual(schemeFromUrl(`https://lewismoten.github.io/avioweave-hangar/?model=whorl&scheme=${p}#whorl`), s);
+  assert.deepEqual(schemeFromUrl(`https://avioweave.github.io/hangar/?model=whorl&scheme=${p}#whorl`), s);
   assert.equal(schemeToString(schemeFromUrl(`?scheme=${p}`)), CG_TEXT);
   assert.equal(schemeFromUrl('https://x/?model=whorl'), null);
 });

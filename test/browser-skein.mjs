@@ -9,7 +9,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 const url = process.argv[2] || 'http://127.0.0.1:18790/avioweave-hangar/';
 const out = process.argv[3] || 'test-shots/skein';
-const catalog = process.argv[4] || new URL('../avioweave-liveries/dist/catalog.json', url).href;
+const catalog = process.argv[4] || new URL('../liveries/dist/catalog.json', url).href;
 mkdirSync(out, { recursive: true });
 let pass = 0, fail = 0;
 const check = (name, ok, info = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); };

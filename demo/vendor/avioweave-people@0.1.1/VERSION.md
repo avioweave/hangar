@@ -1,7 +1,7 @@
 # AvioWeave People 0.1.1 (vendored)
 
 A pinned copy for the hangar demo's Academy alien pilot (Doily's default pilot since hangar 0.11.0), taken from the tag
-`v0.1.1` of https://github.com/lewismoten/avioweave-people (commit 3b21d1ab), unchanged:
+`v0.1.1` of https://github.com/avioweave/people (commit 3b21d1ab), unchanged:
 
 - `src/index.js` (the loader: `loadAcademyAlien`, `Character`)
 - `dist/academy-alien-medium.glb` (46k triangles, 3.3 MB): the pilot on Doily's high level

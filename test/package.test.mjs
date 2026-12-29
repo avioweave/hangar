@@ -10,7 +10,7 @@ test('package.json version and the exported VERSION are the same', () => {
   const m = /export const VERSION = '([^']+)'/.exec(index);
   assert.ok(m, 'VERSION export');
   assert.equal(m[1], pkg.version);
-  assert.equal(pkg.name, '@lewismoten/avioweave-hangar');
+  assert.equal(pkg.name, '@avioweave/hangar');
   assert.equal(pkg.license, 'MIT');
   assert.equal(pkg.type, 'module');
   assert.ok(pkg.peerDependencies.three, 'three is a peer dependency');

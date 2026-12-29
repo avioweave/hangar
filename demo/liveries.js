@@ -1,5 +1,5 @@
 // liveries.js - the demo's livery picker. Designs come live from the AvioWeave Liveries site (by default the Pages
-// site next to this one on the same origin, '../avioweave-liveries/'): its catalog.json, thumbnails and masks are
+// site next to this one on the same origin, '../liveries/'): its catalog.json, thumbnails and masks are
 // fetched from there, nothing is copied into the hangar. The gallery's selection arrives over BroadcastChannel
 // 'avioweave-livery' (and the 'avioweave.livery.selection' localStorage key, read once on load and on 'storage').
 //

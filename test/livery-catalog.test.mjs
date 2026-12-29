@@ -146,10 +146,10 @@ test('search: by type and every word of id, name, collection, series or earlier 
 });
 
 test('liveries base: same origin next to the hangar by default, ?liveries= or an option overrides', () => {
-  assert.equal(DEFAULT_LIVERIES_BASE, '../avioweave-liveries/');
-  assert.equal(liveriesBase('https://lewismoten.github.io/avioweave-hangar/'), 'https://lewismoten.github.io/avioweave-liveries/');
-  assert.equal(liveriesBase('https://lewismoten.github.io/avioweave-hangar/index.html#whorl'), 'https://lewismoten.github.io/avioweave-liveries/');
-  assert.equal(liveriesBase('https://lewismoten.github.io/avioweave-hangar/?liveries=https://kaylee.tail4cc93a.ts.net:8506/liveries'), 'https://kaylee.tail4cc93a.ts.net:8506/liveries/');
+  assert.equal(DEFAULT_LIVERIES_BASE, '../liveries/');
+  assert.equal(liveriesBase('https://avioweave.github.io/hangar/'), 'https://avioweave.github.io/liveries/');
+  assert.equal(liveriesBase('https://avioweave.github.io/hangar/index.html#whorl'), 'https://avioweave.github.io/liveries/');
+  assert.equal(liveriesBase('https://avioweave.github.io/hangar/?liveries=https://example.com:8506/liveries'), 'https://example.com:8506/liveries/');
   assert.equal(liveriesBase('http://127.0.0.1:9/avioweave-hangar/?liveries=../x/catalog.json'), 'http://127.0.0.1:9/x/');
   assert.equal(liveriesBase('http://127.0.0.1:9/avioweave-hangar/?liveries=../nope', { option: '/lv/' }), 'http://127.0.0.1:9/lv/');
 });

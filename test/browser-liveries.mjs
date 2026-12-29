@@ -1,7 +1,7 @@
 // Browser test for the livery picker and the live link with the AvioWeave Liveries gallery. It starts ONE local
-// server that mimics lewismoten.github.io: /avioweave-hangar/ is this repo, /avioweave-liveries/ is a liveries folder
+// server that mimics lewismoten.github.io: /hangar/ is this repo, /liveries/ is a liveries folder
 // (catalog.json + design folders), so the hangar loads designs from the same origin exactly as on Pages. It also
-// serves a page INSIDE /avioweave-liveries/ that imports the hangar's public entry (../avioweave-hangar/src/index.js)
+// serves a page INSIDE /liveries/ that imports the hangar's public entry (../hangar/src/index.js)
 // the way the gallery will, builds every model and applies a design.
 //
 //   node test/browser-liveries.mjs [liveries folder] [shots dir]
@@ -21,11 +21,11 @@ const check = (name, ok, info = '') => { ok ? pass++ : fail++; console.log(`${ok
 
 // ---- the gallery-like page that uses the hangar from another path (the stable entry contract)
 const CONSUMER = `<!doctype html><meta charset="utf-8"><title>consumer</title>
-<script type="importmap">{ "imports": { "three": "../avioweave-hangar/demo/vendor/three.module.min.js" } }</script>
+<script type="importmap">{ "imports": { "three": "../hangar/demo/vendor/three.module.min.js" } }</script>
 <canvas id="c" width="320" height="200"></canvas>
 <script type="module">
 import * as THREE from 'three';
-import { MODELS, buildModel, designFromRecord, loadLiveryCatalog, VERSION } from '../avioweave-hangar/src/index.js';
+import { MODELS, buildModel, designFromRecord, loadLiveryCatalog, VERSION } from '../hangar/src/index.js';
 const out = { version: VERSION, models: {} };
 try {
   const cat = await loadLiveryCatalog(new URL('./', location.href));
@@ -51,12 +51,12 @@ window.result = out;
 
 // ---- one server, two sites
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.css': 'text/css', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
-const MOUNTS = [['/avioweave-hangar/', REPO], ['/avioweave-liveries/', path.resolve(lvDir)]];
+const MOUNTS = [['/hangar/', REPO], ['/liveries/', path.resolve(lvDir)]];
 const requested = [];
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   requested.push(url.pathname);
-  if (url.pathname === '/avioweave-liveries/hangar-consumer.html') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(CONSUMER); return; }
+  if (url.pathname === '/liveries/hangar-consumer.html') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(CONSUMER); return; }
   for (const [prefix, dir] of MOUNTS) {
     if (!url.pathname.startsWith(prefix)) continue;
     let file = path.join(dir, decodeURIComponent(url.pathname.slice(prefix.length)));
@@ -71,8 +71,8 @@ const server = createServer((req, res) => {
 });
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const ORIGIN = `http://127.0.0.1:${server.address().port}`;
-const HANGAR = `${ORIGIN}/avioweave-hangar/`;
-console.log(`serving ${HANGAR} and ${ORIGIN}/avioweave-liveries/ (${lvDir})`);
+const HANGAR = `${ORIGIN}/hangar/`;
+console.log(`serving ${HANGAR} and ${ORIGIN}/liveries/ (${lvDir})`);
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const context = await browser.newContext({ viewport: { width: 1440, height: 760 } });
@@ -122,7 +122,7 @@ const rgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 1
 // ---- 1. the picker on the same origin
 await openHangar(HANGAR);
 const cat = await page.evaluate(() => ({ n: demo.liveries.catalog?.designs.length, base: demo.liveries.base, err: demo.liveries.error }));
-check('catalog loads from the same-origin default ../avioweave-liveries/', cat.n >= 3 && cat.base === `${ORIGIN}/avioweave-liveries/`, JSON.stringify(cat));
+check('catalog loads from the same-origin default ../liveries/', cat.n >= 3 && cat.base === `${ORIGIN}/liveries/`, JSON.stringify(cat));
 await page.click('#tabLiveries');
 await page.waitForFunction(() => document.querySelectorAll('#lvGrid .lv').length > 0);
 const ns = await noScroll();
@@ -141,7 +141,7 @@ check('C09 key colors: both wingtips primary red', tipsKey.every(redish), JSON.s
 await shot('needle-C09-key');
 // (the published site keeps each design under liveries/<id>/ with surface images; older builds had <id>/*-mask.png)
 const textures = requested.filter((p) => /avioweave-liveries\/(liveries\/)?C09-Tailored-Tip\/[^/]+\.(png|webp)$/.test(p));
-check('masks came from /avioweave-liveries/ (nothing from the hangar)', textures.length >= 4 && !requested.some((p) => /avioweave-hangar\/.*C09-Tailored-Tip/.test(p)), textures.join(' '));
+check('masks came from /liveries/ (nothing from the hangar)', textures.length >= 4 && !requested.some((p) => /avioweave-hangar\/.*C09-Tailored-Tip/.test(p)), textures.join(' '));
 
 await page.check('input[name=lvPal][value=colorful]');
 const colorful = await page.evaluate(() => demo.liveries.active.colors);
@@ -156,7 +156,7 @@ check('a color picker switches the livery to custom colors', custom.pal === 'cus
 
 // ---- 2. the live link: a second page (the gallery) broadcasts a selection
 const gallery = await context.newPage();
-await gallery.goto(`${ORIGIN}/avioweave-liveries/catalog.json`);
+await gallery.goto(`${ORIGIN}/liveries/catalog.json`);
 await gallery.evaluate(() => {
   const sel = { id: 'O37', type: 'airplane', palette: 'colorful', registration: 'NWEAVE' };
   localStorage.setItem('avioweave.livery.selection', JSON.stringify(sel));
@@ -215,12 +215,12 @@ await page.waitForFunction(() => demo.liveries.log.some((l) => /can't show C09: 
 check('missing liveries site: a gallery message is logged, nothing breaks', true);
 await shot('not-available');
 
-// ---- 6. the public entry from another path (/avioweave-liveries/ importing /avioweave-hangar/src/index.js)
+// ---- 6. the public entry from another path (/liveries/ importing /hangar/src/index.js)
 const consumer = await context.newPage();
 const cErrors = []; consumer.on('pageerror', (e) => cErrors.push(String(e)));
 consumer.on('requestfailed', (r) => cErrors.push('failed ' + r.url()));
 consumer.on('response', (r) => { if (r.status() >= 400) cErrors.push(`${r.status()} ${r.url()}`); });
-await consumer.goto(`${ORIGIN}/avioweave-liveries/hangar-consumer.html`);
+await consumer.goto(`${ORIGIN}/liveries/hangar-consumer.html`);
 await consumer.waitForFunction(() => window.result, null, { timeout: 180000 });
 const res = await consumer.evaluate(() => window.result);
 check('entry: imports from another path with no build step and no 404s', !res.error && cErrors.length === 0, res.error || cErrors.join(' | '));
