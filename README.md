@@ -31,8 +31,10 @@ dependency: you bring your own copy).
 
 ### Model pictures
 
-Each picture is drawn from the real model in the demo (default paint, Realistic look) by `scripts/model-images.mjs`;
-click one to open it in the demo.
+Each card is drawn from the real model in the demo (default paint, Realistic look) by `scripts/model-images.mjs`:
+the same camera angle for every model, fitted to the same box and standing on the hangar floor line, on the AvioWeave
+dark blue with a rim light, with the model's `name` and one-line `type` from `MODELS`. A new model gets the same card
+by running the script; click one to open it in the demo.
 
 [![Needle](docs/models/needle.png)](https://lewismoten.github.io/avioweave-hangar/)
 [![Spindle](docs/models/spindle.png)](https://lewismoten.github.io/avioweave-hangar/#spindle)
@@ -56,7 +58,7 @@ Not built yet; all working names and generic designs. Each name comes from sewin
 - **Twine**: a two-wing (biplane) trainer of the kind flown in the 1940s. Twine is two strands twisted together.
 - **Silk**: a sailplane (a glider with long, thin wings and no engine). Silk is the lightest, smoothest thread.
 
-Every model goes into the same `MODELS` registry (`{ name, kind, description, modes, paint, build }`, where `kind` is
+Every model goes into the same `MODELS` registry (`{ name, kind, type, description, modes, paint, build }`, where `kind` is
 `'airplane'`, `'helicopter'`, `'glider'` and so on) and takes the same paint (`{ registration, pattern, second,
 colors }`; Needle calls `second` `wingPattern`), the same visual `mode` (`'sim'` or `'demo'`, see below) and
 `update(state, dt)` shape. Each model's `paint` declares which of its parts take the base, stripe and accent colors,
@@ -801,7 +803,8 @@ three for the page and the models.
 </script>
 ```
 
-- `MODELS[id]`: `{ name, kind, aircraftType, description, modes, paint, build }`; `aircraftType` is the AvioWeave
+- `MODELS[id]`: `{ name, kind, type, aircraftType, description, modes, paint, build }` (`type` is a short one-line
+  description such as 'high-wing trainer', used on the README picture cards since 0.10.1); `aircraftType` is the AvioWeave
   Liveries type (`needle` airplane, `whorl` helicopter, `bobbin` paraglider). `liveryTypeOf(id)` gives the type a
   model can wear today (or null); `modelForLiveryType(type)` the model for a type.
 - Every built model has `wearsLiveries`, `setDesign(design | null)`, `applyDesign(design | url)` and

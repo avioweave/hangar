@@ -14,5 +14,7 @@ for (const id of Object.keys(MODELS)) test(`model picture for ${id}: docs/models
   assert.equal(b.toString('ascii', 1, 4), 'PNG');
   assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20)], [640, 400]);
   assert.ok(b.length > 5000 && b.length < 200000, `${id}: ${b.length} bytes`);
+  // the card's words come from MODELS: the name and a short one-line type (0.10.1)
+  assert.ok(typeof MODELS[id].type === 'string' && MODELS[id].type.length > 3 && MODELS[id].type.length <= 34, `${id}: MODELS.${id}.type '${MODELS[id].type}' (short, one line, fits the card)`);
   assert.ok(README.includes(`(docs/models/${id}.png)](https://lewismoten.github.io/avioweave-hangar/${id === 'needle' ? '' : '#' + id})`), `${id}: README gallery entry`);
 });
