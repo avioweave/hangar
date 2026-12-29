@@ -81,7 +81,7 @@ test('state: never throws, clamps, picks the variant', () => {
   const n = normTattingState({ bar: { pitch: 3, roll: -3 }, steer: 2, rpm: 1e6, variant: 'blimp' });
   assert.deepEqual([n.bar.pitch, n.bar.roll, n.steer, n.variant], [1, -1, 1, 'trike']);
   assert.ok(n.rpm <= 6500);
-  assert.deepEqual(VARIANTS, ['trike', 'hangglider', 'cart']);
+  assert.deepEqual(VARIANTS, ['trike', 'hangglider', 'cart', 'ppc']);
   const t = buildTatting(); for (const v of VARIANTS) { t.update({ variant: v, instant: true }, 0); assert.equal(t.view.variant, v); assert.equal(t.variant, v); }
   assert.doesNotThrow(() => JSON.stringify(t.view));
 });

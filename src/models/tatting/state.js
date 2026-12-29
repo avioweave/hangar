@@ -22,9 +22,9 @@ export { flashOn, FLASH, MODES, normMode } from '../needle/state.js';
 const num = (x, fallback) => (typeof x === 'boolean' ? +x : Number.isFinite(x) ? x : fallback);
 const sym = (x) => clamp(num(x, 0), -1, 1);
 
-export const VARIANTS = ['trike', 'hangglider', 'cart'];
+export const VARIANTS = ['trike', 'hangglider', 'cart', 'ppc'];   // ppc: the powered parachute (0.8.5)
 export const RATES = { bar: 2.2, steer: 2.5, air: 1 / 4 };   // bar and steering: fraction of travel a second; the trike's climb-out: 4 s
-export const LIMITS = { pitchDeg: 8, rollDeg: 8, hgPitchDeg: 12, hgRollDeg: 10, bankDeg: 25, steerDeg: 25, maxRpm: 6500, climb: 2.0, flareDeg: 22 };
+export const LIMITS = { pitchDeg: 8, rollDeg: 8, hgPitchDeg: 12, hgRollDeg: 10, bankDeg: 25, ppcBankDeg: 18, steerDeg: 25, maxRpm: 6500, climb: 2.0, flareDeg: 22 };
 export const LIGHT_NAMES = ['strobe', 'nav'];
 export const normVariant = (v) => (VARIANTS.includes(v) ? v : 'trike');
 

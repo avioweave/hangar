@@ -23,7 +23,7 @@ dependency: you bring your own copy).
 | `needle` | **Needle** | A generic low-wing single-engine trainer with retractable tricycle landing gear, a one-piece bubble canopy that slides back over a two-seat side-by-side cockpit, wheel fairings, flaps, ailerons, elevator with a trim tab, rudder, cowl flaps, a nose bowl that curves into an ogive spinner with two air intakes set into it, wheel wells with doors, a sculpted two-blade propeller, every outside light, a lit cabin with seats, pitot heat, inflating de-ice boots and propeller heat. Realistic and Show systems looks. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 25, 70, 200 and 800 m. | Ready (0.6.1) |
 | `whorl` | **Whorl** | A generic light single-engine helicopter: a three-blade main rotor and a two-blade tail rotor that turn at the rate you ask (`rotor`), blades that droop at rest and cone up at speed, a disc you tilt with the cyclic, skids, a cabin with hinged pilot doors and sliding cabin doors, seats and a panel inside, nav lights, two beacons, strobes, a landing light and a steerable searchlight that lights a spot on the ground. Rescue, medical, police, news and Charcoal & Gold paint schemes (generic). Realistic and Show systems looks. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 25, 70, 200 and 800 m. | Ready (0.4.0) |
 | `bobbin` | **Bobbin** | A generic paraglider: an arched ram-air canopy with 48 cells (puffed between the ribs, open cell mouths at the front), suspension lines cascading in A, B, C and D rows down to four risers, brake lines to the pilot's hands, a speed bar, a pilot seated in a harness (a pod harness in free flight) and an optional paramotor: back-mounted engine, fuel tank, two-blade propeller and a round cage with a net. Brakes bend the trailing edge and bank the glider; the speed bar shortens the front risers. Canopy patterns: alternating cells, colored tips, sunburst, chevrons and more. Realistic and Show systems looks. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.5.0) |
-| `tatting` | **Tatting** | A generic weight-shift ultralight: a one-seat three-wheel trike (foot-steered nose wheel, mast, front strut, seat, tank, a two-cylinder pusher engine with a 1.64 m propeller) hung under a stiff triangular flexwing (9.6 m span, 15.6 m², 127-degree nose) flown with a control bar. Two more variants: the same wing as a hang glider with a prone pilot who launches and lands on foot, and the cart alone. A seated or prone pilot (optional), one white strobe, wingtip LEDs. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.6.9) |
+| `tatting` | **Tatting** | A generic weight-shift ultralight: a one-seat three-wheel trike (foot-steered nose wheel, mast, front strut, seat, tank, a two-cylinder pusher engine with a 1.64 m propeller) hung under a stiff triangular flexwing (9.6 m span, 15.6 m², 127-degree nose) flown with a control bar. Three more variants: the same wing as a hang glider with a prone pilot who launches and lands on foot, the cart alone, and a powered parachute (the cart under a rectangular ram-air canopy, foot steering bars, caged propeller). An optional propeller cage on the trike. A seated or prone pilot (optional), one white strobe, wingtip LEDs. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.6.9) |
 | `skein` | **Skein** | A generic hot-air balloon of about 2,550 m³ (90,000 cubic feet; 19.8 m tall, 16.6 m across): sixteen gores with load tapes, a crown with a parachute vent, two turning vents, a skirt, cables to a double burner with flames and blue pilot lights, a wicker basket with a padded rim, fuel tanks, a pilot and up to three passengers (standing or seated). The envelope glows from inside when the burner fires. A small flight model with a sightseeing autopilot. Wears AvioWeave Fleet balloon liveries. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 70, 180, 420 and 1400 m. | Ready (0.7.0) |
 | `darner` | **Darner** | A generic small passenger blimp: an envelope 52 m long and 12.8 m across (about 4,050 m³ of helium) with nose battens and a mooring cone, four fins in a + with rudders and elevators, two five-blade ducted propellers on outriggers, a landing wheel, nav lights, beacons and strobes, and a gondola for a pilot, a copilot and six passengers with windows, a door that swings out and a folding step. You can walk around inside the gondola: first-person walking with box collision, the door, seats you can sit in, several people aboard and a ride-along view, all from the shared walk system. A small flight model with a cruise autopilot. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 110, 280, 650 and 1400 m. | Ready (0.8.0) |
 | `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
@@ -236,7 +236,8 @@ number: paragliders and paramotors carry none.
 
 ```js
 import { buildTatting } from '@lewismoten/avioweave-hangar';
-const trike = buildTatting({ variant: 'trike' });   // or 'hangglider', or 'cart'; sits on its wheels, floor y = 0
+const trike = buildTatting({ variant: 'trike' });   // or 'hangglider', 'cart', 'ppc'; sits on its wheels, floor y = 0
+// options: propCage (true / false; default on for 'ppc' only), surfaceDetail (default true)
 scene.add(trike.group);
 trike.update({ bar: { pitch: 0.5, roll: 0 }, steer: 0, rpm: 5600, onGround: false, lights: { strobe: true }, blink: true }, dt);
 ```
@@ -248,9 +249,9 @@ faster); move it to one side = roll the other way** (the pilot's weight goes tow
 | Field | Range | Default | Notes |
 | --- | --- | --- | --- |
 | `bar` | `{ pitch, roll }` -1..1 | 0 | The control bar. pitch +1 pushed out (the wing 8 degrees nose up on the trike, 12 on the hang glider), roll +1 = roll right (the bar moves left). The pilot's hands stay on the grips; on the trike he leans forward to reach a bar pushed out, on the hang glider he swings under it. |
-| `steer` | -1..1 | 0 | The trike's nose wheel, turned by the feet on the foot bar (25 degrees). |
+| `steer` | -1..1 | 0 | The trike's nose wheel, turned by the feet on the foot bar (25 degrees). On the powered parachute: the foot steering bars, +1 pushes the right bar and pulls the right steering line (it banks up to 18 degrees flying). |
 | `rpm` | 0..6500 | 0 | The engine; the propeller turns 2.62 times slower (reduction drive) and blurs into a disc. |
-| `variant` | `'trike'`, `'hangglider'`, `'cart'` | the build option | Also `setVariant(v)`. Each variant's levels are built the first time it is shown. |
+| `variant` | `'trike'`, `'hangglider'`, `'cart'`, `'ppc'` | the build option | Also `setVariant(v)`. Each variant's levels are built the first time it is shown. `ppc` is the powered parachute (below). |
 | `onGround` | true/false | trike: true, hang glider: false | Trike: false climbs 2 m away in 4 s and lets it bank with the bar (25 degrees at full roll); true settles it back on its wheels. Hang glider: the foot launch (below). |
 | `lights` | `{ strobe, nav }` | off | One white strobe on the keel's tail (the anti-collision light 14 CFR 103 asks for at twilight) and small red / green LEDs at the wingtips. No airplane-style landing lights. |
 | `blink`, `instant` | | | As for Needle. |
@@ -269,13 +270,13 @@ seat, control bar, foot bar and harness. `crewAnchors`: `seatMount` (the hips; +
 `handleRight` (the base bar grips; they move with the wing) and, on the trike, `footBar` (it turns with the nose
 wheel).
 
-| Level | Trike | Hang glider | Cart |
-| --- | --- | --- | --- |
-| `high` | 12464/73 | 7884/23 | 8056/64 |
-| `medium` | 4494/37 | 2154/20 | 3574/31 |
-| `low` | 1732/31 | 1004/19 | 1548/29 |
-| `far` | 1367/21 | 827/14 | 1208/19 |
-| `dot` | 48/1 | 36/1 | 24/1 |
+| Level | Trike | Hang glider | Cart | Powered parachute |
+| --- | --- | --- | --- | --- |
+| `high` | 17628/87 | 8812/25 | 12244/75 | 19772/95 |
+| `medium` | 6480/48 | 2538/22 | 5128/39 | 7636/48 |
+| `low` | 1740/32 | 1004/19 | 1548/29 | 2176/36 |
+| `far` | 1383/22 | 827/14 | 1208/19 | 1792/26 |
+| `dot` | 48/1 | 36/1 | 24/1 | 60/1 |
 
 (triangles / draw calls; the wires are one `LineSegments` not counted. Medium from 40 m, low 110 m, far 260 m, dot
 900 m: the wing is big. The far stage clusters on 45 cm, about two pixels at 260 m; the dot is an outline of the two
@@ -299,6 +300,37 @@ back reclines further than his torso (at least 5 degrees) and stays behind it. T
 Bobbin's (planted feet still to 2 cm/s and on the ground to 1 cm, nothing below the ground, no wire or tube through
 the pilot, no joint turning more than 15 degrees in a frame, end poses equal to standing and flying). Tatting is the
 knotted lace made with a small shuttle.
+
+**Propeller cage, powered parachute and trike detail (0.8.5, Lewis's review: 'the propeller should have a cage'; 'we
+should be able to choose between a parachute or a paraglider on it (or be a separate vehicle)'; 'the detail feels
+very simple and needs work for the trike itself').**
+
+- **Propeller cage** (`propCage`, `setPropCage(on)`; `null` = the variant's default). Real weight-shift trikes mostly
+  fly without one; powered-parachute carts always have one, so it is off on the trike and cart and on for the
+  powered parachute. The hoop rings the propeller plane 8 cm outside the tips, a rear ring 16 cm behind carries the
+  net, struts join them, and four arms run straight forward 20 cm before turning to the mast and the axle braces (so
+  none closes in on the tips). Measured on every level at 36 blade angles: 6.8 cm from the nearest blade point to the
+  nearest cage part (5 cm asked); the net ends on the rear ring, 16 cm behind the disc; 10.4 cm over the ground. The
+  demo takes `?cage=on` / `?cage=off`.
+- **Powered parachute** (`variant: 'ppc'`, the demo's E key: Trike, Hang glider, Cart only, Powered parachute). The cart
+  under a rectangular ram-air canopy: 42.4 m² flat (456 sq ft), 10.1 m flat span (8.0 m projected), aspect 2.4, 22
+  cells, tips 87 % of the root chord; 7 m lines from four rows to two risers a side, clipped to steel loops on a T bar
+  over a shorter mast. No control bar: two foot steering bars on a cross tube over the base tube; each pulls its
+  steering line, which runs from the trailing edge through a pulley on the rear riser and a second low on the frame.
+  The nose wheel is fixed. Every line clears the propeller disc by more than 10 cm and the pilot by 2 cm or more at
+  full left, center and full right. The canopy geometry and lines are common code (`common/ultralight/canopy-shape.js`,
+  `common/ultralight/ram-air.js`: any planform, A-D cascades, steering-line runs through pulleys); a separate vehicle
+  could reuse them under its own thread name if it ever needs one.
+- **Trike detail.** An open fiberglass pod round the foot bar and the pilot's legs (it clears his legs at every
+  steering angle), wheel spats, coil-over shocks on the axle braces, a padded seat and seat back (rounded), a seat
+  harness (shoulder straps, lap belt, steel buckle), a molded tank with screw cap and a fuel line up to the
+  carburetor, an instrument pod with two gauges on the front strut, battens in their pockets on the sail, steel joint
+  collars at the apex, hang bracket and base bar corners.
+- **Surface layer** (`surfaceDetail`, `setSurfaceDetail`, the demo's Surface detail box): a Dacron sail map (weave,
+  chordwise panel seams, batten pockets, leading-edge and hem seams), the parachute's rip-stop (thread grid every 2 cm,
+  rib seams, line tabs, dark cell openings) with a satin sheen, anodized aluminum tubes, gel-coat fiberglass pod and
+  spats with a clear coat, steel fittings, cast engine, carbon propeller, plastic tank, fabric seat, rubber tires.
+- Tests: test/tatting-polish.test.mjs (6).
 
 ## Skein, the hot-air balloon
 
@@ -887,7 +919,7 @@ files.
   - Seams are 9-32 levels darker than skin 6 cm away (vs at most 10 without the layer).
   - The gloss highlight peak rises from 191 to 255.
   - No extra draw calls; about 0.2 ms a frame on the GPU (see the release notes).
-- Whorl has its own layout on the same layer since 0.8.3 and Bobbin since 0.8.4 (see their sections). The other models
+- Whorl has its own layout on the same layer since 0.8.3, Bobbin since 0.8.4 and Tatting since 0.8.5 (see their sections). The other models
   get theirs when they are next touched; until then the demo box does nothing on them.
 
 ### Bobbin fixes (0.6.3)
@@ -1030,7 +1062,7 @@ stops the paramotor, E takes it off or puts it back, 1 nav lights, 3 strobe; the
 shows the brakes. P / W / K L / Y paint the canopy (pattern, underside, color sets back and forth, scheme).
 
 Tatting's groups: Look; Paint; View and camera; Engine and type; Control bar and feet; Lights. **E switches trike ->
-hang glider -> cart**, **G (or the Take off / Land button) takes off or lands** (the trike climbs away or settles; the
+hang glider -> cart -> powered parachute**, **G (or the Take off / Land button) takes off or lands** (the trike climbs away or settles; the
 hang glider runs and launches or flares and lands), ↑ pushes the bar out (climb), ↓ pulls it in (dive), ← → roll
 (the bar moves the other way), Z X steer the nose wheel, Space starts the engine (trike), 1 wingtip lights, 3 strobe;
 the ROLL L .. ROLL R bar shows the bar's roll. #tatting in the address opens it.
