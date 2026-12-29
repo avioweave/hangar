@@ -19,6 +19,8 @@ import { buildTattingLevel, TATTING_DETAIL, loopAt } from './build.js';
 import { WING, CART, HG, ENGINE, wingArea, noseAngle } from './shape.js';
 import { normTattingState, restTatting, stepTatting, wingAngles, propBlur, flashOn, normMode, normVariant, VARIANTS, LIMITS } from './state.js';
 import { stepLaunch, launchPose, gaitRate } from '../../common/ultralight/launch.js';
+import { sharedDetail } from '../../common/surface-detail.js';
+import { PPC } from './ppc.js';
 
 export const TATTING_LOD_DISTANCES = { medium: 40, low: 110, far: 260, dot: 900 };
 const TEX_W = 1024, TEX_H = 512;
@@ -49,18 +51,22 @@ const silhouetteOf = (variant) => () => {
     const len = Math.hypot(WING.halfSpan, WING.sweepZ), c = (WING.rootChord + WING.tipChord) / 2;
     parts.push({ size: [len, 0.12, c * 0.95], rotY: sd * Math.atan2(WING.sweepZ, WING.halfSpan), at: [sd * WING.halfSpan / 2, hy + 0.05, WING.nose + WING.sweepZ / 2 + c * 0.5] });
   }
+  if (variant === 'ppc') { const { span } = PPC.size(), c = PPC.P.PLAN.c0; parts.length = 0; for (const sd of [-1, 0, 1]) { const s = sd * 0.62, a = PPC.arc(s).p; parts.push({ size: [span / 3 + 0.4, 0.6, c], rotZ: -sd * 0.6, at: [a.x, a.y, PPC.leadingEdgeZ(s) + c / 2] }); } }
   if (variant === 'hangglider') parts.push({ size: [0.45, 0.35, 1.7], at: [0, hy - 1.15, 0.25] });
   else parts.push({ size: [0.9, 1.1, 2.2], at: [0, 0.7, -0.3] }, { size: [0.12, 1.6, 0.12], at: [0, 1.5, 0.2] });
   return parts;
 };
 
-export function buildTatting({ variant = 'trike', pattern, second, wingPattern, colors, pilot = true, mode = 'sim', level = 'auto', levels, lodDistances = {} } = {}) {
+export function buildTatting({ variant = 'trike', pattern, second, wingPattern, colors, pilot = true, mode = 'sim', level = 'auto', levels, lodDistances = {}, propCage = null, surfaceDetail = true } = {}) {
   let kind = normVariant(variant);
+  const detailShared = sharedDetail();   // surface detail on / off for every level and variant (0.8.5)
+  let detailOn = surfaceDetail !== false, cageChoice = propCage;   // null: the variant's default (on for the powered parachute)
+  const cageFor = (v) => (cageChoice === null ? v === 'ppc' : !!cageChoice);
   const sets = {};   // one LOD set per variant, built when first shown
   const root = new THREE.Group(); root.name = 'tatting';
   function setFor(v) {
     if (sets[v]) return sets[v];
-    const lodm = makeLod(`tatting-${v}`, (lv) => buildTattingLevel(TATTING_DETAIL[lv], v), { levels, distances: { ...TATTING_LOD_DISTANCES, ...lodDistances }, far: { cell: 0.45, silhouette: silhouetteOf(v) } });
+    const lodm = makeLod(`tatting-${v}`, (lv) => { const L = buildTattingLevel(TATTING_DETAIL[lv], v, { detailShared, propCage: cageFor(v) }); L.surfaceDetail?.set(detailOn); return L; }, { levels, distances: { ...TATTING_LOD_DISTANCES, ...lodDistances }, far: { cell: 0.45, silhouette: silhouetteOf(v) } });
     sets[v] = lodm; lodm.lod.visible = false; root.add(lodm.lod);
     if (livery) applyPaint(lodm);
     lodm.setLevel(chosenLevel);
@@ -98,7 +104,7 @@ export function buildTatting({ variant = 'trike', pattern, second, wingPattern, 
     if (n.variant && n.variant !== kind) show(n.variant);
     if (n.onGround === undefined) n.onGround = kind !== 'hangglider';   // a trike sits on its wheels, a hang glider flies
     motion = stepTatting(motion, n, dt);
-    const hg = kind === 'hangglider', trike = kind === 'trike';
+    const hg = kind === 'hangglider', trike = kind === 'trike' || kind === 'ppc', ppc = kind === 'ppc';
     const rpm = trike ? n.rpm : 0;
     propAngle = (propAngle + rpm / 60 / 2.62 * Math.PI * 2 * dt) % (Math.PI * 2);   // a 2.62 : 1 reduction drive
     const strobe = n.lights.strobe && flashOn('strobe', time, n.blink);
@@ -111,7 +117,7 @@ export function buildTatting({ variant = 'trike', pattern, second, wingPattern, 
     const LP = launchPose(launch.progress, launch.direction, landed);
     if (launch.progress <= 0.12) gait = 0.175; else gait = (gait + gaitRate(LP.speed) * dt) % 1;
     const air = trike ? smooth(motion.air) : hg ? LP.airborne : 0;
-    const W = wingAngles(motion, hg ? 'hangglider' : 'trike', visualMode, air);
+    const W = ppc ? { pitch: 0, roll: 0, bank: LIMITS.ppcBankDeg * motion.steer * air } : wingAngles(motion, hg ? 'hangglider' : 'trike', visualMode, air);   // the parachute banks with the steering lines
     if (hg) { W.pitch += 8 * (1 - LP.airborne) + LIMITS.flareDeg * LP.flare; }   // carried nose-up on the ground; the landing flare
     const p = { wing: W, steer: motion.steer, climb: trike ? LIMITS.climb * smooth(motion.air) : 0, rpm, propAngle, propBlur: propBlur(rpm), lit, mode: visualMode, time, launch: { ...LP, gait }, pilot: showPilot };
     for (const k of cur.built) cur.L[k].pose(p);
@@ -128,8 +134,21 @@ export function buildTatting({ variant = 'trike', pattern, second, wingPattern, 
   function setMode(m) { visualMode = normMode(m); update({ ...last, instant: false }, 0); return visualMode; }
   function setPilot(on) { showPilot = on !== false; update({ ...last, instant: false }, 0); return showPilot; }
   function setVariant(v) { show(v); last = { ...last, variant: kind }; update({ ...last, instant: true }, 0); return kind; }
+  function setSurfaceDetail(on = true) {
+    detailOn = !!on; detailShared.detailOn.value = detailOn ? 1 : 0;
+    for (const s of Object.values(sets)) for (const k of s.built) s.L[k].surfaceDetail?.set(detailOn);
+    view.surfaceDetail = detailOn; return detailOn;
+  }
+  /** The propeller cage: true / false, or null for the variant's default (on for the powered parachute only). */
+  function setPropCage(on = true) {
+    cageChoice = on === null ? null : !!on;
+    for (const [v, s] of Object.entries(sets)) for (const k of s.built) s.L[k].setPropCage(cageFor(v));
+    for (const s of Object.values(sets)) s.refresh?.();
+    view.propCage = cageFor(kind); return view.propCage;
+  }
 
   show(kind);
+  setSurfaceDetail(detailOn);
   setLivery({ pattern, second: second ?? wingPattern, colors });
   update({ instant: true, variant: kind }, 0);
   const levelObj = () => cur.L[cur.built[0]];
@@ -137,7 +156,8 @@ export function buildTatting({ variant = 'trike', pattern, second, wingPattern, 
     ...noLiveryApi('Tatting', 'trike'),
     model: 'tatting', group: root, get lod() { return cur.lod; }, get levels() { return cur.L; }, get builtLevels() { return cur.built.slice(); },
     get anchors() { return levelObj().anchors; }, get lamps() { return levelObj().lamps; }, groundY: 0, floorY: 0,
-    update, setLivery, view, setMode, setPilot, setVariant, setJacks() {},
+    update, setLivery, view, setMode, setPilot, setVariant, setJacks() {}, setSurfaceDetail, get surfaceDetail() { return detailOn; },
+    setPropCage, get propCage() { return cageFor(kind); },
     setLevel(l) { chosenLevel = l; for (const s of Object.values(sets)) s.setLevel(l); return cur.stage(); },
     lodStats: () => cur.stats(),
     paint: TATTING_PAINT,
@@ -152,7 +172,7 @@ export function buildTatting({ variant = 'trike', pattern, second, wingPattern, 
     setSecond: (p) => setLivery({ ...livery, second: p }),
     setWingPattern: (p) => setLivery({ ...livery, second: p }),
     setPreset: (name) => setLivery(presetLivery(TATTING_PAINT, name, livery)),
-    get bounds() { return { length: kind === 'hangglider' ? 3.2 : 3.4, span: kind === 'cart' ? 1.8 : WING.halfSpan * 2, height: (kind === 'hangglider' ? HG.hang : CART.hang.y) + 0.5, hang: kind === 'hangglider' ? HG.hang : CART.hang.y }; },
+    get bounds() { if (kind === 'ppc') { const top = PPC.arc(0).p.y + PPC.P.FOIL.t0 * PPC.P.PLAN.c0; return { length: 3.4, span: +PPC.size().span.toFixed(2), height: +top.toFixed(2), hang: PPC.P.HANG.y }; } return { length: kind === 'hangglider' ? 3.2 : 3.4, span: kind === 'cart' ? 1.8 : WING.halfSpan * 2, height: (kind === 'hangglider' ? HG.hang : CART.hang.y) + 0.5, hang: kind === 'hangglider' ? HG.hang : CART.hang.y }; },
     specs: { span: WING.halfSpan * 2, area: +wingArea().toFixed(2), noseAngle: +noseAngle().toFixed(1), propDiameter: ENGINE.propR * 2 },
   };
   return api;

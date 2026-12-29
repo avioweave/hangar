@@ -148,8 +148,10 @@ export const BINDINGS_BY_MODEL = {
   ],
 };
 /** Tatting's variants in the order E steps through them (0.6.9). */
-export const TATTING_VARIANTS = ['trike', 'hangglider', 'cart'];
-export const VARIANT_LABELS = { trike: 'Trike', hangglider: 'Hang glider', cart: 'Cart only' };
+export const TATTING_VARIANTS = ['trike', 'hangglider', 'cart', 'ppc'];
+export const VARIANT_LABELS = { trike: 'Trike', hangglider: 'Hang glider', cart: 'Cart only', ppc: 'Powered parachute' };
+/** Tatting variants with a running engine (the trike and the powered parachute). */
+export const POWERED_VARIANTS = ['trike', 'ppc'];
 export const BINDINGS = BINDINGS_BY_MODEL.needle;
 
 /**
@@ -288,7 +290,7 @@ export function press(s, key, shift = false, code = '', counts = {}) {
     case 'walk': n.walk = !n.walk; n.held = {}; break;   // (0.8.0) the arrows walk while this is on
     case 'door': n.door = !n.door; break;
     case 'pose': n.pose = n.pose === 'seated' ? 'standing' : 'seated'; break;
-    case 'variant': n.variant = ((n.variant || 0) + 1) % TATTING_VARIANTS.length; if (TATTING_VARIANTS[n.variant] !== 'trike') n.engine = false; break;
+    case 'variant': n.variant = ((n.variant || 0) + 1) % TATTING_VARIANTS.length; if (!POWERED_VARIANTS.includes(TATTING_VARIANTS[n.variant])) n.engine = false; break;
     case 'flaps': n.flapNotch = Math.max(0, Math.min(FLAP_NOTCHES, n.flapNotch + (shift ? -1 : 1))); break;
     case 'aileron': case 'elevator': case 'rudder': case 'brakeLeft': case 'brakeRight': case 'flare': case 'speedbar': case 'barRoll': case 'barPush': case 'barPull': case 'steer': case 'burner': case 'vent': case 'turn': case 'fly': case 'strafe': n.held[k] = true; break;
     case 'trim': n.trim = Math.max(-1, Math.min(1, r1(n.trim + (k === ']' || k === '}' ? TRIM_STEP : -TRIM_STEP)))); break;

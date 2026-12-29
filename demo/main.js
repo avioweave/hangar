@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isValidRegistration, VERSION, parseColorText, colorHex, schemeOf, schemeToString, parseScheme, schemeToParam, schemeFromUrl, restFlight, stepFlight, pilotBalloon, flightPhase, restBlimpFlight, stepBlimpFlight, cruise, blimpPhase } from '../src/index.js';
 import { initLiveries } from './liveries.js';
-import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, LOOK_HINTS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, barControlsFrom, balloonControlsFrom, blimpControlsFrom, walkInputFrom, TATTING_VARIANTS, VARIANT_LABELS, FLAP_NOTCHES } from './keys.js';
+import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, LOOK_HINTS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, barControlsFrom, balloonControlsFrom, blimpControlsFrom, walkInputFrom, TATTING_VARIANTS, VARIANT_LABELS, POWERED_VARIANTS, FLAP_NOTCHES } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
@@ -48,7 +48,8 @@ function livery() {
     colors: { base: custom.base ?? base.base, primary: custom.primary ?? base.primary, accent: custom.accent ?? base.accent },
   };
 }
-const buildOne = (extra = {}) => MODELS[modelId].build({ ...livery(), level: 'auto', mode: state.mode, pilot: state?.pilot !== false, ...extra });
+const CAGE_PARAM = new URLSearchParams(location.search).get('cage');   // Tatting: ?cage=on / off (default: on for the powered parachute only)
+const buildOne = (extra = {}) => MODELS[modelId].build({ ...livery(), level: 'auto', mode: state.mode, pilot: state?.pilot !== false, ...(modelId === 'tatting' && CAGE_PARAM ? { propCage: CAGE_PARAM !== 'off' } : {}), ...extra });
 let plane = buildOne();
 scene.add(plane.group);
 let lineup = null;   // one copy per stage at a fixed level, side by side (built the first time S is pressed)
@@ -234,7 +235,7 @@ function simulate(dt) {
     if (state.auto && state.ground && sim.airborne && sim.blimp.altitude <= 0.02) state.engine = false;   // landed: engines off
   } else if (modelId === 'tatting') {
     // an electric-start two-stroke: a short crank, then it runs up to cruise (the prop turns 2.62 times slower)
-    if (state.engine && TATTING_VARIANTS[state.variant] === 'trike') { sim.crank += dt; sim.rpm = sim.crank < 0.8 ? 700 : approach(Math.max(sim.rpm, 1800), 5600, 2400 * dt); }
+    if (state.engine && POWERED_VARIANTS.includes(TATTING_VARIANTS[state.variant])) { sim.crank += dt; sim.rpm = sim.crank < 0.8 ? 700 : approach(Math.max(sim.rpm, 1800), 5600, 2400 * dt); }
     else { sim.crank = 0; sim.rpm = approach(sim.rpm, 0, 1800 * dt); }
   } else {
     if (state.engine && state.paramotor) { sim.crank += dt; sim.rpm = sim.crank < 0.6 ? 500 : approach(Math.max(sim.rpm, 900), 2500, 1500 * dt); }   // pull start, then the propeller runs up
@@ -569,7 +570,7 @@ function statusOf(a) {
   if (modelId === 'tatting') {
     const c = barControlsFrom(state.held), v = TATTING_VARIANTS[state.variant || 0];
     switch (a) {
-      case 'engine': return [v !== 'trike' ? 'no engine' : sim.rpm > 0 ? `${Math.round(sim.rpm)} rpm` : 'off', state.engine && v === 'trike'];
+      case 'engine': return [!POWERED_VARIANTS.includes(v) ? 'no engine' : sim.rpm > 0 ? `${Math.round(sim.rpm)} rpm` : 'off', state.engine && POWERED_VARIANTS.includes(v)];
       case 'variant': return [VARIANT_LABELS[v], v !== 'trike'];
       case 'barRoll': return [c.bar.roll ? (c.bar.roll > 0 ? 'right' : 'left') : 'level', !!c.bar.roll];
       case 'barPush': return [c.bar.pitch > 0 ? 'out' : '', c.bar.pitch > 0];
