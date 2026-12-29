@@ -15,6 +15,7 @@ export const VIEWS_BY_MODEL = {
   tatting: ['pilot', 'cart', 'wing', 'engine', 'quarter', 'top'],
   skein: ['basket', 'burner', 'mouth', 'envelope', 'quarter', 'top'],
   darner: ['gondola', 'cabin', 'tail', 'engine', 'quarter', 'top'],
+  doily: ['underside', 'console', 'rim', 'dome', 'quarter', 'top'],
 };
 export const VIEWS = VIEWS_BY_MODEL.needle;
 export const MODEL_IDS = Object.keys(VIEWS_BY_MODEL);
@@ -146,12 +147,39 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['6'], shift: false, action: 'light:cabin' },
     ...COMMON('darner'),
   ],
+  // Doily (0.9.0, made-up fun): hover and fly, legs, ramp, beam, the cow, crop circles, lights and glyphs, the cover
+  // stories (cloak, cloak failure, entry heat, balloon disguise, a blurry photo), walking inside
+  doily: [
+    { keys: ['h'], action: 'hover' },                  // take off / land on the pad
+    { keys: ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'], shift: false, action: 'fly', hold: true },   // (walking: they walk and turn)
+    { keys: ['[', ']'], action: 'trim' },              // anti-gravity trim
+    { keys: ['t'], action: 'trimCenter' },
+    { keys: [' '], action: 'ringSpin' },
+    { keys: ['g'], action: 'legs' },
+    { keys: ['b'], action: 'beam' },
+    { keys: ['c'], action: 'cow' },
+    { keys: ['j'], action: 'crop' },
+    { keys: ['d'], action: 'ramp' },
+    { keys: ['1', '2', '3', '4', '5', '6', '7'], shift: false, action: 'lightPattern' },   // 1-6 a pattern, 7 lights off
+    { keys: ['8'], action: 'glyphs' },
+    { keys: ['q'], shift: false, action: 'cloak' },
+    { keys: ['q'], shift: true, action: 'cloakFailure' },
+    { keys: ['a'], action: 'entry' },
+    { keys: ['u'], action: 'disguise' },
+    { keys: ['f'], action: 'photo' },
+    { keys: ['i'], action: 'walk' },
+    { keys: ['z', 'x'], action: 'strafe', hold: true },
+    { keys: ['e'], action: 'sit' },
+    ...COMMON('doily'),
+  ],
 };
 /** Tatting's variants in the order E steps through them (0.6.9). */
 export const TATTING_VARIANTS = ['trike', 'hangglider', 'cart', 'ppc'];
 export const VARIANT_LABELS = { trike: 'Trike', hangglider: 'Hang glider', cart: 'Cart only', ppc: 'Powered parachute' };
 /** Tatting variants with a running engine (the trike and the powered parachute). */
 export const POWERED_VARIANTS = ['trike', 'ppc'];
+/** Doily's demo lists (0.9.0): crop-circle patterns (J) and glyph phrases (8), counted here so node can test the keys. */
+export const CROP_COUNT = 4, PHRASE_COUNT = 6;
 export const BINDINGS = BINDINGS_BY_MODEL.needle;
 
 /**
@@ -169,6 +197,7 @@ export const LOOK_HINTS = {
   tatting: 'Show systems: the wing moves 1.5 times further on the control bar and the propeller\'s arc is ringed.',
   skein: 'Show systems: the envelope glows a little even with the burner off, so you can see where the heat goes.',
   darner: 'Show systems: the walk space shows inside the gondola: green where feet can go, orange boxes you bump into.',
+  doily: 'Made-up fun: Doily is a pretend flying saucer for the bonus saucer courses. Show systems: the cabin\'s walk space (green floor, orange boxes).',
 };
 const VIEW_ROWS = [['V 0', 'Detail level', 'lod'], ['S', 'Side by side', 'lineup'], ['N', 'Day / dim', 'night'], ['O', 'Reset camera', 'camera'], ['⇧1-6', 'Views', 'view'], ['= −', 'Zoom', 'zoom'], ['⇧ arrows', 'Pan camera', 'pan']];
 export const ICE_NOTE = 'Visible in Show systems; realistic look shows nothing, like a real plane.';
@@ -231,6 +260,16 @@ export const LEGEND_GROUPS = {
     { id: 'walk', title: 'Walk inside', open: true, rows: [['I', 'Walk inside', 'walk'], ['↑ ↓ ← →', 'Walk, turn', 'walkMove'], ['Z X', 'Step sideways', 'strafe'], ['E', 'Sit / stand', 'sit'], ['D', 'Door', 'door'], ['C', 'Passengers', 'crew']] },
     { id: 'lights', title: 'Lights', open: true, rows: [['1', 'Nav lights', 'light:nav'], ['2 B', 'Beacons', 'light:beacon'], ['3', 'Strobes', 'light:strobe'], ['6', 'Cabin light', 'light:cabin']] },
   ],
+  doily: [
+    { ...LOOK, hint: 'Made-up fun: Doily is a pretend flying saucer for the bonus saucer courses. Show systems: the cabin\'s walk space (green floor, orange boxes).' },
+    { id: 'paint', title: 'Paint', open: false, rows: [['P', 'Hull paint', 'pattern'], ['W', 'Rim band', 'wingPattern'], ['K L', 'Colors', 'palette'], ['Y', 'Scheme', 'preset'], ['R', 'Registration', 'registration']] },
+    { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
+    { id: 'flight', title: 'Flight', open: true, rows: [['H', 'Hover / land', 'hover'], ['← → ↑ ↓', 'Fly (tilts)', 'fly'], ['[ ] T', 'Anti-grav trim', 'trim'], ['Space', 'Ring spin', 'ringSpin'], ['G', 'Landing legs', 'legs']] },
+    { id: 'beam', title: 'Beam and boarding', open: true, rows: [['B', 'Tractor beam', 'beam'], ['C', 'Cow', 'cow'], ['J', 'Crop circle', 'crop'], ['D', 'Ramp', 'ramp']] },
+    { id: 'lights', title: 'Lights and glyphs', open: true, rows: [['1-6 7', 'Rim lights', 'lightPattern'], ['8', 'Glyph text', 'glyphs']] },
+    { id: 'cover', title: 'Cover stories', open: true, rows: [['Q', 'Cloak', 'cloak'], ['⇧Q', 'Cloak failure', 'cloakFailure'], ['A', 'Entry heat', 'entry'], ['U', 'Balloon disguise', 'disguise'], ['F', 'Blurry photo', 'photo']] },
+    { id: 'walk', title: 'Walk inside', open: false, rows: [['I', 'Walk inside', 'walk'], ['Z X', 'Step sideways', 'strafe'], ['E', 'Sit / stand', 'sit']] },
+  ],
 };
 /** Every row of a model's key list, flat (the groups in order). */
 export const LEGENDS = Object.fromEntries(Object.entries(LEGEND_GROUPS).map(([id, gs]) => [id, gs.flatMap((g) => g.rows)]));
@@ -256,6 +295,7 @@ export function initialState(model = 'needle') {
   if (model === 'skein') return { ...common, ground: true, pilot: true, pilotLight: true, crew: 2, pose: 'standing', lights: { strobe: false, panel: false } };
   if (model === 'darner') return { ...common, engine: false, ground: true, auto: false, walk: false, door: false, crew: 2, pilot: true, lights: { nav: true, beacon: true, strobe: false, cabin: false } };
   if (model === 'tatting') return { ...common, engine: false, variant: 0, ground: true, pilot: true, lights: { nav: false, strobe: true } };   // parked on its wheels
+  if (model === 'doily') return { ...common, hover: false, legs: true, ramp: false, beam: false, cow: false, crop: 0, trim: 0, ringSpin: true, lightPattern: 0, glyphPhrase: 0, cloak: false, cloakFailure: false, entry: false, disguise: false, walk: false, pilot: true, crew: 0, lights: {} };
   return {
     ...common, engine: false, gearDown: true, doors: false, cowl: false, flapNotch: 0, trim: 0,
     lights: { nav: true, beacon: true, strobe: false, taxi: false, landing: false, panel: false },
@@ -289,6 +329,20 @@ export function press(s, key, shift = false, code = '', counts = {}) {
     case 'crew': n.crew = ((n.crew ?? 0) + 1) % (model === 'darner' ? 7 : 4); break;
     case 'walk': n.walk = !n.walk; n.held = {}; break;   // (0.8.0) the arrows walk while this is on
     case 'door': n.door = !n.door; break;
+    // Doily (0.9.0)
+    case 'hover': n.hover = !n.hover; if (n.hover) n.ramp = false; break;
+    case 'legs': n.legs = !n.legs; break;
+    case 'ramp': n.ramp = !n.ramp; break;
+    case 'beam': n.beam = !n.beam; break;
+    case 'cow': n.cow = !n.cow; break;
+    case 'crop': n.crop = ((n.crop ?? 0) + 1) % CROP_COUNT; break;
+    case 'ringSpin': n.ringSpin = !n.ringSpin; break;
+    case 'lightPattern': n.lightPattern = Number(k) - 1; break;   // 0..5 a pattern, 6 = off
+    case 'glyphs': n.glyphPhrase = ((n.glyphPhrase ?? 0) + 1) % PHRASE_COUNT; break;
+    case 'cloak': n.cloak = !n.cloak; if (!n.cloak) n.cloakFailure = false; break;
+    case 'cloakFailure': n.cloakFailure = !n.cloakFailure; if (n.cloakFailure) n.cloak = true; break;
+    case 'entry': n.entry = !n.entry; break;
+    case 'disguise': n.disguise = !n.disguise; break;
     case 'pose': n.pose = n.pose === 'seated' ? 'standing' : 'seated'; break;
     case 'variant': n.variant = ((n.variant || 0) + 1) % TATTING_VARIANTS.length; if (!POWERED_VARIANTS.includes(TATTING_VARIANTS[n.variant])) n.engine = false; break;
     case 'flaps': n.flapNotch = Math.max(0, Math.min(FLAP_NOTCHES, n.flapNotch + (shift ? -1 : 1))); break;
