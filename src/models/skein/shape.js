@@ -1,12 +1,44 @@
 // shape.js - Skein's sizes and the envelope's natural shape. Pure math (three.js only for the curve), node tested.
 //
 // A generic sport balloon of about 2,550 m3 (90,000 cubic feet; the common 3-4 person size): envelope 19.8 m tall and
-// 16.6 m across, the mouth 4.2 m across, a 1.4 x 1.1 m wicker basket for a pilot and up to three passengers. Model
-// frame: basket floor on y = 0, x right, z toward the back, meters.
+// 16.6 m across, the mouth 4.2 m across, a 1.5 x 1.2 m wicker basket for a pilot and up to three passengers, four
+// 20 US gallon (75 L) propane cylinders in its corners. Model frame: the skids on the ground at y = 0, x right, z toward
+// the back, meters. (0.9.1: the basket stands on two hardwood skids; its floor top is BASKET.floor above the ground.)
 import * as THREE from 'three';
 
-export const BASKET = { w: 1.4, d: 1.1, h: 1.12, rim: 0.07, floor: 0.06 };
-export const BURNER = { y: 2.45, frame: 0.72, can: 0.17, canH: 0.42 };
+// basket: w x d outside, walls `wall` thick (woven willow and rattan), h tall from its base to the rim, a plywood floor
+// `deck` thick inside the walls (inset `inset` from them), on skids `skid` tall. floor = the floor's top above ground.
+export const BASKET = { w: 1.5, d: 1.2, h: 1.16, wall: 0.045, rim: 0.055, deck: 0.04, inset: 0.003, skid: 0.06 };
+BASKET.base = BASKET.skid;                       // the bottom of the wicker walls and the floor
+BASKET.floor = BASKET.base + BASKET.deck;        // the floor's top (people stand here)
+BASKET.top = BASKET.base + BASKET.h;             // the top of the walls (the padded rim sits on it)
+/** The floor deck: inside the walls with a small gap, so floor and walls never share a face (box min / max). */
+export const floorBox = () => {
+  const B = BASKET, x = B.w / 2 - B.wall - B.inset, z = B.d / 2 - B.wall - B.inset;
+  return { min: [-x, B.base, -z], max: [x, B.floor, z] };
+};
+/** The four walls as boxes (front -z, right +x, back +z, left -x); the long walls run the full width. */
+export function wallBoxes() {
+  const B = BASKET, hw = B.w / 2, hd = B.d / 2, t = B.wall, y0 = B.base, y1 = B.top;
+  return [
+    { side: 'front', min: [-hw, y0, -hd], max: [hw, y1, -hd + t] }, { side: 'right', min: [hw - t, y0, -hd + t], max: [hw, y1, hd - t] },
+    { side: 'back', min: [-hw, y0, hd - t], max: [hw, y1, hd] }, { side: 'left', min: [-hw, y0, -hd + t], max: [-hw + t, y1, hd - t] },
+  ];
+}
+/** Toe holes woven into the long walls for climbing in (two steps on each long side): { side, a (along), y, w, h }. */
+export const TOE_HOLES = ['front', 'back'].flatMap((side) => [{ side, a: -0.22, y: 0.36, w: 0.14, h: 0.09 }, { side, a: 0.12, y: 0.68, w: 0.14, h: 0.09 }]);
+/** The optional door (basketDoor: true; big passenger baskets have one): on the right wall, hinged at its front edge. */
+export const BASKET_DOOR = { side: 'right', a0: -0.27, a1: 0.27, y0: 0.14, y1: 0.98 };
+// propane: four upright 20 US gallon (75 L) aluminum cylinders, 30.5 cm across and 78 cm tall to the valve collar,
+// in padded covers, one in each corner
+export const TANK = { r: 0.1525, h: 0.78, cover: 0.016 };
+export const TANK_SPOTS = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => [sx * (BASKET.w / 2 - BASKET.wall - TANK.r - TANK.cover - 0.004), sz * (BASKET.d / 2 - BASKET.wall - TANK.r - TANK.cover - 0.004)]);
+/** Where people stand (pilot first, at the front by the instruments), between the cylinders. */
+export const PEOPLE_SPOTS = [[0.26, -0.175], [-0.26, -0.175], [0.26, 0.175], [-0.26, 0.175]];
+export const PERSON_R = 0.17;   // the widest part of a figure (the torso), for clearance tests
+export const BURNER = { y: 2.15, frame: 0.72, coil: 0.12, coilH: 0.28, x: 0.165 };
+/** Envelope panels between the mouth and the vent: the horizontal load tapes sit on their joins. */
+export const PANELS = 12;
 export const MOUTH_Y = 5.4;                  // the mouth ring (bottom of the envelope, top of the skirt)
 export const SKIRT = { h: 1.9, flare: 0.25 };
 export const ENVELOPE = { height: 19.8, maxR: 8.28, ventR: 1.6, crownR: 3.6, bulge: 0.028 };   // (0.7.0: 2,550 m3, a 90,000 cubic-foot envelope)

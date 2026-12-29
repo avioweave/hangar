@@ -1,4 +1,4 @@
-// Skein 0.7.0: the hot-air balloon. Real-world sizes, the flight model and sightseeing autopilot, gores that repeat
+// Skein 0.7.0 (look 0.9.1): the hot-air balloon. Real-world sizes, the flight model and sightseeing autopilot, gores that repeat
 // a Fleet balloon livery once each, the rigging joined up, people inside the basket, the burner, vents and lights,
 // LOD caps and the no-pilot option.
 import { test } from 'node:test';
@@ -7,7 +7,9 @@ import './helpers/fake-document.mjs';
 import * as THREE from 'three';
 import { MODELS } from '../src/index.js';
 import { buildSkein } from '../src/models/skein/skein.js';
-import { ENVELOPE, BASKET, BURNER, MOUTH_Y, TOP_Y, envelopeVolume, envelopePoint, profileAt } from '../src/models/skein/shape.js';
+import { ENVELOPE, BASKET, BURNER, MOUTH_Y, TOP_Y, TANK, TANK_SPOTS, PEOPLE_SPOTS, PERSON_R, floorBox, envelopeVolume, envelopePoint, profileAt } from '../src/models/skein/shape.js';
+import { PARACHUTE, TURN_VENT } from '../src/models/skein/build.js';
+import { trianglesOf, overlappingTriangles } from './helpers/tri-overlap.mjs';
 import { normSkeinState, stepFlight, restFlight, sightseeing, pilotBalloon, flightPhase, FLIGHT } from '../src/models/skein/state.js';
 import { envelopePaintAt } from '../src/models/skein/paint.js';
 import { paintProblems } from '../src/common/paint.js';
@@ -23,7 +25,11 @@ test('sizes match a common 90,000 cubic-foot sport balloon', () => {
   assert.ok(ENVELOPE.height >= 18 && ENVELOPE.height <= 21, 'envelope height');
   assert.ok(ENVELOPE.maxR * 2 >= 15 && ENVELOPE.maxR * 2 <= 18, 'envelope width');
   assert.ok(BASKET.w >= 1.2 && BASKET.w <= 1.6 && BASKET.d >= 0.9 && BASKET.d <= 1.3 && BASKET.h >= 1.0 && BASKET.h <= 1.2, 'basket');
-  assert.ok(BURNER.y - BASKET.h >= 1.1 && BURNER.y - BASKET.h <= 1.6, 'the burner above the heads, under the mouth');
+  // (0.9.1, real baskets for pilot + 3: about 1.35-1.55 x 1.16 m, 1.12 m deep inside; the burner handle about 1.9 m
+  // over the floor)
+  assert.ok(BASKET.top - BASKET.floor >= 1.08 && BASKET.top - BASKET.floor <= 1.16, `inner depth ${(BASKET.top - BASKET.floor).toFixed(2)} m`);
+  assert.ok(BURNER.y - 0.045 - BASKET.floor >= 1.8 && BURNER.y - 0.045 - BASKET.floor <= 2.1, 'the blast valve grips about 1.9-2 m over the floor');
+  assert.ok(BURNER.y - BASKET.top >= 0.8 && BURNER.y - BASKET.top <= 1.6, 'the burner above the heads, under the mouth');
   assert.ok(MOUTH_Y - BURNER.y >= 2.5, 'the mouth well above the burner');
   const b = buildSkein(); assert.equal(b.specs.volume, Math.round(vol));
 });
@@ -109,14 +115,15 @@ test('people stand or sit inside the basket walls, below the burner, at every cr
       assert.ok(box.max.y < BURNER.y - 0.2 && box.min.y >= BASKET.floor - 0.001, `${pose}: ${q.name} height`);
     }
   }
-  // people don't overlap each other
-  b.update({ crew: 3, instant: true }, 0); g.updateWorldMatrix(true, true);
-  const boxes = b.levels.high.people.map((q) => new THREE.Box3().setFromObject(q).expandByScalar(-0.02));
-  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) assert.ok(!boxes[i].intersectsBox(boxes[j]), `people ${i} and ${j} overlap`);
+  // people don't overlap each other or the propane cylinders (round figures: torso radius PERSON_R; cylinders with covers)
+  for (let i = 0; i < PEOPLE_SPOTS.length; i++) {
+    for (let j = i + 1; j < PEOPLE_SPOTS.length; j++) assert.ok(Math.hypot(PEOPLE_SPOTS[i][0] - PEOPLE_SPOTS[j][0], PEOPLE_SPOTS[i][1] - PEOPLE_SPOTS[j][1]) >= 2 * PERSON_R, `people ${i} and ${j} overlap`);
+    for (const [x, z] of TANK_SPOTS) assert.ok(Math.hypot(PEOPLE_SPOTS[i][0] - x, PEOPLE_SPOTS[i][1] - z) >= PERSON_R + TANK.r + TANK.cover, `person ${i} in a cylinder`);
+  }
   const nb = buildSkein({ pilot: false, crew: 0, levels: ['high'], level: 'high' }); nb.update({ instant: true }, 0);
   assert.equal(nb.levels.high.people.filter((q) => shown(q)).length, 0);
   assert.ok(Math.abs(nb.seatMount.getWorldPosition(V()).y - BASKET.floor) < 1e-6);
-  assert.ok(shown(nb.levels.high.group.getObjectByName('basket-side-0')));
+  assert.ok(shown(nb.levels.high.group.getObjectByName('basket-walls')));
   nb.setPilot(true); assert.equal(nb.levels.high.people.filter((q) => shown(q)).length, 1);
 });
 
@@ -126,8 +133,8 @@ test('burner, vents and lights: flames grow with the burner, the envelope glows,
   b.update({ burner: 1, instant: true }, 0); assert.ok(L.flames[0].visible && L.flames[0].scale.y > 2, 'flame up to ~2.6 m');
   assert.ok(b.view.glow > 0.9);
   b.update({ pilotLight: false, instant: true }, 0); let pl = 0; L.group.traverse((o) => { if (o.name === 'pilot-light' && o.visible) pl++; }); assert.equal(pl, 0);
-  b.update({ vent: 1, instant: true }, 0); assert.ok(L.parts.vent.position.y > 0.5, 'parachute lifted');
-  b.update({ turn: 1, instant: true }, 0); assert.ok(L.parts.slits[1].scale.x > 0.9 && L.parts.slits[0].scale.x < 0.05, 'right turning vent open');
+  b.update({ vent: 1, instant: true }, 0); assert.ok(profileAt(1).y - L.parts.vent.position.y > 0.9, 'parachute drawn down');
+  b.update({ turn: 1, instant: true }, 0); assert.ok(L.parts.turnVents[1].open > 0.9 && L.parts.turnVents[1].flap.visible && !L.parts.turnVents[0].flap.visible, 'right turning vent open');
   let on = 0, off = 0; for (let i = 0; i < 120; i++) { b.update({ lights: { strobe: true }, blink: true }, 1 / 30); b.view.lit.strobe ? on++ : off++; }
   assert.ok(on > 0 && off > on);
   b.update({ yaw: 90, instant: true }, 0); assert.ok(Math.abs(b.lod.rotation.y + Math.PI / 2) < 1e-9, 'yaw turns the whole balloon');
@@ -176,4 +183,81 @@ test('controls (0.8.2): during a G descent the burner arrests the sink and climb
   console.log(`# G descent ${d.vs.toFixed(2)} m/s; +burner 10 s ${burn.sim.vs.toFixed(2)}; +vent 10 s ${vent.sim.vs.toFixed(2)}; autopilot alone ${alone.sim.vs.toFixed(2)}`);
   // the turning vents only yaw: the autopilot stays on
   assert.equal(pilotBalloon(d, { auto: true, target: 0 }, { turn: 1 }).auto, true);
+});
+
+// 0.9.1: Lewis's look review. Real sizes (20 US gallon cylinders, a 4-person basket), the floor inside the walls with
+// nothing overlapping, a floor seen from below, lights to scale with no glow sprites, per-part PBR, the parachute vent
+// opening a ring, turning-vent flaps, the optional basket door and no sand ballast.
+const levelOf = (lv, o = {}) => { const b = buildSkein({ levels: [lv], level: lv, ...o }); b.update({ instant: true }, 0); b.levels[lv].group.updateWorldMatrix(true, true); return b; };
+const named = (g, re) => { const out = []; g.traverse((o) => { if (o.isMesh && re.test(o.name)) out.push(o); }); return out; };
+test('basket floor: inset inside the walls on every level, 0 triangles overlapping the walls (also with the door)', () => {
+  const fb = floorBox();
+  assert.ok(fb.max[0] <= BASKET.w / 2 - BASKET.wall - 0.002 && fb.max[2] <= BASKET.d / 2 - BASKET.wall - 0.002, `floor inset ${JSON.stringify(fb)}`);
+  for (const [lv, o] of [['high', {}], ['medium', {}], ['low', {}], ['high', { basketDoor: true }]]) {
+    const g = levelOf(lv, o).levels[lv].group, floor = trianglesOf(named(g, /^basket-floor$/)), walls = trianglesOf(named(g, /^basket-(walls|wickerIn)$/));
+    assert.ok(floor.length >= 12 && walls.length > 40, `${lv}: ${floor.length} floor / ${walls.length} wall triangles`);
+    const bad = overlappingTriangles(floor, walls);
+    assert.equal(bad, 0, `${lv} ${JSON.stringify(o)}: ${bad} floor triangles touch or cross the walls`);
+  }
+});
+test('from below: rays straight up under the basket all hit its floor or skids first (the floor exists from below)', () => {
+  const g = levelOf('high').levels.high.group, ray = new THREE.Raycaster(), solid = named(g, /^basket-|^merged-skid|^basket-skid/);
+  let hit = 0, total = 0, floorHits = 0;
+  for (let x = -0.6; x <= 0.6; x += 0.1) for (let z = -0.45; z <= 0.45; z += 0.1) {
+    ray.set(V(x, -1, z), V(0, 1, 0)); const h = ray.intersectObjects(solid, false)[0]; total++;
+    if (h && h.point.y <= BASKET.floor + 1e-6) hit++; if (h && h.object.name === 'basket-floor') floorHits++;
+  }
+  assert.equal(hit, total, `${hit}/${total} rays hit the basket bottom`); assert.ok(floorHits > total / 2, `${floorHits} hit the floor's underside`);
+  console.log(`# from below: ${hit}/${total} rays hit the basket bottom, ${floorHits} the floor`);
+});
+test('propane cylinders: 20 US gallon size (about 30 cm x 78 cm), on the floor, inside the walls, each with a valve, gauge and a hose to the burner', () => {
+  const g = levelOf('high').levels.high.group, tanks = named(g, /fuel-tank/), hoses = named(g, /^fuel-hose$/);
+  const box = new THREE.Box3().setFromObject(tanks[0]), size = box.getSize(V());
+  // (merged: four cylinders in one mesh; measure one from the shape constants and the merged extent)
+  assert.ok(TANK.r * 2 >= 0.29 && TANK.r * 2 <= 0.32 && TANK.h >= 0.74 && TANK.h <= 0.82, 'cylinder size');
+  assert.ok(Math.abs(box.min.y - BASKET.floor) < 1e-6 && Math.abs(size.y - TANK.h) < 0.002, `on the floor, ${size.y.toFixed(3)} m tall`);
+  assert.ok(box.max.x <= BASKET.w / 2 - BASKET.wall && box.max.z <= BASKET.d / 2 - BASKET.wall, 'inside the walls');
+  assert.equal(hoses.length, 4);
+  for (const [i, h] of hoses.entries()) {
+    const p = h.geometry.attributes.position, a = V().fromBufferAttribute(p, 0), b = V().fromBufferAttribute(p, p.count - 1), [x, z] = TANK_SPOTS[i];
+    assert.ok(Math.hypot(a.x - x, a.z - z) < 0.1 && Math.abs(a.y - (BASKET.floor + TANK.h + 0.05)) < 0.03, `hose ${i} starts at its valve`);
+    assert.ok(Math.abs(Math.abs(b.x) - BURNER.x) < 0.03 && Math.abs(b.y - BURNER.y) < 0.03, `hose ${i} ends at a burner`);
+  }
+  console.log(`# cylinders ${(TANK.r * 2 * 100).toFixed(1)} cm x ${(TANK.h * 100).toFixed(0)} cm (measured ${(size.y * 100).toFixed(1)} cm tall)`);
+});
+test('lights to scale, no glow sprites; per-part PBR; no sand ballast', () => {
+  for (const lv of LEVELS) { let sprites = 0; levelOf(lv).levels[lv].group.traverse((o) => { if (o.isSprite) sprites++; }); assert.equal(sprites, 0, `${lv}: no glow sprites`); }
+  const L = levelOf('high').levels.high, s = new THREE.Box3().setFromObject(L.parts.strobe).getSize(V()), pk = new THREE.Box3().setFromObject(L.parts.pack).getSize(V());
+  assert.ok(Math.max(s.x, s.z) <= 0.04, `strobe lens ${(s.x * 100).toFixed(1)} cm`); assert.ok(Math.max(pk.x, pk.y, pk.z) <= 0.2, 'instrument pack');
+  const M = L.materials;
+  assert.ok(M.envelope.isMeshPhysicalMaterial && M.envelope.metalness === 0 && M.envelope.sheen > 0 && M.envelope.normalMap && M.envelope.roughnessMap, 'rip-stop nylon');
+  const off = { ...M.envelope }; L.setDetail(false); assert.ok(M.envelope.roughness >= 0.5 && M.envelope.roughness <= 0.6 && !M.envelope.normalMap, 'flat nylon roughness 0.5-0.6'); L.setDetail(true); assert.ok(M.envelope.normalMap === off.normalMap);
+  assert.ok(M.envelope.normalMap.repeat.x === 16, 'one fabric tile per gore');
+  for (const k of ['steel', 'coil', 'alu', 'brass']) assert.ok(M[k].metalness === 1 && M[k].envMap, `${k} is metal`);
+  for (const k of ['basket', 'rim', 'leather', 'rope', 'skirt', 'cover', 'hose']) assert.equal(M[k].metalness, 0, `${k} is not metal`);
+  assert.ok(M.basket.normalMap && M.basket.roughnessMap && M.basket.map, 'wicker maps');
+  let sand = 0; L.group.traverse((o) => { if (/sand|ballast/i.test(o.name)) sand++; }); assert.equal(sand, 0, 'modern balloons carry no sand');
+});
+test('parachute vent: at rest wider than the hole (sealed); pulled, its edge comes inside the vent ring and drops, opening a ring', () => {
+  const b = levelOf('high'), L = b.levels.high, ventTop = profileAt(1).y;
+  assert.ok(PARACHUTE.r > ENVELOPE.ventR + 0.2, 'overlaps the vent hole at rest');
+  b.update({ vent: 1, instant: true }, 0);
+  const s = L.parts.vent.scale.x, edge = PARACHUTE.r * s;
+  assert.ok(edge < ENVELOPE.ventR - 0.1, `open: edge ${edge.toFixed(2)} m inside the ${ENVELOPE.ventR} m hole`);
+  assert.ok(ventTop - L.parts.vent.position.y > 1, `drawn down ${(ventTop - L.parts.vent.position.y).toFixed(2)} m`);
+  console.log(`# parachute open: edge ${edge.toFixed(2)} m (hole ${ENVELOPE.ventR} m), down ${(ventTop - L.parts.vent.position.y).toFixed(2)} m`);
+  // turning vent: the flap stands out from the envelope
+  b.update({ vent: 0, turn: -1, instant: true }, 0);
+  const v = L.parts.turnVents[0], p = v.flap.geometry.attributes.position, P = v.P[4], N = v.N[4], free = V().fromBufferAttribute(p, 8);
+  const out = free.clone().sub(P).dot(N);
+  assert.ok(out > TURN_VENT.w * 0.8, `left flap ${out.toFixed(2)} m out`);
+  b.update({ turn: 0, instant: true }, 0); assert.ok(!v.flap.visible && !v.slot.visible, 'shut: nothing shows');
+  console.log(`# turning vent flap ${out.toFixed(2)} m out`);
+});
+test('basketDoor: off by default (toe holes only); on adds a framed door with hinges and a latch', () => {
+  const plain = levelOf('high'), door = levelOf('high', { basketDoor: true });
+  const tags = (b) => new Set(b.levels.high.parts.boxes.map((x) => x.tag));
+  assert.ok(tags(plain).has('toe-hole') && !tags(plain).has('door'));
+  assert.ok(tags(door).has('door') && tags(door).has('door-hinge') && tags(door).has('door-latch'));
+  assert.equal(plain.basketDoor, false); assert.equal(door.basketDoor, true);
 });

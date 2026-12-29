@@ -24,7 +24,7 @@ dependency: you bring your own copy).
 | `whorl` | **Whorl** | A generic light single-engine helicopter: a three-blade main rotor and a two-blade tail rotor that turn at the rate you ask (`rotor`), blades that droop at rest and cone up at speed, a disc you tilt with the cyclic, skids, a cabin with hinged pilot doors and sliding cabin doors, seats and a panel inside, nav lights, two beacons, strobes, a landing light and a steerable searchlight that lights a spot on the ground. Rescue, medical, police, news and Charcoal & Gold paint schemes (generic). Realistic and Show systems looks. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 25, 70, 200 and 800 m. | Ready (0.4.0) |
 | `bobbin` | **Bobbin** | A generic paraglider: an arched ram-air canopy with 48 cells (puffed between the ribs, open cell mouths at the front), suspension lines cascading in A, B, C and D rows down to four risers, brake lines to the pilot's hands, a speed bar, a pilot seated in a harness (a pod harness in free flight) and an optional paramotor: back-mounted engine, fuel tank, two-blade propeller and a round cage with a net. Brakes bend the trailing edge and bank the glider; the speed bar shortens the front risers. Canopy patterns: alternating cells, colored tips, sunburst, chevrons and more. Realistic and Show systems looks. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.5.0) |
 | `tatting` | **Tatting** | A generic weight-shift ultralight: a one-seat three-wheel trike (foot-steered nose wheel, mast, front strut, seat, tank, a two-cylinder pusher engine with a 1.64 m propeller) hung under a stiff triangular flexwing (9.6 m span, 15.6 m², 127-degree nose) flown with a control bar. Three more variants: the same wing as a hang glider with a prone pilot who launches and lands on foot, the cart alone, and a powered parachute (the cart under a rectangular ram-air canopy, foot steering bars, caged propeller). An optional propeller cage on the trike. A seated or prone pilot (optional), one white strobe, wingtip LEDs. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 40, 110, 260 and 900 m. | Ready (0.6.9) |
-| `skein` | **Skein** | A generic hot-air balloon of about 2,550 m³ (90,000 cubic feet; 19.8 m tall, 16.6 m across): sixteen gores with load tapes, a crown with a parachute vent, two turning vents, a skirt, cables to a double burner with flames and blue pilot lights, a wicker basket with a padded rim, fuel tanks, a pilot and up to three passengers (standing or seated). The envelope glows from inside when the burner fires. A small flight model with a sightseeing autopilot. Wears AvioWeave Fleet balloon liveries. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 70, 180, 420 and 1400 m. | Ready (0.7.0) |
+| `skein` | **Skein** | A generic hot-air balloon of about 2,550 m³ (90,000 cubic feet; 19.8 m tall, 16.6 m across): sixteen gores of satin rip-stop nylon with vertical and horizontal load tapes, a crown with a parachute vent that drops open when pulled, two turning vents with flaps, a dark fire-resistant skirt, cables to a stainless double burner (coils, blast valves, gauges, flames and blue pilot lights) fed by hoses from four padded 20 US gallon propane cylinders, a woven basket on skids with toe holes, a suede padded rim, rope handles and an optional door, a pilot and up to three passengers (standing or seated). The envelope glows from inside when the burner fires. A small flight model with a sightseeing autopilot. Wears AvioWeave Fleet balloon liveries. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 70, 180, 420 and 1400 m. | Ready (0.7.0; look 0.9.1) |
 | `darner` | **Darner** | A generic small passenger blimp: an envelope 52 m long and 12.8 m across (about 4,050 m³ of helium) with nose battens and a mooring cone, four fins in a + with rudders and elevators, two five-blade ducted propellers on outriggers, a landing wheel, nav lights, beacons and strobes, and a gondola for a pilot, a copilot and six passengers with windows, a door that swings out and a folding step. You can walk around inside the gondola: first-person walking with box collision, the door, seats you can sit in, several people aboard and a ride-along view, all from the shared walk system. A small flight model with a cruise autopilot. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 110, 280, 650 and 1400 m. | Ready (0.8.0) |
 | `doily` | **Doily** | **Made-up fun:** a pretend flying saucer for the bonus saucer courses, 11 m across: a lens hull with soft metallic panels and seams, a clear dome on a gasket, a spinning rim band with sixteen light pods that show six patterns (chase, pulse, all on, greeting, we come in peace, distress), a marquee of invented glyphs, three telescoping landing legs, a boarding ramp into a round cabin you can walk around in (a pilot at the glyph console and four guest seats), a tractor beam with drifting motes, anti-gravity trim, a cloak (and a cloak that fails), entry heat with a plasma trail and a weather-balloon disguise. A placeholder alien pilot, or your own character at `seatMount`. Five stages of detail: high, medium and low built, then a far silhouette and a dot; they switch at 45, 120, 320 and 900 m. | Ready (0.9.0) |
 | `spindle` | **Spindle** | A generic high-wing single-engine trainer with fixed landing gear. | Next; not in the package yet ([plan](docs/spindle-plan.md)) |
@@ -349,7 +349,7 @@ very simple and needs work for the trike itself').**
 
 ```js
 import { buildSkein, stepFlight, restFlight, sightseeing } from '@lewismoten/avioweave-hangar';
-const balloon = buildSkein({ registration: 'N47AW', crew: 2, pose: 'standing' });   // basket floor on y = 0
+const balloon = buildSkein({ registration: 'N47AW', crew: 2, pose: 'standing' });   // skids on y = 0 (basketDoor: true adds a door)
 scene.add(balloon.group);
 let sim = restFlight();                                   // your own flight model, or this small one
 function frame(dt, t) {
@@ -364,11 +364,11 @@ function frame(dt, t) {
 | --- | --- | --- | --- |
 | `burner` | true/false or 0..1 | 0 | The main burner blast: two flames up to about 2.6 m, the envelope lit from inside in its own colors, a warm light on the basket. |
 | `pilotLight` | true/false | true | The small blue pilot flames that light the burner. |
-| `vent` | 0..1 | 0 | The parachute vent in the crown pulled open: the cap lifts 0.7 m and hot air spills out (descend). |
-| `turn` | -1..1 | 0 | The turning vents on the envelope's sides: one opens and the balloon yaws slowly that way. |
+| `vent` | 0..1 | 0 | The parachute vent pulled open: the parachute inside the crown drops 1.1 m and gathers in, opening a ring round it that spills hot air (descend). |
+| `turn` | -1..1 | 0 | The turning vents on the envelope's sides: one flap opens over its slot and the balloon yaws slowly that way. |
 | `yaw` | degrees | 0 | The heading it is drawn at (a balloon drifts with the wind; your flight model owns this). |
 | `crew`, `pose` | 0..3, `'standing'` / `'seated'` | 2, standing | Passengers besides the pilot (also `setCrew`, `setPose` and build options). |
-| `lights` | `{ strobe, panel }` | off | A white strobe on the burner frame and the instrument light. |
+| `lights` | `{ strobe, panel }` | off | A small white LED strobe on the burner frame (4 cm, no halo: balloons fly by day, a strobe is an option for twilight) and the instrument pack's backlight. |
 | `blink`, `instant` | | | As for Needle. |
 
 **Flight model and sightseeing (state.js).** `stepFlight(sim, { burner, vent, turn }, dt)` heats the envelope air
@@ -390,17 +390,32 @@ sides at the widest part.
 **Your own people.** `pilot: false` (or `setPilot(false)`, the demo's **Show pilot** box) hides the pilot; `crew: 0`
 hides the passengers. `seatMount` is the pilot's spot on the basket floor; `crewAnchors.spots` are all four.
 
+**How it is built (0.9.1).** The envelope is satin rip-stop nylon (roughness about 0.55, no metal, a soft sheen) with
+5 cm load tapes on every gore seam, 3 cm tapes at the twelve panel joins and the fabric puffed out a little between
+them (a normal map, one tile per panel); the parachute is a disc wider than the vent hole held up against it by the
+hot air, and pulling the vent line draws it down and in. The skirt is heavier fire-resistant cloth. The burner frame
+and coils are stainless steel, the propane cylinders aluminum under padded covers with a valve, a contents gauge and a
+carry ring, the flex poles in leather sleeves, the basket woven (wicker color, normal and roughness maps) with a suede
+rim, leather corner guards, two toe holes on each long side (that is how most baskets are boarded; `basketDoor: true`
+adds the door big passenger baskets have), rope handles inside and out, a plywood floor inside the walls and two
+hardwood skids. Modern hot-air balloons carry no sand ballast, so there are no sandbags. `setSurfaceDetail(false)`
+takes the close-up maps off (the demo's Surface detail box).
+
 | Level | Triangles | Draw calls | What it has |
 | --- | --- | --- | --- |
-| `high` | 16,928 | 61 | Six columns across every gore, load tape ribbons, the parachute, people, fuel tanks, burner coils. |
-| `medium` | 5,108 | 39 | Three columns a gore, tapes as lines, still parts merged. From 70 m. |
-| `low` | 1,112 | 23 | One column a gore, no tapes, people or tanks. From 180 m. |
-| `far` | 884 | 17 | The low level clustered on 60 cm. From 420 m. |
+| `high` | 25,848 | 54 | Five columns across every gore, tape ribbons, the parachute with its shroud lines, people, cylinders with valves, hoses, coiled burners, toe holes, rope handles, close-up maps. |
+| `medium` | 10,388 | 43 | Three columns a gore, tapes as lines, ringed burners, plain cylinders, still parts merged, close-up maps. From 70 m. |
+| `low` | 1,352 | 20 | One column a gore, no tapes, people, cylinders or maps. From 180 m. |
+| `far` | 972 | 12 | The low level clustered on 60 cm. From 420 m. |
 | `dot` | 60 | 1 | Two six-sided drums and the basket, in the balloon's colors. From 1,400 m. |
 
 **How it was checked (test/skein.test.mjs, test/browser-skein.mjs).** The envelope's volume from its profile is
-2,548 m³ (a 90,000 cubic-foot envelope is 2,550); basket 1.4 x 1.1 x 1.12 m; the burner 1.3 m over the basket rim
-and 3 m under the mouth. Every gore carries the same livery uv; every cable runs from the mouth ring to a burner frame
+2,548 m³ (a 90,000 cubic-foot envelope is 2,550); basket 1.5 x 1.2 m, 1.12 m deep inside (baskets for a pilot and
+three are about 1.35-1.55 x 1.16 m, 1.12 m deep, from basket makers' published sizes); the blast valve grips 2.0 m over
+the floor and the burner 3.3 m under the mouth; propane cylinders 30.5 cm across and 78 cm tall (the 20 US gallon,
+75 L class). The floor sits inside the walls with a 3 mm gap and 0 of its triangles touch a wall triangle (exact
+triangle tests, every level, with and without the door); rays straight up under the basket all hit its bottom; each
+hose runs from a cylinder valve to a burner; no glow sprites anywhere, the strobe lens 2.8 cm. Every gore carries the same livery uv; every cable runs from the mouth ring to a burner frame
 corner; people stay inside the basket walls and under the burner at every crew size and pose, and don't overlap;
 sightseeing to 60 m never climbs faster than 1.6 m/s and holds within 8 m. A skein is a loosely coiled length of yarn,
 as round and soft as an envelope.
@@ -1176,6 +1191,7 @@ Skein's groups: Look; Paint; View and camera; Burner and flight; Basket; Lights.
 | | H | Pilot lights |
 | | ← → | Turning vents: the balloon turns slowly (the TURN L .. TURN R bar) |
 | **Basket** | C, D | Number of passengers; standing or seated |
+| | B | Basket door on or off (most baskets have toe holes only) |
 | **Lights** | 3, 6 | Strobe; instrument light |
 
 Space or ↓ while the autopilot flies hands control back to you at once, as a real pilot simply takes over (the

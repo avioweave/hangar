@@ -50,7 +50,7 @@ function livery() {
   };
 }
 const CAGE_PARAM = new URLSearchParams(location.search).get('cage');   // Tatting: ?cage=on / off (default: on for the powered parachute only)
-const buildOne = (extra = {}) => MODELS[modelId].build({ ...livery(), level: 'auto', mode: state.mode, pilot: state?.pilot !== false, ...(modelId === 'tatting' && CAGE_PARAM ? { propCage: CAGE_PARAM !== 'off' } : {}), ...extra });
+const buildOne = (extra = {}) => MODELS[modelId].build({ ...livery(), level: 'auto', mode: state.mode, pilot: state?.pilot !== false, basketDoor: !!state?.basketDoor, ...(modelId === 'tatting' && CAGE_PARAM ? { propCage: CAGE_PARAM !== 'off' } : {}), ...extra });
 let plane = buildOne();
 scene.add(plane.group);
 let lineup = null;   // one copy per stage at a fixed level, side by side (built the first time S is pressed)
@@ -147,8 +147,8 @@ const VIEW_SPOTS = {
     top: { target: [0, 1.5, 0.1], az: 0.0001, el: 1.45, dist: 18 },
   },
   skein: {
-    basket: { target: [0, 1.2, 0], az: -2.3, el: 0.3, dist: 4.6 },           // basket, people, fuel tanks, instruments
-    burner: { target: [0, 2.7, 0], az: -2.1, el: 0.05, dist: 3.4 },          // the double burner, pilot lights, flames
+    basket: { target: [0, 1.0, 0], az: -2.3, el: 0.45, dist: 4.4 },          // basket (wicker, toe holes, rim, handles), people, propane cylinders
+    burner: { target: [0, 2.35, 0], az: -2.1, el: 0.12, dist: 2.6 },         // the double burner, coils, blast valves, pilot lights, flames, hoses
     mouth: { target: [0, 5.2, 0], az: -2.3, el: 0.12, dist: 10 },            // the skirt, mouth and cables
     envelope: { target: [0, 14, 0], az: -2.4, el: 0.12, dist: 34 },          // the envelope, gores, tapes, turning vents
     quarter: { target: [0, 12.5, 0], az: -2.45, el: 0.18, dist: 46 },        // the whole balloon
@@ -511,6 +511,7 @@ function onPress(e) {
   if (state.walk !== before.walk) setWalk(state.walk);
   if (modelId === 'darner' && state.crew !== before.crew) plane.setPassengers(state.crew);
   if (modelId === 'doily' && state.crop !== before.crop) { sim.crop = 0; doilyExtras(); }
+  if (state.basketDoor !== before.basketDoor) rebuildPlane();   // (0.9.1) Skein's basket door is a build option
   if (state.night !== before.night) setNight(state.night);
   if (state.jacks !== before.jacks) for (const p of planes()) p.setJacks(state.jacks);
   if (state.lineup !== before.lineup) {
@@ -602,6 +603,7 @@ function statusOf(a) {
       case 'turn': return [v.turn ? (v.turn > 0 ? 'right' : 'left') : '', !!v.turn];
       case 'crew': return [`${state.crew} + pilot`, state.crew > 0];
       case 'pose': return [state.pose, state.pose === 'seated'];
+      case 'basketDoor': return [state.basketDoor ? 'on' : 'off', !!state.basketDoor];
       case 'ground': return [state.auto ? (state.ground ? 'landing' : 'cruise') : 'manual', !!state.auto];
       default: return ['', false];
     }
@@ -765,6 +767,14 @@ function applyBar() {
 }
 
 // ---- switching models: a fresh state, paint, legend, floor and camera for the new one
+/** Build the shown model again (a build option changed), keeping where it flies, its paint, look and camera. */
+function rebuildPlane() {
+  const at = plane.group.position.clone();
+  for (const p of planes()) scene.remove(p.group);
+  lineup = null; state.lineup = false;
+  plane = buildOne(); plane.group.position.copy(at); scene.add(plane.group);
+  lv?.reapply(); applyLivery(); applyMode(); step(0); panels();
+}
 function setModel(id) {
   if (!Object.prototype.hasOwnProperty.call(MODELS, id) || id === modelId) return plane;
   for (const p of planes()) scene.remove(p.group);

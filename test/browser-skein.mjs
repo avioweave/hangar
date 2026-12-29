@@ -87,6 +87,24 @@ for (const [w, h] of [[1440, 760], [1280, 700]]) {
   await page.locator('#scene').screenshot({ path: `${out}/basket-seated.png` });
   const pil = await page.evaluate(() => { const c = () => demo.plane.levels.high.people[0].visible; const a = c(); document.getElementById('showPilot').click(); demo.step(0); const b = c(); document.getElementById('showPilot').click(); demo.step(0); return { a, b, c: c() }; });
   check('Show pilot off hides the pilot', pil.a && !pil.b && pil.c, JSON.stringify(pil));
+  // (0.9.1) the look: B adds the basket door (a rebuild that keeps the paint); from below the basket floor fills the view
+  await page.locator('#scene').focus();
+  await page.keyboard.press('b');
+  const door = await page.evaluate(() => { demo.step(0); return { on: demo.plane.basketDoor, tags: demo.plane.levels.high.parts.boxes.filter((x) => /^door/.test(x.tag)).length, crew: demo.plane.view.crew }; });
+  await page.evaluate(() => { demo.sim.flight.yaw = 0; demo.step(0); demo.target.set(0.9, 0.6, 0); Object.assign(demo.orbit, { az: 1.35, el: 0.2, dist: 3.2 }); demo.placeCamera(); demo.render(0); });
+  await page.locator('#scene').screenshot({ path: `${out}/basket-door.png` });
+  await page.keyboard.press('b');
+  const door2 = await page.evaluate(() => { demo.step(0); return demo.plane.basketDoor; });
+  check('(0.9.1) B adds the basket door (hinges, latch) and takes it away again; passengers kept', door.on && door.tags >= 4 && door.crew === 3 && door2 === false, JSON.stringify({ door, door2 }));
+  const under = await page.evaluate(() => {
+    demo.setView('basket'); demo.render(0);
+    demo.camera.position.set(0.9, -1.4, 0.7); demo.camera.lookAt(0, 0.05, 0); demo.renderer.render(demo.scene, demo.camera);
+    const f = frame(); let n = 0, c = 0; const cx = f.W / 2, cy = f.H / 2;
+    for (let y = cy - 30; y < cy + 30; y += 3) for (let x = cx - 30; x < cx + 30; x += 3) { const i = (y * f.W + x) * 4; c++; if (Math.abs(f.px[i] - f.px[0]) + Math.abs(f.px[i + 1] - f.px[1]) + Math.abs(f.px[i + 2] - f.px[2]) > 40) n++; }
+    return { center: n / c, ink: ink(f) };
+  });
+  await page.locator('#scene').screenshot({ path: `${out}/under-basket.png` });
+  check('(0.9.1) from under the basket the floor fills the middle of the view (no sky through it)', under.center > 0.98 && under.ink > 5000, JSON.stringify(under));
   // a Fleet balloon design from the liveries site: the same mask on every gore (pixel samples at the same spot on two gores)
   const liv = await page.evaluate(async (cat) => {
     try {

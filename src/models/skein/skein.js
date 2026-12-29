@@ -1,10 +1,13 @@
 // skein.js - Skein (working name): a generic hot-air balloon built from code with three.js, in three levels of detail.
-// An envelope of N vertical gores (16 by default) with load tapes, a crown with a parachute vent, turning vents and a
-// skirt; cables down to a burner frame with a double burner (flames that blast on command, blue pilot lights); a
-// wicker basket with a padded rim, fuel tanks, a pilot and up to three passengers (standing or seated). The envelope
-// glows from inside when the burner fires. Wears the shared paint system and AvioWeave Fleet 'balloon' liveries.
+// An envelope of N vertical gores (16 by default) of satin rip-stop nylon with vertical and horizontal load tapes, a
+// crown with a parachute vent (it drops and opens a ring when pulled), two turning vents with flaps and a dark
+// fire-resistant skirt; cables down to a stainless burner frame with a double burner (coils, blast valves, gauges,
+// flames on command, blue pilot lights) fed by hoses from four padded 20 US gallon cylinders; a woven basket on skids
+// with toe holes, a suede padded rim, rope handles and an optional door; a pilot and up to three passengers (standing
+// or seated). The envelope glows from inside when the burner fires. Wears the shared paint system and AvioWeave Fleet
+// 'balloon' liveries.
 //
-//   const balloon = buildSkein({ pattern, second, colors, registration, gores, crew, pose, mode, level, levels })
+//   const balloon = buildSkein({ pattern, second, colors, registration, gores, crew, pose, basketDoor, mode, level, levels })
 //   scene.add(balloon.group);          // basket floor on y = 0; put it at your altitude
 //   balloon.update({ burner: 1, vent: 0, turn: 0, lights: { strobe: true }, blink: true }, dt);
 //   balloon.applyDesign(designFromRecord(entry, catalogUrl, { type: 'balloon', palette: 'colorful' }));
@@ -36,32 +39,18 @@ export function drawEnvelope(g, { pattern, second, colors }, gores = DEFAULT_GOR
   g.fillStyle = 'rgba(0,0,0,0.10)';   // faint seams along the load tapes
   for (let i = 0; i <= gores; i++) g.fillRect(Math.round((i / gores) * w) - 1, 0, 2, h);
 }
-/** Wicker: a tan basket weave, 256 x 128. */
-function wickerTexture() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
-  g.fillStyle = '#8a6a3c'; g.fillRect(0, 0, 256, 128);
-  for (let y = 0; y < 128; y += 8) for (let x = 0; x < 256; x += 16) {
-    const o = (y / 8) % 2 ? 8 : 0;
-    g.fillStyle = (x / 16 + y / 8) % 2 ? '#b08850' : '#9c7642'; g.fillRect((x + o) % 256, y + 1, 14, 6);
-  }
-  g.fillStyle = 'rgba(40,25,10,0.5)'; for (let x = 0; x < 256; x += 16) g.fillRect(x, 0, 2, 128);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2); t.anisotropy = 4;
-  return t;
-}
-
 /** The dot stage's outline (0.7.0): the envelope as two six-sided drums and the basket; 60 triangles. */
 const skeinSilhouette = () => [
-  { disc: 7.8, h: 7.5, at: [0, MOUTH_Y + 12.3, 0] }, { disc: 4.8, h: 8.5, at: [0, MOUTH_Y + 4.5, 0] }, { size: [BASKET.w, BASKET.h, BASKET.d], at: [0, BASKET.h / 2, 0] },
+  { disc: 7.8, h: 7.5, at: [0, MOUTH_Y + 12.3, 0] }, { disc: 4.8, h: 8.5, at: [0, MOUTH_Y + 4.5, 0] }, { size: [BASKET.w, BASKET.top, BASKET.d], at: [0, BASKET.top / 2, 0] },
 ];
 
-export function buildSkein({ pattern, second, wingPattern, colors, registration, gores = DEFAULT_GORES, crew = 2, pose = 'standing', pilot = true, mode = 'sim', level = 'auto', levels, lodDistances = {} } = {}) {
+export function buildSkein({ pattern, second, wingPattern, colors, registration, gores = DEFAULT_GORES, crew = 2, pose = 'standing', pilot = true, basketDoor = false, mode = 'sim', level = 'auto', levels, lodDistances = {} } = {}) {
   gores = Math.max(8, Math.min(32, Math.round(gores) || DEFAULT_GORES));
   const liveryU = liveryUniforms(), glow = { value: new THREE.Color(0, 0, 0) };
-  const lodm = makeLod('skein', (lv) => buildSkeinLevel(SKEIN_DETAIL[lv], { gores, liveryU, glow }), { levels, distances: { ...SKEIN_LOD_DISTANCES, ...lodDistances }, liveryU, far: { cell: 0.6, silhouette: skeinSilhouette } });
+  const lodm = makeLod('skein', (lv) => buildSkeinLevel(SKEIN_DETAIL[lv], { gores, glow, basketDoor: !!basketDoor }), { levels, distances: { ...SKEIN_LOD_DISTANCES, ...lodDistances }, liveryU, far: { cell: 0.6, silhouette: skeinSilhouette } });
   const { lod, L, built } = lodm;
   for (const k of built) for (const m of ['envelope', 'skirt', 'basket']) addLiveryShader(L[k].materials[m], liveryU);
   const light = new THREE.PointLight(0xffa04a, 0, 30, 1.6); light.position.set(0, BURNER.y + 5, 0); light.name = 'burner-glow'; lod.add(light);
-  const basketTex = wickerTexture();
 
   let livery = null, own = [];
   function setLivery(l = {}) {
@@ -71,7 +60,7 @@ export function buildSkein({ pattern, second, wingPattern, colors, registration,
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; t.wrapS = THREE.RepeatWrapping;
     const lum = ((livery.colors.base >> 16) & 255) * 0.3 + ((livery.colors.base >> 8) & 255) * 0.59 + (livery.colors.base & 255) * 0.11;
     const marks = livery.registration ? marksTexture(livery.registration, lum > 140 ? 0x16181c : 0xffffff, livery.colors.base) : null;
-    for (const k of built) L[k].setLivery(livery, { envelopeTex: t, basketTex, marksTex: marks });
+    for (const k of built) L[k].setLivery(livery, { envelopeTex: t, marksTex: marks });
     for (const x of own) x.dispose(); own = [t, marks].filter(Boolean);
     lodm.refresh();   // the dot's colors
     view.livery = { ...livery };
@@ -87,8 +76,6 @@ export function buildSkein({ pattern, second, wingPattern, colors, registration,
     design = d || null; designAtlas = d ? atlas : null;
     setLiveryUniforms(liveryU, design, designAtlas);
     lodm.refresh();
-    for (const k of built) L[k].materials.basket.map = design ? null : basketTex;
-    for (const k of built) L[k].materials.basket.needsUpdate = true;
     view.design = design ? { id: design.id, name: design.name, version: design.version, palette: design.palette, colors: { ...design.colors } } : null;
     return design;
   }
@@ -104,7 +91,7 @@ export function buildSkein({ pattern, second, wingPattern, colors, registration,
     return setDesign({ ...design, colors: next, palette: palette || design.palette }, designAtlas);
   }
 
-  let motion = restSkein(), time = 0, last = {}, visualMode = normMode(mode);
+  let motion = restSkein(), time = 0, last = {}, visualMode = normMode(mode), surface = true;
   let people = Math.max(0, Math.min(MAX_CREW, Math.round(crew))), stance = POSES.includes(pose) ? pose : 'standing', showPilot = pilot !== false;
   const view = { model: 'skein', burner: 0, flame: 0, glow: 0, vent: 0, turn: 0, crew: people, pose: stance, mode: visualMode, level: 'high', livery: null, design: null };
   function update(s = {}, dt = 0) {
@@ -144,6 +131,9 @@ export function buildSkein({ pattern, second, wingPattern, colors, registration,
     setDesign, applyDesign, setDesignColors, get design() { return design; }, get designAtlas() { return designAtlas; }, liveryUniforms: liveryU,
     setCrew(k) { people = Math.max(0, Math.min(MAX_CREW, Math.round(k) || 0)); update({ ...last, crew: people }, 0); return people; },
     setPose(x) { stance = POSES.includes(x) ? x : stance; update({ ...last, pose: stance }, 0); return stance; },
+    /** Close-up surface maps (fabric puckers and tapes, wicker weave, leather grain) on or off (0.9.1). */
+    setSurfaceDetail(on) { surface = on !== false; for (const k of built) L[k].setDetail(surface); return surface; }, get surfaceDetail() { return surface; },
+    basketDoor: !!basketDoor,
     paint: SKEIN_PAINT, gores, specs: { height: TOP_Y, diameter: ENVELOPE.maxR * 2, volume: Math.round(envelopeVolume()) },
     paintParts: () => paintParts(L[built[0]].group),
     get mode() { return visualMode; }, get level() { return lodm.stage(); }, get levelChoice() { return lodm.choice; }, stages: lodm.stages.slice(), lodStages: lodm,

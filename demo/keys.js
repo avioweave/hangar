@@ -128,6 +128,7 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['arrowleft', 'arrowright'], shift: false, action: 'turn', hold: true },
     { keys: ['c'], action: 'crew' },
     { keys: ['d'], action: 'pose' },
+    { keys: ['b'], action: 'basketDoor' },             // (0.9.1) the optional door big passenger baskets have
     { keys: ['3'], shift: false, action: 'light:strobe' },
     { keys: ['6'], shift: false, action: 'light:panel' },
     ...COMMON('skein'),
@@ -249,7 +250,7 @@ export const LEGEND_GROUPS = {
     { id: 'paint', title: 'Paint', open: true, rows: [['P', 'Envelope paint', 'pattern'], ['W', 'Crown', 'wingPattern'], ['K L', 'Colors', 'palette'], ['Y', 'Scheme', 'preset'], ['R', 'Registration', 'registration']] },
     { id: 'view', title: 'View and camera', open: false, rows: VIEW_ROWS },
     { id: 'engine', title: 'Burner and flight', open: true, rows: [['Space', 'Burner: climb', 'burner'], ['↓', 'Vent: sink', 'vent'], ['G', 'Autopilot', 'ground'], ['H', 'Pilot light', 'pilotLight'], ['← →', 'Turning vents', 'turn']] },
-    { id: 'crew', title: 'Basket', open: true, rows: [['C', 'Passengers', 'crew'], ['D', 'Standing / seated', 'pose']] },
+    { id: 'crew', title: 'Basket', open: true, rows: [['C', 'Passengers', 'crew'], ['D', 'Standing / seated', 'pose'], ['B', 'Basket door', 'basketDoor']] },
     { id: 'lights', title: 'Lights', open: true, rows: [['3', 'Strobe', 'light:strobe'], ['6', 'Instrument light', 'light:panel']] },
   ],
   darner: [
@@ -292,7 +293,7 @@ export function initialState(model = 'needle') {
       lights: { nav: true, beacon: true, strobe: false, searchlight: false, landing: false, panel: false }, avionics: false, avionicsBus1: false, avionicsBus2: false };
   }
   if (model === 'bobbin') return { ...common, engine: false, paramotor: true, ground: false, pilot: true, lights: { nav: false, strobe: true } };
-  if (model === 'skein') return { ...common, ground: true, pilot: true, pilotLight: true, crew: 2, pose: 'standing', lights: { strobe: false, panel: false } };
+  if (model === 'skein') return { ...common, ground: true, pilot: true, pilotLight: true, crew: 2, pose: 'standing', basketDoor: false, lights: { strobe: false, panel: false } };
   if (model === 'darner') return { ...common, engine: false, ground: true, auto: false, walk: false, door: false, crew: 2, pilot: true, lights: { nav: true, beacon: true, strobe: false, cabin: false } };
   if (model === 'tatting') return { ...common, engine: false, variant: 0, ground: true, pilot: true, lights: { nav: false, strobe: true } };   // parked on its wheels
   if (model === 'doily') return { ...common, hover: false, legs: true, ramp: false, beam: false, cow: false, crop: 0, trim: 0, ringSpin: true, lightPattern: 0, glyphPhrase: 0, cloak: false, cloakFailure: false, entry: false, disguise: false, walk: false, pilot: true, crew: 0, lights: {} };
@@ -344,6 +345,7 @@ export function press(s, key, shift = false, code = '', counts = {}) {
     case 'entry': n.entry = !n.entry; break;
     case 'disguise': n.disguise = !n.disguise; break;
     case 'pose': n.pose = n.pose === 'seated' ? 'standing' : 'seated'; break;
+    case 'basketDoor': n.basketDoor = !n.basketDoor; break;
     case 'variant': n.variant = ((n.variant || 0) + 1) % TATTING_VARIANTS.length; if (!POWERED_VARIANTS.includes(TATTING_VARIANTS[n.variant])) n.engine = false; break;
     case 'flaps': n.flapNotch = Math.max(0, Math.min(FLAP_NOTCHES, n.flapNotch + (shift ? -1 : 1))); break;
     case 'aileron': case 'elevator': case 'rudder': case 'brakeLeft': case 'brakeRight': case 'flare': case 'speedbar': case 'barRoll': case 'barPush': case 'barPull': case 'steer': case 'burner': case 'vent': case 'turn': case 'fly': case 'strafe': n.held[k] = true; break;
