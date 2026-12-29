@@ -5,7 +5,9 @@
 // Effects on every level: the tractor beam with drifting motes, the cloak shimmer, the entry heat front and plasma
 // trail, the weather-balloon disguise. Returns { group, body, pose(p), setLivery(l, tex), setWalkers(list), ... }.
 import * as THREE from 'three';
-import { HULL, RIM, DOME, CABIN, RAMP, LEGS, SEAT, SEATS, CONSOLE, DECK, PILOT_SEAT, LADDER, BOTTOM_Y, IRIS, THRUSTERS, FITTINGS, lowerY, upperY, legFrame, gearPose, rampPose, modelToRamp, thrusterAt, facing } from './shape.js';
+import { HULL, RIM, DOME, CABIN, RAMP, LEGS, SEAT, SEATS, CONSOLE, DECK, PILOT_SEAT, BOTTOM_Y, IRIS, THRUSTERS, FITTINGS, STAIR, STAIR_TOP, ENGINE_DOOR, lowerY, upperY, legFrame, gearPose, rampPose, modelToRamp, thrusterAt, facing, stairTread, aroundDeck } from './shape.js';
+import { PORTHOLES, atAz } from './rooms.js';
+import { buildInterior } from './interior.js';
 import { glowSprite } from '../needle/textures.js';
 import { mergeStill, mergeGeometries } from '../needle/lod.js';
 import { field, seamAt, smooth, fastener, grain, packField, detailUniforms, addDetailShader, ensureDetailUv, slotTexture, surfaceDetailSwitch } from '../../common/surface-detail.js';
@@ -351,6 +353,7 @@ export function buildDoilyLevel(D, { detailShared, externalPilot = null } = {}) 
     leather: std(0x6b3f22, { roughness: 0.62, metalness: 0 }),
     fillerLabel: new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.6, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
   };
+  M.mirror = new THREE.MeshStandardMaterial({ color: 0x0b1118, roughness: 0.06, metalness: 1, envMapIntensity: 2.2 });   // (0.12.0) one-way mirror portholes
   M.door = M.sleeve; M.sleeve.side = THREE.DoubleSide; M.emitter.side = THREE.DoubleSide;   // (the left gear doors are mirrored copies)
   if (D.detail === 'high' || D.detail === 'medium') {   // (normal / roughness maps on the finishes; plain colors at low)
     const fin = finishMaps();
@@ -441,6 +444,16 @@ export function buildDoilyLevel(D, { detailShared, externalPilot = null } = {}) 
   {
     const ra = 5.0, rb = 5.28, g = new THREE.LatheGeometry([new THREE.Vector2(rb, upperY(rb) + 0.015), new THREE.Vector2(ra, upperY(ra) + 0.015)], D.around);
     parts.marquee = mesh(g, M.marquee, saucer, 'glyph-marquee'); parts.marquee.userData.keep = true; parts.marquee.renderOrder = 2;
+  }
+  // ---- (0.12.0) the portholes from outside: dark one-way mirrors in a band on the top (you can't see in; from inside
+  // the cabin you see out through the round windows in its wall)
+  {
+    const list = [], n = D.simple ? 8 : 14;
+    for (const az of PORTHOLES.az) {
+      const F = hullFrame(4.78, (az * Math.PI) / 180, true, 0.007);
+      list.push({ geo: new THREE.CircleGeometry(0.24, n).rotateX(-Math.PI / 2).scale(1, 1, 1.25), matrix: F });
+    }
+    mesh(bakeParts(list), D.simple ? M.dark : M.mirror, saucer, 'porthole-mirrors');
   }
 
   // ---- dome: a clear cap on a dark gasket, a little beacon on top
@@ -554,6 +567,41 @@ export function buildDoilyLevel(D, { detailShared, externalPilot = null } = {}) 
       mesh(bakeParts(list), M.rivet, saucer, 'rivets');
     }
   }
+  // (0.12.0) the airstair's opening runs 3.55 m under the hull: nothing laid over the underside may cover it, so the
+  // shells, lights, rivets and the trim ring drop their triangles over it, and a titanium coaming frames the cut
+  {
+    const over = (x, y, z, pad) => { const [a, c] = modelToRamp(x, z); return y < HULL.rimY && Math.abs(c) < RAMP.halfW + pad && a > RAMP.z0 - pad && a < RAMP.z1 + pad; };
+    const cut = (m, pad = 0.06) => {
+      if (!m) return; m.updateMatrix();
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, P = g.attributes.position, keep = [], v = new THREE.Vector3(), w = new THREE.Vector3();
+      for (let t = 0; t < P.count; t += 3) {
+        v.set(0, 0, 0); for (let j = 0; j < 3; j++) v.add(w.fromBufferAttribute(P, t + j)); v.multiplyScalar(1 / 3).applyMatrix4(m.matrix);
+        if (!over(v.x, v.y, v.z, pad)) keep.push(t);
+      }
+      const out = new THREE.BufferGeometry();
+      for (const [k, A] of Object.entries(g.attributes)) { const arr = new A.array.constructor(keep.length * 3 * A.itemSize); keep.forEach((t, i) => { for (let j = 0; j < 3 * A.itemSize; j++) arr[i * 3 * A.itemSize + j] = A.array[t * A.itemSize + j]; }); out.setAttribute(k, new THREE.BufferAttribute(arr, A.itemSize)); }
+      if (g !== m.geometry) g.dispose(); m.geometry.dispose(); m.geometry = out;
+    };
+    for (const n of ['titanium-cap-under', 'trim-ring', 'rivets', 'underside-light-cup', 'underside-lights']) cut(saucer.getObjectByName(n));
+    // the coaming: a flat titanium frame round the opening, its strips following the hull
+    const strips = [], h = RAMP.halfW, wdt = 0.14;
+    const strip = (a0, c0, a1, c1, nx) => {
+      const n = 10, pos = [], idx = [], uv = [];
+      for (let k = 0; k <= n; k++) {
+        const a = a0 + ((a1 - a0) * k) / n, c = c0 + ((c1 - c0) * k) / n;
+        for (const s2 of [0, 1]) { const aa = a + (nx[0] * wdt * s2), cc = c + (nx[1] * wdt * s2), [x, z] = [aa, RAMP.zc - cc]; pos.push(x, lowerY(Math.hypot(x, z)) - 0.01, z); uv.push(k / n, s2); }
+        if (k) { const b = (k - 1) * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      if (g.attributes.normal.getY(0) > 0) { idx.reverse(); g.setIndex(idx); g.computeVertexNormals(); }   // (face down, out of the hull)
+      strips.push(g);
+    };
+    if (!D.simple) {
+    strip(RAMP.z0 - wdt, -h, RAMP.z1 + wdt, -h, [0, -1]); strip(RAMP.z0 - wdt, h, RAMP.z1 + wdt, h, [0, 1]);
+    strip(RAMP.z0, -h, RAMP.z0, h, [-1, 0]); strip(RAMP.z1, -h, RAMP.z1, h, [1, 0]);
+    const cg = mergeGeometries(strips.map((g) => g.index ? g.toNonIndexed() : g)); mesh(cg, M.titan, saucer, 'hatch-coaming');
+    }
+  }
 
   // ---- fittings on the top (0.11.0): the fuel filler by the rim (it takes a teaspoon of starlight; a glyph label, no
   // words), four louvered vents and four access panels with their fasteners and a latch
@@ -631,22 +679,45 @@ export function buildDoilyLevel(D, { detailShared, externalPilot = null } = {}) 
   legs.parts = LP;
   parts.legs = legs;
 
-  // ---- the ramp: a panel hinged at its outer edge (floor level), its underside following the hull, a grip top, and an
-  // extension that slides out of its inner end
+  // ---- the ramp: a panel hinged at its outer edge (floor level), its underside following the hull, and an extension
+  // that slides out of its inner end. 0.12.0: the belly AIRSTAIR: the panel is 3.55 m of hull; its treads lie flush in
+  // it while shut and turn level as it swings down (each on its own pivot, counter-turning), the handrails rise out of
+  // channels on both sides, and the lower flight with two more treads slides out to the ground.
   const rampPivot = new THREE.Group(); rampPivot.name = 'ramp'; rampPivot.position.set(0, CABIN.floor, RAMP.z1); rampFrame.add(rampPivot);
+  const treads = [], railPosts = [];
   {
-    const shape = new THREE.Shape(), n = D.simple ? 3 : 8, L = RAMP.panel;
-    shape.moveTo(-L, 0); shape.lineTo(0, 0);
+    const shape = new THREE.Shape(), n = D.simple ? 3 : 10, L = RAMP.panel, top = -0.04;
+    shape.moveTo(-L, top); shape.lineTo(0, top);
     for (let k = 0; k <= n; k++) { const z = -L * (k / n); shape.lineTo(z, lowerY(Math.hypot(RAMP.z1 + z, RAMP.zc)) - 0.012 - CABIN.floor); }
     shape.closePath();
     const g = new THREE.ExtrudeGeometry(shape, { depth: RAMP.halfW * 2 - 0.02, bevelEnabled: false, curveSegments: 1 });
     g.applyMatrix4(new THREE.Matrix4().set(0, 0, -1, RAMP.halfW - 0.01, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1)); g.computeVertexNormals();   // (x = -w keeps the winding)
     mesh(g, M.sleeve, rampPivot, 'ramp-panel');
-    const grip = mesh(new THREE.BoxGeometry(RAMP.halfW * 2 - 0.12, 0.012, L - 0.1), M.grip, rampPivot, 'ramp-grip'); grip.position.set(0, 0.006, -L / 2);
-    if (!D.simple) for (let k = 0; k < 6; k++) { const st = mesh(new THREE.BoxGeometry(RAMP.halfW * 2 - 0.16, 0.014, 0.05), M.stripe, rampPivot, 'ramp-stripe'); st.position.set(0, 0.008, -0.25 - k * (L - 0.4) / 5); }
-    const ext = mesh(new THREE.BoxGeometry(RAMP.halfW * 2 - 0.2, 0.05, RAMP.extension + 0.12), M.rampTop, rampPivot, 'ramp-extension');
-    ext.position.set(0, -0.03, -L + (RAMP.extension + 0.12) / 2); parts.rampExt = ext;
+    // the treads: 28 cm deep, 1.0 m wide, hinged at their back edge (toward the cabin) on the panel; level when open
+    const going = RAMP.length / RAMP.steps, tw = RAMP.halfW * 2 - 0.22, nPanel = Math.floor(L / going);
+    const tg = new THREE.BoxGeometry(tw, 0.035, going * 0.92).translate(0, 0.0175, -going * 0.46);
+    const tim = new THREE.InstancedMesh(tg, M.grip, RAMP.steps); tim.name = 'ramp-tread'; rampPivot.add(tim);
+    let nim = null;
+    if (!D.simple) { nim = new THREE.InstancedMesh(new THREE.BoxGeometry(tw, 0.012, 0.035).translate(0, 0.04, -going * 0.9), M.stripe, RAMP.steps); nim.name = 'ramp-tread-nose'; rampPivot.add(nim); }
+    for (let k = 0; k < RAMP.steps; k++) treads.push({ z: -(k + 0.02) * going, onExt: k >= nPanel });
+    parts.rampTreadMesh = { tim, nim, top };
+    const ext = new THREE.Group(); ext.name = 'ramp-extension'; rampPivot.add(ext);
+    const eb = mesh(new THREE.BoxGeometry(RAMP.halfW * 2 - 0.2, 0.05, RAMP.extension + 0.12), M.rampTop, ext, 'ramp-extension-flight'); eb.position.set(0, -0.04, 0);
+    ext.position.set(0, 0, -L + (RAMP.extension + 0.12) / 2); parts.rampExt = ext;
+    parts.rampExtFull = -L + (RAMP.extension + 0.12) / 2 - RAMP.extension;
+    // the handrails: posts that stand up out of side channels as it opens, and a rail along their tops (one mesh of
+    // posts per side, scaled up as a whole)
+    for (const sx of (D.simple ? [] : [-1, 1])) {
+      const side = new THREE.Group(); side.name = 'ramp-handrail'; side.position.set(sx * (RAMP.halfW - 0.05), top, 0); rampPivot.add(side);
+      const nPost = 5, pg = [];
+      for (let k = 0; k < nPost; k++) pg.push(new THREE.CylinderGeometry(0.018, 0.018, 1, 6).translate(0, 0.5, -0.15 - (k * (L - 0.3)) / (nPost - 1)));
+      const posts = mesh(mergeGeometries(pg), M.metal, side, 'ramp-handrail-posts'); side.userData.posts = posts;
+      const rail = mesh(new THREE.CylinderGeometry(0.022, 0.022, L - 0.1, 6), M.metal, side, 'ramp-handrail-rail'); rail.rotation.x = Math.PI / 2; rail.position.set(0, 1, -L / 2);
+      side.userData.rail = rail;
+      parts[sx < 0 ? 'rampRailL' : 'rampRailR'] = side;
+    }
   }
+  parts.rampTreads = treads;
   parts.ramp = rampPivot;
 
   // ---- inside (high only): floor with the hatch, wall, ceiling ring and collar, the glyph console, seats, light
@@ -661,11 +732,47 @@ export function buildDoilyLevel(D, { detailShared, externalPilot = null } = {}) 
     const fg = new THREE.ShapeGeometry(fs, 48); fg.rotateX(-Math.PI / 2);
     mesh(fg, M.floor, saucer, 'cabin-floor').position.y = C.floor;
     const vp = mesh(new THREE.RingGeometry(0.42, 0.56, 40), M.floorGlow, saucer, 'beam-viewport'); vp.rotation.x = -Math.PI / 2; vp.position.y = C.floor + 0.004;
-    const wall = mesh(new THREE.CylinderGeometry(C.r, C.r, C.height, 72, 1, true), M.wall, saucer, 'cabin-wall'); wall.position.y = C.floor + C.height / 2;
+    // (0.12.0) the wall with a band of portholes: below and above the band plain cylinders; the band itself one panel
+    // per porthole with a round hole, wrapped round the wall; a frame ring in each. The hull is drawn from outside only,
+    // so through a hole you see out; from outside each porthole is a dark one-way mirror on the hull.
+    // (the porthole wall, the stair and the pedestal with the engine room door are in the inside shell: shown only
+    // while the camera is inside; outside a plain wall stands in, which nobody sees through the hull anyway)
+    const wallIn = M.wall.clone(); wallIn.side = THREE.DoubleSide; M.wallIn = wallIn;   // (the shell's wall pieces face either way: seen from inside only)
+    const shell = new THREE.Group(); shell.name = 'cabin-inside-shell'; shell.visible = false; saucer.add(shell); parts.insideShell = shell;
+    const plain = mesh(new THREE.CylinderGeometry(C.r, C.r, C.height, 48, 1, true), M.wall, saucer, 'cabin-wall'); plain.position.y = C.floor + C.height / 2; plain.userData.keep = true; parts.plainWall = plain;
+    {
+      const P = PORTHOLES, bandH = P.r * 2 + 0.24, b0 = P.y - bandH / 2, b1 = P.y + bandH / 2;
+      const low = mesh(new THREE.CylinderGeometry(C.r, C.r, b0 - C.floor, 72, 1, true), M.wallIn, shell, 'cabin-wall'); low.position.y = (C.floor + b0) / 2;
+      const up = mesh(new THREE.CylinderGeometry(C.r, C.r, C.ceiling - b1, 72, 1, true), M.wallIn, shell, 'cabin-wall'); up.position.y = (b1 + C.ceiling) / 2;
+      const circ = 2 * Math.PI * C.r, panels = [], frames = [];
+      // the band split at the middles between portholes; a panel with a hole where a porthole is, plain otherwise
+      const az = P.az.map((d) => (d * Math.PI) / 180), cuts = [];
+      for (let k = 0; k < az.length; k++) { const a0 = az[k], a1 = az[(k + 1) % az.length] + (k + 1 === az.length ? Math.PI * 2 : 0); cuts.push((a0 + a1) / 2); }
+      for (let k = 0; k < az.length; k++) {
+        const s0 = cuts[(k - 1 + az.length) % az.length] - (k === 0 ? Math.PI * 2 : 0), s1 = cuts[k], w0 = (s0 - az[k]) * C.r, w1 = (s1 - az[k]) * C.r;
+        // a ring-to-rectangle strip round the hole (no triangulator: rays from the porthole's middle, the rectangle's
+        // corners among them), so nothing is left open between the hole and the panel's edge
+        const hb = bandH / 2, corners = [[w1, hb], [w0, hb], [w0, -hb], [w1, -hb]].map(([x, y]) => Math.atan2(y, x));
+        const angs = [...Array.from({ length: 64 }, (_, i) => (i / 64) * Math.PI * 2 - Math.PI), ...corners].sort((p0, p1) => p0 - p1);
+        const toRect = (t) => { const cx = Math.cos(t), cy = Math.sin(t); let k = Infinity; if (cx > 1e-9) k = Math.min(k, w1 / cx); if (cx < -1e-9) k = Math.min(k, w0 / cx); if (cy > 1e-9) k = Math.min(k, hb / cy); if (cy < -1e-9) k = Math.min(k, -hb / cy); return [cx * k, cy * k]; };
+        const pts = [], idx = [];
+        angs.forEach((t, i) => { pts.push(Math.cos(t) * P.r, Math.sin(t) * P.r, 0, ...toRect(t), 0); const a0 = i * 2, b0 = ((i + 1) % angs.length) * 2; idx.push(a0, a0 + 1, b0, b0, a0 + 1, b0 + 1); });
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.setIndex(idx);
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pts.length / 3) * 2), 2));
+        const pos = g.attributes.position;
+        // wrap: x = meters round the wall from the porthole (azimuth az[k]); y = height from the band middle
+        for (let i = 0; i < pos.count; i++) { const t = az[k] + pos.getX(i) / C.r, y = pos.getY(i); pos.setXYZ(i, C.r * Math.sin(t), P.y + y, -C.r * Math.cos(t)); }
+        g.computeVertexNormals(); panels.push(g);
+        const fr = new THREE.RingGeometry(P.r - 0.005, P.r + 0.05, 20).rotateY(Math.PI); fr.applyMatrix4(new THREE.Matrix4().makeRotationY(-az[k])); fr.translate(...[C.r * Math.sin(az[k]) * 0.995, P.y, -C.r * Math.cos(az[k]) * 0.995]);
+        frames.push(fr);
+      }
+      void circ;
+      mesh(mergeGeometries(panels.map((g) => g.index ? g.toNonIndexed() : g)), M.wallIn, shell, 'cabin-wall-portholes');
+      mesh(mergeGeometries(frames.map((g) => g.index ? g.toNonIndexed() : g)), M.steel, shell, 'porthole-frame');
+    }
     const dado = mesh(new THREE.CylinderGeometry(C.r - 0.01, C.r - 0.01, 0.55, 72, 1, true), M.dado, saucer, 'cabin-dado'); dado.position.y = C.floor + 0.275;
     const ceil = mesh(new THREE.RingGeometry(C.collarR, C.r, 72), M.ceiling, saucer, 'cabin-ceiling'); ceil.rotation.x = Math.PI / 2; ceil.position.y = C.ceiling;
     const collar = mesh(new THREE.CylinderGeometry(C.collarR, C.collarR, DOME.baseY - C.ceiling + 0.02, 48, 1, true), M.wall, saucer, 'cabin-collar'); collar.position.y = (C.ceiling + DOME.baseY) / 2;
-    const lamp = mesh(new THREE.TorusGeometry(2.9, 0.03, 6, 64), M.lamp, saucer, 'cabin-lamp'); lamp.rotation.x = Math.PI / 2; lamp.position.y = C.ceiling - 0.03;
     // guest seats: a cushion, a back and a pedestal, turned to their yaw
     for (const s of SEATS.slice(1)) {
       const sg = new THREE.Group(); sg.name = `seat-${s.id}`; sg.position.set(s.at[0], C.floor, s.at[2]); sg.rotation.y = -s.yaw * Math.PI / 180; saucer.add(sg);
@@ -675,21 +782,81 @@ export function buildDoilyLevel(D, { detailShared, externalPilot = null } = {}) 
       const pip = mesh(new THREE.BoxGeometry(SEAT.w + 0.01, 0.03, 0.11), M.consoleTrim, sg, 'seat-trim'); pip.position.set(0, SEAT.h + SEAT.back - 0.02, SEAT.d / 2 + 0.06);
       sg.updateMatrixWorld(true); for (const c of [...sg.children]) saucer.attach(c); saucer.remove(sg);   // (still parts: merged below)
     }
-    // (0.9.4) the raised flight deck in the dome: a round deck on a flared pedestal, an orange edge, a ladder at the back
+    // (0.12.0) the flight deck: a wide round deck on a wide pedestal (the engine room inside, a small door at the
+    // front), guard rails all round with one opening at the stair top, and a spiral stair round the back of the pedestal
     {
-      const D2 = DECK, top = D2.y, under = top - D2.thick;
+      const D2 = DECK, top = D2.y, under = top - D2.thick, P = D2.column;
       const deck = mesh(new THREE.CylinderGeometry(D2.r, D2.r - 0.04, D2.thick, 48), M.floor, saucer, 'deck'); deck.position.set(D2.x, top - D2.thick / 2, D2.z);
       const edge = mesh(new THREE.TorusGeometry(D2.r - 0.005, 0.02, 5, 48), M.consoleTrim, saucer, 'deck-edge'); edge.rotation.x = Math.PI / 2; edge.position.set(D2.x, top - 0.015, D2.z);
-      const colH = under - C.floor - 0.3;
-      const col = mesh(new THREE.CylinderGeometry(D2.column * 0.62, D2.column * 0.7, colH, 24), M.console, saucer, 'deck-pedestal'); col.position.set(D2.x, C.floor + 0.3 + colH / 2, D2.z);
-      const foot = mesh(new THREE.CylinderGeometry(D2.column * 0.7, D2.column, 0.3, 24), M.console, saucer, 'deck-pedestal-foot'); foot.position.set(D2.x, C.floor + 0.15, D2.z);
-      const flare = mesh(new THREE.CylinderGeometry(D2.r * 0.8, D2.column * 0.62, 0.32, 32), M.console, saucer, 'deck-pedestal-flare'); flare.position.set(D2.x, under - 0.16, D2.z);
-      const band = mesh(new THREE.TorusGeometry(D2.column * 0.66, 0.018, 5, 24), M.consoleTrim, saucer, 'deck-pedestal-band'); band.rotation.x = Math.PI / 2; band.position.set(D2.x, C.floor + 1.1, D2.z);
-      // the ladder: two rails from the floor to grab hoops over the deck, a rung every 30 cm
-      const L2 = LADDER, railH = L2.top - C.floor;
-      for (const sx of [-1, 1]) { const r = mesh(new THREE.CylinderGeometry(0.022, 0.022, railH, 8), M.metal, saucer, 'ladder-rail'); r.position.set(sx * L2.halfW, C.floor + railH / 2, L2.z); }
-      const hoop = mesh(new THREE.TorusGeometry(L2.halfW, 0.022, 6, 16, Math.PI), M.metal, saucer, 'ladder-hoop'); hoop.position.set(0, L2.top, L2.z);
-      for (let y = C.floor + 0.3; y < top - 0.05; y += 0.3) { const rg = mesh(new THREE.CylinderGeometry(0.016, 0.016, L2.halfW * 2, 6), M.metal, saucer, 'ladder-rung'); rg.rotation.z = Math.PI / 2; rg.position.set(0, y, L2.z); }
+      // the pedestal: a cylinder wall with the door cut out (a gap in its sweep) and a lintel over the door
+      const dHalf = (ENGINE_DOOR.w / 2) / P, wallH = under - C.floor;
+      // three.js cylinders start their sweep at +z going toward +x (thetaStart from +z): phi is the same measure
+      const pg = new THREE.CylinderGeometry(P, P, wallH, 40, 1, true, ENGINE_DOOR.phi + dHalf, Math.PI * 2 - 2 * dHalf);
+      const ped = mesh(pg, M.console, shell, 'deck-pedestal'); ped.position.set(D2.x, C.floor + wallH / 2, D2.z); M.console.side = THREE.DoubleSide;
+      const lint = mesh(new THREE.CylinderGeometry(P, P, wallH - ENGINE_DOOR.h, 8, 1, true, ENGINE_DOOR.phi - dHalf, 2 * dHalf), M.console, shell, 'deck-pedestal-lintel'); lint.position.set(D2.x, C.floor + ENGINE_DOOR.h + (wallH - ENGINE_DOOR.h) / 2, D2.z);
+      const band = mesh(new THREE.TorusGeometry(P + 0.01, 0.018, 5, 40), M.consoleTrim, shell, 'deck-pedestal-band'); band.rotation.x = Math.PI / 2; band.position.set(D2.x, C.floor + 0.08, D2.z);
+      const ceilE = mesh(new THREE.CircleGeometry(P, 32).rotateX(Math.PI / 2), M.wellIn, shell, 'engine-room-ceiling'); ceilE.position.set(D2.x, under - 0.002, D2.z);
+      // the engine room door: a small door (0.62 x 1.35 m, crew size) hinged at its left edge; the bumper sticker on it
+      const [hx, hz] = aroundDeck(P + 0.01, ENGINE_DOOR.phi + dHalf), hinge = new THREE.Group(); hinge.name = 'engine-door'; hinge.position.set(hx, C.floor, hz);
+      hinge.rotation.y = ENGINE_DOOR.phi + Math.PI; hinge.userData.base = hinge.rotation.y; shell.add(hinge);
+      const dp = mesh(new THREE.BoxGeometry(ENGINE_DOOR.w, ENGINE_DOOR.h - 0.02, 0.035), M.door, hinge, 'engine-door-panel'); dp.position.set(ENGINE_DOOR.w / 2, ENGINE_DOOR.h / 2, 0); dp.userData.keep = true;
+      const knob = mesh(new THREE.SphereGeometry(0.03, 8, 6), M.metal, hinge, 'engine-door-knob'); knob.position.set(ENGINE_DOOR.w - 0.08, 0.95, 0.04); knob.userData.keep = true;
+      parts.engineDoor = hinge;
+      // the bumper sticker on the door's cabin side: MY OTHER UFO IS A WEATHER BALLOON
+      {
+        const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const x = c.getContext('2d');
+        if (x && typeof x.fillRect === 'function') {
+          x.fillStyle = '#ffffff'; x.fillRect(0, 0, 1024, 256); x.fillStyle = '#1d4ed8'; x.fillRect(0, 0, 1024, 22); x.fillRect(0, 234, 1024, 22);
+          x.fillStyle = '#b3121a'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'bold 84px Arial, Helvetica, sans-serif'; x.fillText('MY OTHER UFO IS A', 512, 88);
+          x.fillStyle = '#1b2230'; x.font = 'bold 96px Arial, Helvetica, sans-serif'; x.fillText('WEATHER BALLOON', 512, 182);
+        }
+        const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+        const st = mesh(new THREE.PlaneGeometry(0.5, 0.125), new THREE.MeshStandardMaterial({ map: t, roughness: 0.5 }), hinge, 'bumper-sticker');
+        st.position.set(ENGINE_DOOR.w / 2, 1.05, -0.019); st.rotation.y = Math.PI; st.userData.keep = true;
+      }
+      // the spiral stair: treads (near flat: 14.5 cm rise, about 44 cm going on the walking line), a stringer under
+      // their outer ends, posts and a handrail on the outer edge
+      const S = STAIR, tg = [], railPts = [];
+      for (let k = 0; k < S.n; k++) {   // (the last is the landing, level with the deck)
+        const t = stairTread(k), sh = new THREE.Shape(), m = 6;
+        for (let j = 0; j <= m; j++) { const ph = t.phi0 + ((t.phi1 - t.phi0) * j) / m, [x, z] = aroundDeck(S.r1, ph); sh[j ? 'lineTo' : 'moveTo'](x, -z); }
+        for (let j = m; j >= 0; j--) { const ph = t.phi0 + ((t.phi1 - t.phi0) * j) / m, [x, z] = aroundDeck(S.r0, ph); sh.lineTo(x, -z); }
+        const g = new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false, curveSegments: 1 }); g.rotateX(-Math.PI / 2); g.translate(0, t.y - 0.05, 0);
+        tg.push(g.index ? g.toNonIndexed() : g);
+        const [px, pz] = aroundDeck(S.r1 - 0.04, (t.phi0 + t.phi1) / 2);
+        const post = new THREE.CylinderGeometry(0.016, 0.016, S.rail, 6).translate(px, t.y + S.rail / 2, pz); tg.push(post.toNonIndexed());
+        // under each tread a riser block down to the one below (a solid-looking stair from the cabin floor)
+        const rb = new THREE.CylinderGeometry(0.05, 0.05, t.y - C.floor, 6).translate(...aroundDeck(S.r1 - 0.06, (t.phi0 + t.phi1) / 2).map((v, i) => i === 0 ? v : 0), 0, 0);
+        void rb;
+        railPts.push(new THREE.Vector3(px, t.y + S.rail, pz));
+      }
+      // last post and rail end at the deck
+      const [ex, ez] = aroundDeck(S.r1 - 0.04, S.phi1 + S.step * 0.8); railPts.push(new THREE.Vector3(ex, DECK.y + S.rail, ez));
+      mesh(mergeGeometries(tg.filter((g) => !g.attributes.uv || true).map((g) => { if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); if (!g.attributes.normal) g.computeVertexNormals(); return g; })), M.floor, shell, 'stair-treads');
+      const rail = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 64, 0.022, 6, false); mesh(rail, M.metal, shell, 'stair-handrail');
+      // the stringer: a helical band under the treads' outer ends, from the floor to the deck
+      {
+        const pos = [], idx = [], n = 64;
+        for (let k = 0; k <= n; k++) {
+          const f = k / n, ph = S.phi0 - S.step / 2 + (S.sweep + S.step) * f, y = C.floor + (DECK.y - C.floor) * f;
+          for (const r of [S.r1 - 0.01]) { const [x, z] = aroundDeck(r, ph); pos.push(x, y - 0.22, z, x, y + 0.02, z); }
+          if (k) { const b = (k - 1) * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+        }
+        const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setIndex(idx); sg.computeVertexNormals();
+        mesh(sg, M.console, shell, 'stair-stringer');
+      }
+      // the deck's guard rails: posts round the edge, a top rail and a mid rail, open at the stair top
+      {
+        const parts2 = [], a0 = STAIR_TOP.phi1, a1 = STAIR_TOP.phi0 + Math.PI * 2, nPost = 22;
+        for (let k = 0; k <= nPost; k++) { const ph = a0 + ((a1 - a0) * k) / nPost, [x, z] = aroundDeck(D2.r - 0.03, ph); parts2.push(new THREE.CylinderGeometry(0.014, 0.014, DECK.rail, 4).translate(x, top + DECK.rail / 2, z).toNonIndexed()); }
+        for (const yy of [DECK.rail, DECK.rail * 0.5]) {
+          const tor = new THREE.TorusGeometry(D2.r - 0.03, 0.016, 4, 40, a1 - a0);
+          // (a torus arc starts at +x going toward +y; turn it into phi, measured from +z toward +x, then lay it flat)
+          tor.rotateX(Math.PI / 2); tor.rotateY(a1 - Math.PI / 2); tor.translate(D2.x, top + yy, D2.z);
+          parts2.push(tor.toNonIndexed());
+        }
+        mesh(mergeGeometries(parts2.map((g) => { g.deleteAttribute('uv'); return g; })), M.metal, saucer, 'deck-rail');
+      }
     }
     // the glyph console: an arc desk on the deck in front of the pilot, the glyph screen set in its top, glowing
     // buttons, an orange edge. It stays below the pilot's chin so the head shows from outside.
@@ -718,7 +885,7 @@ export function buildDoilyLevel(D, { detailShared, externalPilot = null } = {}) 
       // a soft green glow from the screen onto the pilot's face (the dome reads as occupied at night too)
       const gl = new THREE.PointLight(ALIEN.glow, 1.2, 1.6, 1.5); gl.position.set(CONSOLE.cx, CONSOLE.top + 0.25, CONSOLE.cz - 0.55); gl.name = 'console-glow'; saucer.add(gl);
     }
-    const cl = new THREE.PointLight(0xfff1d8, 3, 8, 1.5); cl.position.set(0, C.ceiling - 0.4, 0); cl.name = 'cabin-light'; saucer.add(cl);
+    const cl = new THREE.PointLight(0xfff1d8, 3, 8, 1.5); cl.position.set(0, C.ceiling - 0.4, 2.0); cl.name = 'cabin-light'; saucer.add(cl); parts.cabinLight = cl;
   }
 
   // ---- pilot and guests (high only): a placeholder alien, or the app's own character at the seat mount
@@ -939,6 +1106,14 @@ export function buildDoilyLevel(D, { detailShared, externalPilot = null } = {}) 
 
   function pose(p) {
     const m = p.motion, bp = p.body, t = p.time;
+    // (0.12.0) the inside: the engine room door, the cabin light, the rooms and decor (when built and shown)
+    const cab = p.cabin || {};
+    if (parts.engineDoor) parts.engineDoor.rotation.y = parts.engineDoor.userData.base - (m.engineDoor || 0) * 1.7;
+    if (parts.cabinLight) parts.cabinLight.visible = cab.lights !== false;
+    if (interior && interior.group.visible) {
+      interior.update({ cabinLights: cab.lights !== false, roll: bp.tiltZ }, t);
+      if (cab.days !== undefined && cab.days !== lastDays) { lastDays = cab.days; interior.setDays(cab.days); }
+    }
     U.time.value = t;
     body.position.set(p.cloak.glitch > 0.3 ? p.cloak.slice * 0.18 : 0, bp.y, 0);
     body.rotation.set(bp.tiltX * Math.PI / 180, 0, bp.tiltZ * Math.PI / 180);
@@ -964,6 +1139,19 @@ export function buildDoilyLevel(D, { detailShared, externalPilot = null } = {}) 
     if (iris.shutter) { const k = Math.max(0.001, 1 - (m.iris || 0)); iris.shutter.scale.set(k, 1, k); iris.shutter.visible = k > 0.01; }
     const rp = rampPose(m.ramp);
     rampPivot.rotation.x = -rp.angle; parts.rampExt.position.z = -RAMP.panel + (RAMP.extension + 0.12) / 2 - rp.extension;
+    // (0.12.0) the treads counter-turn to stay level; the handrails rise (posts grow out of their channels)
+    {
+      const T = parts.rampTreadMesh, mt = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), rp.angle), one = V(1, 1, 1);
+      const extZ = parts.rampExt.position.z - parts.rampExtFull;   // how far the lower flight is still in
+      const tiny = V(1e-4, 1e-4, 1e-4), extOut = extZ < (RAMP.extension * 0.5);   // (the lower flight's treads show once it is half out)
+      parts.rampTreads.forEach((t, k) => {
+        mt.compose(V(0, T.top, t.z + (t.onExt ? extZ : 0)), q, t.onExt && !extOut ? tiny : one);
+        T.tim.setMatrixAt(k, mt); if (T.nim) T.nim.setMatrixAt(k, mt);
+      });
+      T.tim.instanceMatrix.needsUpdate = true; if (T.nim) T.nim.instanceMatrix.needsUpdate = true;
+      const rise = Math.min(1, rp.angle / RAMP.angle) * RAMP.rail * Math.cos(rp.angle) + 0.02;
+      for (const side of [parts.rampRailL, parts.rampRailR]) if (side) { side.userData.posts.scale.y = rise; side.userData.rail.position.y = rise; side.userData.rail.visible = rise > 0.05; }
+    }
     // rim lights
     const ca = parts.podLenses.geometry.attributes.color, col = new THREE.Color(), dim = new THREE.Color(0x222831);
     for (let i = 0; i < pods.length; i++) {
@@ -1044,5 +1232,14 @@ export function buildDoilyLevel(D, { detailShared, externalPilot = null } = {}) 
       parts.balloonSwing.rotation.set(0.07 * Math.sin(t * 0.9 + 0.3) - 0.03 * Math.cos(t * 0.13), 0, 0.09 * Math.sin(t * 0.7 + 0.6) - 0.04 * Math.cos(t * 0.13));
     }
   }
-  return { group, body, saucer, pose, setLivery, setWalkers, setPilotStage, materials: M, parts, anchors, pods, surfaceDetail, pilotFigure: pilotFig, groundY: 0 };
+  // ---- (0.12.0) the rooms and decor: built the first time the camera goes inside, shown only while it is inside
+  let interior = null, lastDays;
+  function setInside(on, opts = {}) {
+    if (!D.interior) return false;
+    if (on && !interior) { interior = buildInterior(opts); saucer.add(interior.group); anchors.cowStall = interior.cowMount; lastDays = opts.days; }
+    if (interior) interior.group.visible = !!on;
+    if (parts.insideShell) { parts.insideShell.visible = !!on; parts.plainWall.visible = !on; }
+    return !!(interior && interior.group.visible);
+  }
+  return { group, body, saucer, pose, setLivery, setWalkers, setPilotStage, setInside, get interior() { return interior; }, materials: M, parts, anchors, pods, surfaceDetail, pilotFigure: pilotFig, groundY: 0 };
 }

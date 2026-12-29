@@ -61,7 +61,7 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['arrowup', 'arrowdown'], shift: false, action: 'elevator', hold: true },
     { keys: ['z', 'x'], action: 'rudder', hold: true },
     { keys: ['[', ']', '{', '}'], action: 'trim' },
-    { keys: ['t'], action: 'trimCenter' },
+    { keys: ['t'], shift: false, action: 'trimCenter' },
     { keys: ['1'], shift: false, action: 'light:nav' },
     { keys: ['2', 'b'], shift: false, action: 'light:beacon' },
     { keys: ['3'], shift: false, action: 'light:strobe' },
@@ -85,7 +85,7 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['arrowup', 'arrowdown'], shift: false, action: 'elevator', hold: true },
     { keys: ['z', 'x'], action: 'rudder', hold: true },
     { keys: ['[', ']', '{', '}'], action: 'trim' },
-    { keys: ['t'], action: 'trimCenter' },
+    { keys: ['t'], shift: false, action: 'trimCenter' },
     { keys: ['1'], shift: false, action: 'light:nav' },
     { keys: ['2', 'b'], shift: false, action: 'light:beacon' },
     { keys: ['3'], shift: false, action: 'light:strobe' },
@@ -178,7 +178,7 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'], shift: false, action: 'fly', hold: true },
     { keys: ['pageup', 'pagedown', '.', ','], action: 'climb', hold: true },
     { keys: ['[', ']'], action: 'trim' },              // anti-gravity trim
-    { keys: ['t'], action: 'trimCenter' },
+    { keys: ['t'], shift: false, action: 'trimCenter' },
     { keys: [' '], action: 'ringSpin' },
     { keys: ['g'], action: 'legs' },
     { keys: ['b'], action: 'beam' },
@@ -187,14 +187,15 @@ export const BINDINGS_BY_MODEL = {
     { keys: ['d'], action: 'ramp' },
     { keys: ['1', '2', '3', '4', '5', '6', '7', '9'], shift: false, action: 'lightPattern' },   // 1 nav lights, 2-7 the six signals, 9 off
     { keys: ['8'], action: 'glyphs' },
-    { keys: ['q'], shift: false, action: 'cloak' },
-    { keys: ['q'], shift: true, action: 'cloakFailure' },
+    { keys: ['q'], action: 'cloak' },                   // (0.12.0) ⇧Q: the cloak failing (one legend row)
     { keys: ['a'], action: 'entry' },
     { keys: ['u'], action: 'disguise' },
     { keys: ['f'], action: 'photo' },
-    { keys: ['i'], action: 'walk' },
+    { keys: ['i'], shift: false, action: 'walk' },
     { keys: ['z', 'x'], action: 'strafe', hold: true },   // (outside: yaw, spin left / right)
-    { keys: ['e'], action: 'sit' },
+    { keys: ['e'], shift: false, action: 'sit' },
+    // (0.12.0) inside: ⇧I the cabin lights, ⇧E the engine room door, ⇧T the cabin radio (off, four stations, off)
+    { keys: ['i', 'e', 't'], shift: true, action: 'cabin' },
     ...COMMON('doily'),
   ],
 };
@@ -306,8 +307,8 @@ export const LEGEND_GROUPS = {
     { id: 'flight', title: 'Flight', open: true, rows: [['H', 'Hover / land', 'hover'], ['↑ ↓ ← →', 'Pitch, roll (banks)', 'fly'], ['Z X', 'Yaw: spin round', 'strafe'], ['PgUp PgDn', 'Up / down (. ,)', 'climb'], ['[ ] T', 'Anti-grav trim', 'trim'], ['Space', 'Ring spin', 'ringSpin'], ['G', 'Landing legs', 'legs']] },
     { id: 'beam', title: 'Beam and boarding', open: true, rows: [['B', 'Tractor beam', 'beam'], ['C', 'Cow', 'cow'], ['J ⇧J', 'Crop comb · pattern', 'cropComb'], ['D', 'Ramp', 'ramp']] },
     { id: 'lights', title: 'Lights and glyphs', open: true, rows: [['1 2-7 9', 'Nav · signals · off', 'lightPattern'], ['8', 'Glyph text', 'glyphs']] },
-    { id: 'cover', title: 'Cover stories', open: false, rows: [['Q', 'Cloak', 'cloak'], ['⇧Q', 'Cloak failure', 'cloakFailure'], ['A', 'Entry heat', 'entry'], ['U', 'Balloon disguise', 'disguise'], ['F', 'Blurry photo', 'photo']] },
-    { id: 'walk', title: 'Walk inside', open: false, note: 'Walking, the arrows walk and turn and Z X step sideways.', rows: [['I', 'Walk inside', 'walk'], ['E', 'Sit / stand', 'sit']] },
+    { id: 'cover', title: 'Cover stories', open: false, rows: [['Q ⇧Q', 'Cloak · failing', 'cloak'], ['A', 'Entry heat', 'entry'], ['U', 'Balloon disguise', 'disguise'], ['F', 'Blurry photo', 'photo']] },
+    { id: 'walk', title: 'Walk inside', open: false, note: 'Walking, the arrows walk and turn and Z X step sideways.', rows: [['I', 'Walk inside', 'walk'], ['E', 'Sit / stand', 'sit'], ['⇧I ⇧E ⇧T', 'Lights · engine door · radio', 'cabin']] },
   ],
 };
 /** Every row of a model's key list, flat (the groups in order). */
@@ -382,7 +383,8 @@ export function press(s, key, shift = false, code = '', counts = {}) {
     case 'ringSpin': n.ringSpin = !n.ringSpin; break;
     case 'lightPattern': n.lightPattern = Math.min(LIGHT_MODE_COUNT, Number(k) - 1); break;   // 0 nav lights, 1..6 the signal patterns, 9: off (7)
     case 'glyphs': n.glyphPhrase = ((n.glyphPhrase ?? 0) + 1) % PHRASE_COUNT; break;
-    case 'cloak': n.cloak = !n.cloak; if (!n.cloak) n.cloakFailure = false; break;
+    case 'cloak': if (shift && model === 'doily') { n.cloakFailure = !n.cloakFailure; if (n.cloakFailure) n.cloak = true; } else { n.cloak = !n.cloak; if (!n.cloak) n.cloakFailure = false; } break;
+    case 'cabin': if (k === 'i') n.cabinLights = n.cabinLights === false; else if (k === 'e') n.engineDoor = !n.engineDoor; else n.radioStep = (n.radioStep || 0) + 1; break;   // (0.12.0) Doily's inside
     case 'cloakFailure': n.cloakFailure = !n.cloakFailure; if (n.cloakFailure) n.cloak = true; break;
     case 'entry': n.entry = !n.entry; break;
     case 'disguise': n.disguise = !n.disguise; break;

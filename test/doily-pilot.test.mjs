@@ -85,13 +85,13 @@ test('placeholder pilot: nothing in the console, nothing through the deck, boots
   assert.equal(inside, 0); assert.equal(below, 0);
 });
 
-test('walk: the pedestal and ladder are solids; the pilot seat is taken from its ladder spot and you stand up on the floor', () => {
-  const sp = makeSpace(walkSpaceDef({ ramp: 0, ground: true }));
-  let w = newWalker('me', { position: [0.6, CABIN.floor, 0.4], yaw: 0 });
+test('walk (0.12.0): the pedestal is a solid (its door open lets you in); the pilot seat is taken from the deck and you stand up on the deck', () => {
+  const sp = makeSpace(walkSpaceDef({ ramp: 0, ground: true, engineDoor: 0 }));
+  let w = newWalker('me', { position: [0.55, CABIN.floor, -2.7], yaw: 180 });
   for (let i = 0; i < 120; i++) w = stepWalker(sp, w, { forward: 1 }, 1 / 30);
-  assert.ok(w.position[2] > DECK.z && w.position[2] < DECK.z + DECK.r, `stopped by the pedestal at z ${w.position[2].toFixed(2)}`);
-  const s0 = SEATS[0], r = sit(sp, [newWalker('p', { position: [s0.standAt[0], CABIN.floor, s0.standAt[1]] })], 'p');
+  assert.ok(w.position[2] < DECK.z - DECK.column + 0.05 && w.position[2] > -2.6, `stopped by the pedestal at z ${w.position[2].toFixed(2)}`);
+  const s0 = SEATS[0], r = sit(sp, [newWalker('p', { position: [s0.standAt[0], DECK.y, s0.standAt[1]] })], 'p');
   assert.equal(r.seat, 'pilot'); assert.ok(Math.abs(r.walkers[0].position[1] - s0.at[1]) < 1e-9);
-  const u = stand(sp, r.walkers, 'p'); assert.ok(u.stood); assert.equal(u.walkers[0].position[1], CABIN.floor);
+  const u = stand(sp, r.walkers, 'p'); assert.ok(u.stood); assert.equal(u.walkers[0].position[1], DECK.y);
   assert.ok(CONSOLE.top < s0.at[1] + 0.25, 'the console stays below the pilot\'s chin');
 });

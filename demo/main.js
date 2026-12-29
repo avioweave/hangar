@@ -10,6 +10,8 @@ import { MODELS, LIVERY_PALETTES, LOD_LEVELS, hexCss, cleanRegistration, isValid
   LIGHT_MODES, GLYPH_PHRASES, CROP_PATTERNS, CROP_PATTERN_IDS, buildCow, buildCropCircle, buildLandingPad, blurryPhoto, stepSaucerFlight, restSaucerFlight, saucerAttitude, hoverPhase,
   stepCowIntake, restCowIntake, DOILY_IRIS } from '../src/index.js';
 import { initLiveries } from './liveries.js';
+import { SOUVENIRS } from './regional/souvenirs.js';
+import { createCabinRadio } from './radio.js';
 import { LEGENDS, LEGEND_GROUPS, LOOK_LABELS, LOOK_HINTS, VIEWS_BY_MODEL, bindingFor, initialState, press, release, controlsFrom, wingControlsFrom, barControlsFrom, balloonControlsFrom, blimpControlsFrom, walkInputFrom, saucerControlsFrom, TATTING_VARIANTS, VARIANT_LABELS, POWERED_VARIANTS, FLAP_NOTCHES } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
@@ -60,10 +62,16 @@ const CAGE_PARAM = new URLSearchParams(location.search).get('cage');   // Tattin
 const PEOPLE_VERSION = '0.1.1';
 const PEOPLE_URL = `./vendor/avioweave-people@${PEOPLE_VERSION}/src/index.js`;   // (relative to this module)
 const ALIEN_PARAM = new URLSearchParams(location.search).get('alien');
+// (0.12.0) the cabin radio: silent until Lewis's music pack is in demo/radio/ (or a dev path: ?radio=<pack url>); it
+// loads nothing until it is switched on inside the saucer. The sign's number: ?days=<n> (default 3).
+const RADIO_BASE = new URLSearchParams(location.search).get('radio') || new URL('./radio/', import.meta.url).href;
+const DAYS = Math.max(0, Math.min(999, parseInt(new URLSearchParams(location.search).get('days') ?? '3', 10) || 0));
+const radio = createCabinRadio({ base: RADIO_BASE, onChange: (st) => plane?.setRadioDisplay?.(st) });
 const academy = { lod: ALIEN_PARAM === 'low' ? 'low' : 'medium', alien: null, holder: null, levels: null, loading: null, error: null };
 /** One seated alien: the people characters face +Z, Doily's seatMount faces -Z, so it turns round inside a holder. */
 async function seatedAlien(loadAcademyAlien, lod) {
-  const alien = await loadAcademyAlien({ lod });
+  // (0.12.0: one retry: a fresh Pages deploy can drop a big download once)
+  const alien = await loadAcademyAlien({ lod }).catch(() => new Promise((r) => setTimeout(r, 800)).then(() => loadAcademyAlien({ lod })));
   const holder = new THREE.Group(); holder.name = `academy-alien-pilot-${lod}`;
   alien.root.rotation.y = Math.PI; holder.add(alien.root);
   alien.play('sit', { fade: 0 });
@@ -100,7 +108,7 @@ function academyUpdate(dt) {
 }
 function buildOne(extra = {}) {
   const pilot = pilotOption(extra);
-  const p = MODELS[modelId].build({ ...livery(), level: 'auto', mode: state.mode, pilot, basketDoor: !!state?.basketDoor, ...(modelId === 'tatting' && CAGE_PARAM ? { propCage: CAGE_PARAM !== 'off' } : {}), ...extra });
+  const p = MODELS[modelId].build({ ...livery(), level: 'auto', mode: state.mode, pilot, ...(modelId === 'doily' ? { souvenirs: SOUVENIRS } : {}), basketDoor: !!state?.basketDoor, ...(modelId === 'tatting' && CAGE_PARAM ? { propCage: CAGE_PARAM !== 'off' } : {}), ...extra });
   if (pilot && pilot.high === academy.holder && state.pilot === false) p.setPilot?.(false);
   return p;
 }
@@ -397,6 +405,9 @@ function planeState() {
       move: at.move, attitude: at.attitude, yaw: at.yaw, altitude: state.comb ? 0 : at.altitude, lights: { pattern: lp },
       glyphText: GLYPH_PHRASES[state.glyphPhrase || 0], cloak: state.cloak ? 1 : 0, cloakFailure: !!state.cloakFailure, entryHeat: state.entry ? 1 : 0,
       disguise: state.disguise ? 'balloon' : 'none', iris: sim.cow?.iris || 0, cropComb: state.comb && (plane.view.hover || 0) > 0.6 ? 1 : 0,
+      // (0.12.0) the inside: built and shown only while you walk inside; the cabin lights, the engine room door, the sign
+      inside: !!state.walk, cabinLights: state.cabinLights !== false, engineDoor: state.engineDoor ? 1 : 0, daysSinceAbduction: DAYS,
+      cowAboard: !!state.cow && sim.cow?.phase === 'aboard',
     };
   }
   if (modelId === 'tatting') {
@@ -564,6 +575,7 @@ function setWalk(on) {
     setView(lastView);
   }
   flightRow();
+  if (modelId === 'doily') radio.setInside(state.walk);
   return state.walk;
 }
 const me = () => plane.walkers?.find((w) => w.id === WALKER_ID) || null;
@@ -574,6 +586,8 @@ function look(dx, dy) {
 function walkCamera() {
   const m = plane.eyeMatrix?.(WALKER_ID); if (!m) return;
   m.decompose(camera.position, camera.quaternion, new THREE.Vector3());
+  // (0.12.0) Doily: keep the eye under the ceiling and the dome (the crew are 0.9 m; on the deck you stoop)
+  if (plane.eyeLimit) { const w = me(), body = plane.levels.high.body; if (w && body) { const lim = plane.eyeLimit(w.position[0], w.position[2]), loc = body.worldToLocal(camera.position.clone()); if (loc.y > lim) { loc.y = lim; camera.position.copy(body.localToWorld(loc)); } } }
   // (a wider lens on foot, closer to what eyes take in; the orbit views keep their 35 degrees)
   if (Math.abs(camera.near - 0.02) > 1e-4 || camera.fov !== WALK_FOV) { camera.near = 0.02; camera.fov = WALK_FOV; camera.updateProjectionMatrix(); }
   camera.updateMatrixWorld();
@@ -604,6 +618,7 @@ function onPress(e) {
   if (state.mode !== before.mode) applyMode();
   if (state.lod !== before.lod) plane.setLevel(state.walk ? 'high' : state.lod);
   if (state.walk !== before.walk) setWalk(state.walk);
+  if (modelId === 'doily' && (state.radioStep || 0) !== (before.radioStep || 0)) radio.next();   // (0.12.0) ⇧T
   if (modelId === 'darner' && state.crew !== before.crew) plane.setPassengers(state.crew);
   if (modelId === 'doily' && state.crop !== before.crop) { sim.crop = 0; doilyExtras(); }
   if (state.basketDoor !== before.basketDoor) rebuildPlane();   // (0.9.1) Skein's basket door is a build option
@@ -736,8 +751,9 @@ function statusOf(a) {
       case 'ramp': return [shut(v.ramp), v.ramp > 0.02];
       case 'lightPattern': return [state.lightPattern >= LIGHT_MODES.length ? 'off' : LIGHT_MODES[state.lightPattern].name, state.lightPattern < LIGHT_MODES.length];
       case 'glyphs': return [GLYPH_PHRASES[state.glyphPhrase || 0].toLowerCase(), true];
-      case 'cloak': return [state.cloak ? `${Math.round(v.cloak * 100)}%` : 'off', state.cloak];
+      case 'cloak': return [state.cloak ? `${Math.round(v.cloak * 100)}%${state.cloakFailure ? ' failing' : ''}` : 'off', state.cloak];
       case 'cloakFailure': return [state.cloakFailure ? 'flickering' : 'ok', state.cloakFailure];
+      case 'cabin': { const r = radio.status(); return [`${state.cabinLights === false ? 'dark' : 'lit'}${state.engineDoor ? ' · door open' : ''}${r.on ? ` · ${r.name}${r.silent ? ' (silent)' : ''}` : ''}`, !!r.on]; }
       case 'entry': return [state.entry ? 'hot' : 'off', state.entry];
       case 'disguise': return [state.disguise ? 'balloon' : 'off', state.disguise];
       case 'photo': return [lastPhoto ? 'taken' : '', !!lastPhoto];
@@ -952,6 +968,10 @@ function step(dt) {
       cow.group.position.set(hx + (s.x - hx) * k, c.y, hz + (s.z - hz) * k);
       cow.setFloat(c.float, sim.t);
       cowClip.constant = by + DOILY_IRIS.y + 0.04;   // (the part of her above the iris is inside the saucer)
+      // (0.12.0) aboard, she waits in the bovine research stall (seen from inside)
+      const mount = plane.cowStallMount;
+      if (mount && !mount.userData.cow) { const sc = buildCow(); sc.group.name = 'stall-cow'; sc.group.traverse((o) => { if (o.isMesh) o.userData.dot = true; }); mount.add(sc.group); mount.userData.cow = sc; }
+      if (mount?.userData.cow) { mount.userData.cow.group.visible = on && c.phase === 'aboard'; mount.userData.cow.setFloat(0, sim.t); }
     }
     if (crop) { crop.visible = sim.crop > 0; crop.position.set(sim.cropSpot[0], 0.02, sim.cropSpot[1]); crop.userData.setProgress(sim.crop); }
   }
@@ -1008,6 +1028,7 @@ window.demo = {
   applyScheme: applySchemeHere, scheme: () => schemeToString(currentScheme()),
   get views() { return VIEWS_BY_MODEL[modelId]; },
   get model() { return modelId; }, setModel, liveries: lv,
+  radio, walkCamera: () => walkCamera(), me: () => me(),
   get plane() { return plane; }, get lineup() { return lineup; }, get state() { return state; }, get sim() { return sim; }, camera, scene, renderer, orbit, target,
   /** advance the scene by dt seconds and draw once (tests stop the loop and call this) */
   render(dt = 0.1) { last = performance.now(); panelClock = 1; tick(dt); return plane.view; },
