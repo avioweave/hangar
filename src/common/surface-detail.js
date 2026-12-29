@@ -338,7 +338,11 @@ export function surfaceDetailSwitch(group, { metal = [], rubber = [], baked = []
     THREE.MeshStandardMaterial.prototype.copy.call(t, m);
     t.defines = { STANDARD: '', PHYSICAL: '' };
     t.onBeforeCompile = m.onBeforeCompile; t.customProgramCacheKey = m.customProgramCacheKey; t.userData = m.userData;
-    t.clearcoat = CLEARCOAT.clearcoat; t.clearcoatRoughness = CLEARCOAT.clearcoatRoughness; t.needsUpdate = true;
+    t.clearcoat = CLEARCOAT.clearcoat; t.clearcoatRoughness = CLEARCOAT.clearcoatRoughness;
+    // cloth (userData.cloth = { sheen, sheenRoughness, sheenColor }): a satin sheen instead of a clear coat
+    const cl = m.userData.cloth;
+    if (cl) { t.clearcoat = cl.clearcoat ?? 0; t.sheen = cl.sheen ?? 1; t.sheenRoughness = cl.sheenRoughness ?? 0.5; t.sheenColor.setHex(cl.sheenColor ?? 0x8c8c8c); }
+    t.needsUpdate = true;
     return t;
   };
   const swap = (toTwin) => group.traverse((o) => {

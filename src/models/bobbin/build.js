@@ -11,6 +11,9 @@ import { canopyPoint, ribs, riserTops, ROWS, HANG, lerp, clamp, chord, arc } fro
 import { brakeDrop } from './state.js';
 import { setLimb, placeBetween, kneeFor, groundAnkle } from '../../common/ultralight/rig.js';
 import { buildPowerplant } from '../../common/ultralight/powerplant.js';
+import { BODY, elbowFor, jacketGeometry, pillowGeometry, helmetGeometry, faceGeometry, fistGeometry, bootGeometry } from '../../common/ultralight/figure.js';
+import { applySurfaceLayer, sharedDetail } from '../../common/surface-detail.js';
+import { bobbinDetailMaps, BOBBIN_FINISH, CLOTH } from './surface-detail.js';
 
 const DEG = Math.PI / 180;
 export const PIVOT = new THREE.Vector3(0, 4.2, 0);   // the glider banks and pitches about this point (between pilot and wing)
@@ -22,10 +25,10 @@ export const BOBBIN_DETAIL = {
 };
 
 // line colors: sim = what real lines look like (dark, brakes orange); demo = each group its own bright color
-const LINE_SIM = { A: 0x4a4f57, B: 0x4a4f57, C: 0x4a4f57, D: 0x4a4f57, brake: 0xd9822b };
-const LINE_DEMO = { A: 0xff4d4d, B: 0xffd23f, C: 0x3fd2ff, D: 0x6dff6d, brake: 0xff8c1a };
+const LINE_SIM = { A: 0x4a4f57, B: 0x4a4f57, C: 0x4a4f57, D: 0x4a4f57, brake: 0xd9822b, speedbar: 0x2b2e33 };
+const LINE_DEMO = { A: 0xff4d4d, B: 0xffd23f, C: 0x3fd2ff, D: 0x6dff6d, brake: 0xff8c1a, speedbar: 0xff66ff };
 
-export function buildBobbinLevel(D) {
+export function buildBobbinLevel(D, { detailShared = sharedDetail() } = {}) {
   const group = new THREE.Group(); group.name = 'bobbin-' + D.name;
   const rig = new THREE.Group(); rig.name = 'rig'; group.add(rig);   // everything that banks and pitches
   const anchors = {}, LAMP = {};
@@ -43,9 +46,15 @@ export function buildBobbinLevel(D) {
     riser: role(std(0xffffff, { roughness: 0.8 }), 'accent'),
     suit: std(0x37404c, { roughness: 0.8 }), skin: std(0xc99a7a, { roughness: 0.7 }), dark: std(0x202327, { roughness: 0.7 }),
     metal: std(0xb4bac1, { roughness: 0.3, metalness: 0.5 }), engine: std(0x2b2e33, { roughness: 0.5, metalness: 0.4 }),
-    tank: std(0xe9ecef, { roughness: 0.4, transparent: true, opacity: 0.85 }), visor: std(0x1b2a3a, { roughness: 0.1, metalness: 0.3 }),
-    blade: std(0x2a2c30, { roughness: 0.5, transparent: true }), accentDark: std(0xc0392b, { roughness: 0.5 }),
+    // (0.8.4) molded HDPE: milky, translucent white, the fuel inside showing faintly as a darker level
+    tank: std(0xf3f2ea, { roughness: 0.5, transparent: true, opacity: 0.8, depthWrite: false }), visor: std(0x1b2a3a, { roughness: 0.1, metalness: 0.3 }),
+    blade: std(0x1d1f22, { roughness: 0.4, transparent: true }), accentDark: std(0xc0392b, { roughness: 0.5 }),   // carbon-fiber blades
+    fuel: std(0xc98a4a, { roughness: 0.3, transparent: true, opacity: 0.35, depthWrite: false }),   // two-stroke mix
+    fuelLine: std(0xd9b07a, { roughness: 0.35, transparent: true, opacity: 0.8 }),
+    steel: std(0xb9bec4, { roughness: 0.3, metalness: 0.5 }),   // buckles, carabiners (0.8.4)
+    webbing: std(0x26292e, { roughness: 0.8 }),                 // harness webbing (0.8.4)
   };
+  M.canopy.userData.cloth = CLOTH;   // rip-stop nylon: a satin sheen while surface detail is on (0.8.4)
 
   // ---- canopy: a grid over span s and the airfoil loop v, painted from one picture (u = span, v = loop)
   const spanRings = Math.max(4, Math.round(CELLS * D.spanPerCell));
@@ -127,7 +136,7 @@ export function buildBobbinLevel(D) {
     n += rowNames.length * 2 * (attachRibs.length + (D.cascade > 1 ? groups : 0));
     const bg = Math.ceil(brakeRibs.length / 3);
     n += 2 * (brakeRibs.length + bg + 1);
-    return n + 8;
+    return n + 8 + 4;
   })();
   const linePos = new Float32Array(nLines * 6), lineCol = new Float32Array(nLines * 6);
   const lineGeo = new THREE.BufferGeometry();
@@ -137,8 +146,9 @@ export function buildBobbinLevel(D) {
   const lines = new THREE.LineSegments(lineGeo, lineMat); lines.name = 'lines'; lines.frustumCulled = false; rig.add(lines);
   let lineKinds = [];
   let lastLines = '', lastMode = '';
+  const barAt = new THREE.Vector3();   // the speed bar's middle (set by pose before the lines are built)
   function buildLines(m, hands, mode) {
-    const key = `${m.left.toFixed(4)}|${m.right.toFixed(4)}|${m.speedbar.toFixed(4)}|${hands.l.toArray().join()}|${hands.r.toArray().join()}|${W.deg.toFixed(3)}|${W.groundY.toFixed(3)}`;
+    const key = `${m.left.toFixed(4)}|${m.right.toFixed(4)}|${m.speedbar.toFixed(4)}|${hands.l.toArray().join()}|${hands.r.toArray().join()}|${W.deg.toFixed(3)}|${W.groundY.toFixed(3)}|${barAt.toArray().join()}`;
     const colors = mode === 'demo' ? LINE_DEMO : LINE_SIM;
     if (key === lastLines && mode === lastMode) return;
     lastLines = key; lastMode = mode;
@@ -169,6 +179,9 @@ export function buildBobbinLevel(D) {
         seg(j, mainJ, 'brake');
       }
       seg(mainJ, pulley, 'brake'); seg(pulley, hand, 'brake');
+      // speed system (0.8.4): from the bar's end through a pulley on the harness side up to the front riser
+      const end = barAt.clone().add(new THREE.Vector3(side * SPEEDBAR_W / 2, 0, 0)), sp = upperX(SB_PULLEY(side)), onRiser = T.hang.clone().lerp(T.a, 0.35);
+      seg(end, sp, 'speedbar'); seg(sp, onRiser, 'speedbar');
     }
     lineGeo.setDrawRange(0, n * 2);
     lineGeo.attributes.position.needsUpdate = true; lineGeo.attributes.color.needsUpdate = true;
@@ -183,27 +196,32 @@ export function buildBobbinLevel(D) {
   const upper = new THREE.Group(); upperPivot.add(upper);
   const limb = (r, mat, name, parent = rig) => { const m = mesh(new THREE.CapsuleGeometry(r, 1, Math.max(2, seg / 3 | 0), seg), mat, parent, name); m.userData.keep = true; return m; };
   const P = {
-    hip: new THREE.Vector3(0, 1.1, 0.06), chest: new THREE.Vector3(0, 1.5, 0.16), neck: new THREE.Vector3(0, 1.66, 0.2), head: new THREE.Vector3(0, 1.8, 0.21),
+    hip: new THREE.Vector3(0, 1.1, 0.06), chest: new THREE.Vector3(0, 1.5, 0.16), neck: new THREE.Vector3(0, 1.625, 0.19), head: new THREE.Vector3(0, 1.84, 0.215),   // (0.8.4: head 4 cm higher on a short neck)
     shoulder: (side) => new THREE.Vector3(side * 0.2, 1.58, 0.16), knee: (side) => new THREE.Vector3(side * 0.13, 1.1, -0.38), foot: (side) => new THREE.Vector3(side * 0.14, 0.74, -0.56),
   };
   upperPivot.position.copy(P.hip); upper.position.copy(P.hip).negate();
   const torso = limb(0.13, M.suit, 'pilot-torso', upper); setLimb(torso, P.hip, P.chest, 0.13);   // (0.6.8: a 26 cm deep chest, was 34)
-  const neck = limb(0.06, M.skin, 'pilot-neck', upper); setLimb(neck, P.chest, P.head, 0.06);
-  const head = mesh(new THREE.SphereGeometry(0.115, seg, Math.max(4, seg * 0.7 | 0)), M.helmet, upper, 'helmet'); head.position.copy(P.head); head.scale.set(1, 1.08, 1.15); head.userData.keep = true;
+  // (0.8.4) the jacket round the torso capsule: shoulders 0.41 m across, a waist, a collar (common/ultralight/figure.js)
+  const jacket = D.simple ? null : mesh(jacketGeometry(P.hip, P.neck, { seg }), M.suit, upper, 'pilot-jacket'); if (jacket) jacket.userData.keep = true;   // (low: the torso alone)
+  const neck = limb(0.052, M.skin, 'pilot-neck', upper); setLimb(neck, P.neck.clone().add(new THREE.Vector3(0, -0.03, 0)), P.head.clone().add(new THREE.Vector3(0, -0.07, 0.01)), 0.052);
+  // the face under an open helmet with ear cups (a headset against the engine noise)
+  const face = D.simple ? null : mesh(faceGeometry({ seg }), M.skin, upper, 'pilot-face'); if (face) { face.position.copy(P.head); face.userData.keep = true; }
+  const head = mesh(helmetGeometry({ seg, simple: D.simple }), M.helmet, upper, 'helmet'); head.position.copy(P.head); head.userData.keep = true;
   if (!D.simple) {
-    const visor = mesh(new THREE.SphereGeometry(0.118, seg, 6, Math.PI * 0.62, Math.PI * 0.76, Math.PI * 0.38, Math.PI * 0.3), M.visor, upper, 'visor');
-    visor.position.copy(P.head); visor.scale.copy(head.scale); visor.userData.keep = true;
+    const visor = mesh(new THREE.SphereGeometry(0.132, seg, 6, Math.PI * 0.6, Math.PI * 0.8, Math.PI * 0.3, Math.PI * 0.2), M.visor, upper, 'visor');
+    visor.position.copy(P.head).add(new THREE.Vector3(0, 0.022, 0.018)); visor.scale.set(1, 1.02, 1.12); visor.userData.keep = true;
   }
   const legs = [], podParts = [], legParts = {};
   for (const side of [-1, 1]) {
     const thigh = limb(0.075, M.suit, 'pilot-thigh'), shin = limb(0.06, M.suit, 'pilot-shin');
     // the boot: its ankle at the origin, sole 7.5 cm below, toes forward
-    const bg = new THREE.BoxGeometry(0.1, 0.09, 0.24); bg.translate(0, -0.03, -0.06);
-    const boot = mesh(bg, M.dark, rig, 'boot'); boot.userData.keep = true;
+    const boot = mesh(bootGeometry({ seg, simple: D.simple }), M.dark, rig, 'boot'); boot.userData.keep = true;   // (0.8.4: heel, sole, toe)
     legs.push(thigh, shin, boot); legParts[side] = { thigh, shin, boot };
   }
   const arms = { '-1': [], '1': [] };
-  for (const side of [-1, 1]) arms[side] = [limb(0.05, M.suit, 'pilot-upper-arm', upper), limb(0.043, M.suit, 'pilot-forearm', upper), mesh(new THREE.SphereGeometry(0.045, seg, D.simple ? 3 : 5), M.dark, upper, 'glove')];
+  // (0.8.4) arms by two-bone IK (upper arm 0.29 m, forearm 0.27 m, elbow out and down); the glove is a closed fist
+  // round the brake toggle
+  for (const side of [-1, 1]) arms[side] = [limb(BODY.armR, M.suit, 'pilot-upper-arm', upper), limb(BODY.foreR, M.suit, 'pilot-forearm', upper), mesh(D.simple ? new THREE.SphereGeometry(0.045, seg, 3) : fistGeometry({ seg }), M.dark, upper, 'glove')];
   arms['-1'][2].userData.keep = arms['1'][2].userData.keep = true;
   // the hand throttle in the right hand (paramotor only): a grip with a trigger that closes with the rpm
   const throttle = new THREE.Group(); throttle.name = 'hand-throttle'; upper.add(throttle);
@@ -217,14 +235,39 @@ export function buildBobbinLevel(D) {
   const seatHinge = new THREE.Group(); seatHinge.name = 'seat-hinge'; seatHinge.position.set(0, 1.0, 0.2); rig.add(seatHinge);
   {
     const box = (w, h, d, mat, pos, rx = 0, name = 'harness', parent = upper) => { const m = mesh(new THREE.BoxGeometry(w, h, d, 1, 1, 1), mat, parent, name); m.position.copy(pos); m.rotation.x = rx; return m; };
-    box(0.44, 0.05, 0.46, M.harness, new THREE.Vector3(0, 0.98, -0.02).sub(seatHinge.position), 0.08, 'harness-seat', seatHinge);   // just under the thighs
+    // (0.8.4) padded parts: rounded pillows that fit inside the old boxes (geometry.parameters keeps the box size the
+    // clearance tests use)
+    const pad = (w, h, d, mat, pos, rx = 0, name = 'harness', parent = upper, p = 0.3) => {
+      const g = D.simple ? new THREE.BoxGeometry(w, h, d) : pillowGeometry(w, h, d, { p, seg: Math.max(8, seg) }); g.parameters = { width: w, height: h, depth: d };
+      const m = mesh(g, mat, parent, name); m.position.copy(pos); m.rotation.x = rx; return m;
+    };
+    pad(0.44, 0.05, 0.46, M.harness, new THREE.Vector3(0, 0.98, -0.02).sub(seatHinge.position), 0.08, 'harness-seat', seatHinge, 0.25);   // the padded seat board, just under the thighs
+    // (0.8.4) the harness fabric rolled over the seat's back edge, joining it to the back protector (the hinge)
+    if (!D.simple) { const roll = new THREE.CylinderGeometry(0.028, 0.028, 0.42, Math.max(6, seg)); roll.rotateZ(Math.PI / 2); roll.translate(0, -0.006, 0.012); mesh(roll, M.harness, seatHinge, 'harness-roll'); }
     // the back pad (0.6.8): from its bottom edge just behind the hips, reclined BACK_DEG (6 degrees more than the
     // torso), so it opens away from the pilot's back instead of reading as leaning in; in front of the paramotor
     // frame (tests: bobbin-068)
     const bh = 0.62, bot = new THREE.Vector3(0, 0.999, 0.225), ba = BACK_DEG * DEG;
-    box(0.46, bh, 0.1, M.harness, bot.clone().add(new THREE.Vector3(0, Math.cos(ba) * bh / 2, Math.sin(ba) * bh / 2)), ba, 'harness-back').userData.keep = true;   // (own mesh on every level: tested)
+    pad(0.46, bh, 0.1, M.harness, bot.clone().add(new THREE.Vector3(0, Math.cos(ba) * bh / 2, Math.sin(ba) * bh / 2)), ba, 'harness-back').userData.keep = true;   // the back protector (own mesh on every level: tested)
     if (!D.simple) {
-      for (const side of [-1, 1]) box(0.05, 0.32, 0.5, M.harness, new THREE.Vector3(side * 0.24, 1.12, 0.05), 0.1, 'harness-side');
+      // side pockets (0.8.4: rounded, with a zip seam) on the harness sides, below the arms
+      for (const side of [-1, 1]) {
+        pad(0.085, 0.24, 0.36, M.harness, new THREE.Vector3(side * 0.268, 1.1, 0.06), 0.1, 'harness-side', upper, 0.4);
+        const zip = new THREE.BoxGeometry(0.004, 0.012, 0.3); zip.translate(side * 0.311, 1.16, 0.06); mesh(zip, M.webbing, upper, 'harness-zip');
+      }
+      // webbing: a chest strap with a steel buckle across the chest, leg straps from the seat's front corners round
+      // the thighs up to the hips, each with a buckle; the carabiners on the hang points
+      { const y = 1.36, z = -0.012, cs = new THREE.BoxGeometry(0.3, 0.035, 0.008);   // on the jacket's front cs.translate(0, y, z); mesh(cs, M.webbing, upper, 'chest-strap');
+        const bk = new THREE.BoxGeometry(0.05, 0.045, 0.012); bk.translate(0, y, z - 0.006); mesh(bk, M.steel, upper, 'buckle'); }
+      for (const side of [-1, 1]) {
+        const a = new THREE.Vector3(side * 0.2, 0.985, -0.22), b = new THREE.Vector3(side * 0.2, 1.12, 0.04);
+        const ls = mesh(new THREE.BoxGeometry(0.035, 1, 0.008), M.webbing, upper, 'leg-strap'); placeBetween(ls, a, b);
+        const bk = new THREE.BoxGeometry(0.045, 0.04, 0.014); bk.translate(side * 0.2, 1.06, -0.08); mesh(bk, M.steel, upper, 'buckle');
+      }
+      for (const side of [-1, 1]) {
+        const cb = new THREE.TorusGeometry(0.032, 0.006, 6, 14); cb.scale(0.75, 1.15, 1); cb.rotateY(Math.PI / 2);
+        cb.translate(side * HANG.x, HANG.y + 0.01, HANG.z); mesh(cb, M.steel, upper, 'carabiner');
+      }
       // the pod (free flight only): a streamlined cocoon round the legs from the seat to past the feet; with a
       // paramotor the pilot flies an open seat harness, legs free to run for the take-off
       const podRings = [];
@@ -243,7 +286,11 @@ export function buildBobbinLevel(D) {
     }
   }
   // speed bar: a bar in front of the feet on two lines up to the front risers; pushing it moves it forward and down
-  const speedbar = mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.4, Math.max(4, seg / 2 | 0)), M.speedbar, rig, 'speed-bar'); speedbar.rotation.z = Math.PI / 2; speedbar.userData.keep = true;
+  // (0.8.4: it hangs on its lines - bar ends -> pulleys on the harness sides -> the front risers - instead of floating;
+  // 0.5 m wide so the lines run outside the legs)
+  const SPEEDBAR_W = 0.5;
+  const speedbar = mesh(new THREE.CylinderGeometry(0.012, 0.012, SPEEDBAR_W, Math.max(4, seg / 2 | 0)), M.speedbar, rig, 'speed-bar'); speedbar.rotation.z = Math.PI / 2; speedbar.userData.keep = true;
+  const SB_PULLEY = (side) => new THREE.Vector3(side * 0.27, 1.0, -0.06);   // on the harness side, in the upper body's frame
   // the feet push the bar (legPose): at 0 they rest and the bar hangs just in front of the toes; to 0.3 they lift
   // and the heels hook onto it with the knees bent; from there to 1 the knees extend and the bar goes forward and
   // down with the heels on it. Two-bone IK, the knee bending up as when seated (the same idea as the hands on the
@@ -297,10 +344,10 @@ export function buildBobbinLevel(D) {
   // hips, +y up the torso's recline, -z forward); the brake handles; the speed bar's middle
   const seatMount = anchor('seatMount', P.hip.x, P.hip.y, P.hip.z, upper);
   seatMount.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), P.chest.clone().sub(P.hip).normalize());
-  const handleL = anchor('handleLeft', -0.3, 1.78, 0.08, upper), handleR = anchor('handleRight', 0.3, 1.78, 0.08, upper);
+  const handleL = anchor('handleLeft', -0.28, 1.63, -0.03, upper), handleR = anchor('handleRight', 0.28, 1.63, -0.03, upper);
   const footBar = anchor('footBar', 0, 0.78, -0.78);
   // the pilot's own meshes (hidden with pilot: false): body, head, arms, legs
-  const pilotParts = [torso, neck, head, ...legs, ...arms['-1'], ...arms['1']];
+  const pilotParts = [torso, neck, head, ...legs, ...arms['-1'], ...arms['1'], ...[jacket, face].filter(Boolean)];
   upper.traverse((o) => { if (o.name === 'visor') pilotParts.push(o); });
   // the brake handles: small toggles on the brake lines where the hands hold them (seen with or without a pilot)
   const toggles = {};
@@ -337,6 +384,19 @@ export function buildBobbinLevel(D) {
   lamp('navRightHarness', new THREE.Vector3(0.27, 1.15, 0.12), 0x22ff55, 0.4, free);
   lamp('strobeHelmet', new THREE.Vector3(0, P.head.y + 0.14, P.head.z + 0.02), 0xffffff, 1.0, free);
 
+  // ---- the surface layer (0.8.4, surface-detail.js): rip-stop canopy with rib seams and dark cell openings (high:
+  // maps; medium: a faint cavity; low: flat values), a satin cloth sheen, and the finish of every other part
+  const F = BOBBIN_FINISH;
+  const surfaceDetail = applySurfaceLayer(group, {
+    shared: detailShared, level: D.name,
+    painted: [{ materials: [M.canopy], set: bobbinDetailMaps().canopy, uvScale: [CELLS, 1] }, { materials: [M.helmet], set: null }, { materials: [M.harness, M.speedbar], set: null, slot: 'primary' }],
+    parts: [{ materials: [M.canopy], finish: F.canopy }, { materials: [M.harness, M.suit], finish: F.harness }, { materials: [M.riser, M.webbing, M.dark], finish: F.webbing },
+      { materials: [M.helmet], finish: F.helmet }, { materials: [M.visor], finish: F.visor }, { materials: [M.frame], finish: F.frame }, { materials: [M.cage], finish: F.cage },
+      { materials: [M.metal, M.steel], finish: F.steel }, { materials: [M.engine], finish: F.engine }, { materials: [M.blade], finish: F.carbon },
+      { materials: [M.tank], finish: F.tank }, { materials: [M.skin], finish: F.skin }, { materials: [M.speedbar], finish: F.speedbar }],
+    coat: [M.helmet, M.canopy],
+  });
+
   if (D.merge) { mergeStill(rig); mergeStill(upper); mergeStill(motor); }
 
   function setLivery(livery, { canopyTex }) {
@@ -345,6 +405,7 @@ export function buildBobbinLevel(D) {
     M.harness.color.setHex(c.primary); M.speedbar.color.setHex(c.primary);
     M.helmet.color.setHex(c.base); M.frame.color.setHex(c.base);
     M.cage.color.setHex(c.accent); M.riser.color.setHex(c.accent);
+    surfaceDetail.refresh();   // last: the cloth and clear-coat twins take the new paint
   }
 
   // ---- pose
@@ -378,18 +439,20 @@ export function buildBobbinLevel(D) {
     const inv = lean.clone().invert();
     for (const side of [-1, 1]) {
       const pull = side < 0 ? m.left : m.right, T = tops(side, m.speedbar);
-      const handU = new THREE.Vector3(side * 0.3, lerp(1.78, 1.12, pull), lerp(0.08, 0.16, pull));
+      const handU = new THREE.Vector3(side * 0.28, lerp(1.63, 1.12, pull), lerp(-0.03, 0.16, pull));   // (0.8.4: at shoulder height, a little ahead, so the elbows hang down by the sides)
       (side < 0 ? hands.l : hands.r).copy(upperX(handU));
-      const sh = P.shoulder(side), elbow = sh.clone().lerp(handU, 0.5).add(new THREE.Vector3(side * 0.12, -0.08 + 0.08 * pull, 0.06));
+      const sh = P.shoulder(side), elbow = elbowFor(sh, handU, side);
       const [ua, fa, gl] = arms[side];
-      setLimb(ua, sh, elbow, 0.05); setLimb(fa, elbow, handU, 0.043); gl.position.copy(handU);
-      (side < 0 ? handleL : handleR).position.copy(handU); toggles[side].position.copy(handU).add(new THREE.Vector3(0, -0.03, 0));
+      // the forearm ends at the wrist, just below the fist that closes round the toggle
+      const wrist = handU.clone().add(elbow.clone().sub(handU).normalize().multiplyScalar(0.045));
+      setLimb(ua, sh, elbow, BODY.armR); setLimb(fa, elbow, wrist, BODY.foreR); gl.position.copy(handU);
+      (side < 0 ? handleL : handleR).position.copy(handU); toggles[side].position.copy(handU);
       if (side > 0) { throttle.position.copy(handU).add(new THREE.Vector3(0.01, -0.02, -0.01)); throttle.rotation.x = 0.4; trigger.rotation.x = -0.5 * Math.min(1, p.rpm / 2700); }
       for (const r of risers) if (r.side === side) placeBetween(r.m, T.hang, r.k === 'a' ? T.a : T.r);
       void inv;
     }
     legState = placeLegs(m.speedbar, { ...L, groundY: -rigY }); speedbar.position.copy(legState.bar); footBar.position.copy(legState.bar);
-    legState.rigY = rigY;
+    legState.rigY = rigY; barAt.copy(legState.bar);
     buildLines(m, hands, p.mode);
     // paramotor
     motor.visible = p.paramotor; free.visible = !p.paramotor; throttle.visible = p.paramotor;
@@ -407,7 +470,7 @@ export function buildBobbinLevel(D) {
   }
 
   return {
-    group, anchors, lamps: LAMP, groundY, pose, setLivery, materials: M,
+    group, anchors, lamps: LAMP, groundY, pose, setLivery, materials: M, surfaceDetail,
     parts: { rig, upper: upperPivot, canopy, lines, motor, prop, disc, propRing, risers, speedbar, free, cage, structure: pp.structure, throttle, seat: seatHinge, lineKinds: () => lineKinds.slice(), lineSegments: () => { const out = []; const a = lineGeo.attributes.position.array; for (let i = 0; i < lineGeo.drawRange.count / 2; i++) out.push([new THREE.Vector3(a[i * 6], a[i * 6 + 1], a[i * 6 + 2]), new THREE.Vector3(a[i * 6 + 3], a[i * 6 + 4], a[i * 6 + 5])]); return out; } },
     legs: () => legState, legLengths: { thigh: L1, shin: L2 }, PROP_R,
     lineCount: () => lineGeo.drawRange.count / 2,

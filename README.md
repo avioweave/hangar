@@ -183,6 +183,33 @@ so it opens away from the back instead of reading as leaning in), and in front o
 12 cm further back (it was 2.5 cm from the shoulders, so the 0.6.6 pad passed through it). Tested from the side at
 every pose: test/bobbin-068.test.mjs.
 
+**Pilot, parts and cloth (0.8.4, Lewis's review: 'looks good except for the pilot now'; 'a pole is floating in front
+of the pilot's feet'; the parachute and parts need PBR, and cloth that is not see-through; the seat and gas tanks
+looked like simple blocks).** Shared body parts in `src/common/ultralight/figure.js` (the trike can use them too):
+
+- **Pilot.** A shaped jacket over the torso (shoulders 0.41 m across, a waist, a collar), a short neck, a face under
+  an open helmet with ear cups (a headset against the engine noise), arms by two-bone IK with real lengths (upper arm
+  0.29 m, forearm 0.27 m) and the elbows hanging down by the sides, a closed fist round each brake toggle (the toggle
+  sits inside the fist), boots with a heel, sole and toe.
+- **The floating pole** was the speed bar: it had no lines. It now hangs on two speed lines a side, from each end
+  through a pulley on the harness side up to the front riser, and is 0.5 m wide so the lines run outside the legs.
+  A connectivity test joins every drawn part of the high level to the parts or lines it touches (1 cm) and finds one
+  connected glider with the paramotor and without, flying and on full speed bar. It also caught and fixed: engine
+  cooling fins floating over the crankcase (they now sit on a cylinder), a chest strap 6 cm in front of the chest.
+- **Seat and harness.** A padded seat board, a rounded back protector and side pockets with zip seams, the fabric
+  rolled over the seat's back edge, a chest strap and leg straps with steel buckles, steel carabiners on the hang
+  points.
+- **Fuel tank.** Molded translucent-white HDPE with rounded corners across the frame's foot, the two-stroke mix showing
+  faintly inside at 60 % full, a screw cap with a vent and a fuel line up to the carburetor.
+- **Canopy cloth.** Opaque rip-stop nylon: a reinforcing thread grid every 2 cm in the normal map, rib seams with
+  stitching, line tabs, a trailing-edge hem, dark cell openings on the lower leading edge, the cells' billow between
+  ribs, and a satin sheen (a cloth twin of the material while Surface detail is on). From below against a magenta
+  sky no pixel inside the canopy shows the sky.
+- **Finishes** while Surface detail is on (`buildBobbin({ surfaceDetail })`, `setSurfaceDetail`): fabric harness and
+  suit, matte webbing, gloss helmet, aluminum frame, powder-coated cage, steel buckles, carabiners, sleeves and hub,
+  cast engine, carbon-fiber propeller, plastic tank. High gets the cloth maps, medium a faint cavity, low flat values.
+- Tests: test/bobbin-polish.test.mjs, test/browser-bobbin-polish.mjs (real GPU).
+
 `view` adds `brakes`, `speedbar`, `bankDeg`, `pitchDeg`, `shownBankDeg`, `shownPitchDeg`, `trailingEdgeDrop`
 (`{ left, right }` meters), `rpm`, `propAngle`, `propDisc` and `paramotor`. Demo mode colors the line groups (A red,
 B yellow, C cyan, D green, brakes orange), rings the propeller's arc while it turns and banks and pitches 1.5 times
@@ -860,8 +887,8 @@ files.
   - Seams are 9-32 levels darker than skin 6 cm away (vs at most 10 without the layer).
   - The gloss highlight peak rises from 191 to 255.
   - No extra draw calls; about 0.2 ms a frame on the GPU (see the release notes).
-- Whorl has its own layout on the same layer since 0.8.3 (see its section). The other models get theirs when they
-  are next touched; until then the demo box does nothing on them.
+- Whorl has its own layout on the same layer since 0.8.3 and Bobbin since 0.8.4 (see their sections). The other models
+  get theirs when they are next touched; until then the demo box does nothing on them.
 
 ### Bobbin fixes (0.6.3)
 
@@ -1052,6 +1079,7 @@ NODE_PATH=/path/to/node_modules node test/browser-needle.mjs http://127.0.0.1:80
 NODE_PATH=/path/to/node_modules node test/browser-darner.mjs http://127.0.0.1:18761/ shots/   # Darner: walking inside, the door, riding along
 NODE_PATH=/path/to/node_modules node test/browser-needle-081.mjs http://127.0.0.1:18761/ shots/   # Needle exhaust stain and stacks (real GPU: Vulkan)
 NODE_PATH=/path/to/node_modules node test/browser-whorl-082.mjs http://127.0.0.1:18761/ shots/    # Whorl surface detail (real GPU: Vulkan)
+NODE_PATH=/path/to/node_modules node test/browser-bobbin-polish.mjs http://127.0.0.1:18761/ shots/ # Bobbin cloth, pilot, parts (real GPU: Vulkan)
 ```
 
 test/browser-liveries.mjs runs its own server that mimics `lewismoten.github.io`: this repo at `/avioweave-hangar/`
