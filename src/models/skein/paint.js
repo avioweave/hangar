@@ -49,9 +49,9 @@ export const SKEIN_PRESETS = [
 
 export const SKEIN_PAINT = {
   roles: {
-    base: ['envelope gores', 'skirt'],
-    stripe: ['envelope pattern', 'basket rim padding'],
-    accent: ['envelope accents', 'load tapes', 'burner frame padding'],
+    base: ['envelope gores', 'crown and parachute'],
+    stripe: ['envelope pattern', 'crown ring'],
+    accent: ['envelope accents', 'load tapes and vent ring'],   // (0.9.1: the skirt is dark fire-resistant cloth, the rim and poles leather)
   },
   patternLabel: 'Envelope',
   patterns: ENVELOPE_PATTERNS,
