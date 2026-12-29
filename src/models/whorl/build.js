@@ -150,7 +150,7 @@ export function buildWhorlLevel(D, { detailShared = sharedDetail() } = {}) {
     // the exhaust: a short stack rising from the back of the cowling, tilted aft: wall, rolled lip, sooty inside,
     // closed at its root (one closed lathe; the inside is darker by vertex color)
     const R0 = 0.085, R1 = 0.07, H = 0.26, W = 0.008, prof = [
-      [0, -0.06], [R0, -0.06], [R0, 0], ...(D.simple ? [0.55] : [0.25, 0.45, 0.6, 0.75, 0.9]).map((f) => [lerp(R0, R1, f), H * f]),   // rings up the wall for the heat tint
+      [0, -0.06], [R0, -0.06], [R0, 0], ...(D.simple ? [] : [0.25, 0.45, 0.6, 0.75, 0.9]).map((f) => [lerp(R0, R1, f), H * f]),   // rings up the wall for the heat tint
       [R1, H], [R1 + 0.006, H + 0.006], [R1 - W, H + 0.004], [R1 - W, 0.02], [0, 0.02],
     ].map(([x, y]) => new THREE.Vector2(x, y));
     const ex = new THREE.LatheGeometry(prof, D.simple ? 6 : D.interior ? 20 : 10);

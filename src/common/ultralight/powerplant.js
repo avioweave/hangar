@@ -8,8 +8,12 @@
 // four hoop segments joined by sleeves, reduction 2.5-3.5 : 1 by belt or gears.
 import * as THREE from 'three';
 import { placeBetween } from './rig.js';
+import { pillowGeometry } from './figure.js';
 
 const DEG = Math.PI / 180;
+/** The paramotor's fuel tank (0.8.4): size, center, fill level (0..1) and the cap; the fuel line to the carburetor. */
+export const TANK = Object.freeze({ w: 0.39, h: 0.17, d: 0.2, at: new THREE.Vector3(0, 0.76, 0.42), level: 0.6, cap: new THREE.Vector3(0.12, 0.86, 0.38) });
+export const FUEL_LINE = Object.freeze([new THREE.Vector3(-0.12, 0.845, 0.36), new THREE.Vector3(-0.15, 0.9, 0.38), new THREE.Vector3(-0.14, 0.96, 0.42), new THREE.Vector3(-0.1, 0.99, 0.45)]);
 const lerp = (a, b, t) => a + (b - a) * t;
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -72,11 +76,28 @@ export function buildPowerplant({ parent, mesh, M, D, C, propR = 0.62, cageR = 0
     if (backpack) rod(V(0, 0.9, 0.372), V(0, EY - 0.09, 0.44), 0.025, M.frame, 'engine-mount');
     rod(V(0, EY - 0.04, 0.6), V(0, C.y + 0.04, 0.6), 0.045, M.engine, 'reduction-drive', 10);
     if (!D.simple) {
-      for (let k = 0; k < 5; k++) { const fin = new THREE.BoxGeometry(0.26, 0.012, 0.12); fin.translate(0, EY + 0.09 + k * 0.022, 0.46); mesh(fin, M.engine, parent, 'cylinder-fin'); }
+      // (0.8.4) the cylinder stands up out of the crankcase; its cooling fins are on it (they floated above the case)
+      { const jug = new THREE.CylinderGeometry(0.055, 0.06, 0.2, 14); jug.translate(0, EY + 0.09, 0.46); mesh(jug, M.engine, parent, 'cylinder'); }
+      for (let k = 0; k < 5; k++) { const fin = new THREE.BoxGeometry(0.2, 0.01, 0.12); fin.translate(0, EY + 0.1 + k * 0.02, 0.46); mesh(fin, M.engine, parent, 'cylinder-fin'); }
       const ex = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0.08, EY - 0.06, 0.5), V(0.22, EY - 0.2, 0.5), V(0.18, EY - 0.32, 0.56)]), 10, 0.025, 8);
       mesh(ex, M.metal, parent, 'exhaust');
     }
-    if (backpack) { const tank = new THREE.BoxGeometry(0.34, 0.16, 0.2, 1, 1, 1); tank.translate(0, 0.76, 0.42); mesh(tank, M.tank, parent, 'fuel-tank'); }
+    if (backpack) {
+      // (0.8.4) the fuel tank: molded translucent-white HDPE with rounded corners, bolted across the frame's foot (its
+      // ends on the uprights); the two-stroke mix shows faintly inside up to its level; a screw cap with a vent on top
+      // and a fuel line up to the carburetor on the engine's side
+      const T = TANK, tk = D.simple ? new THREE.BoxGeometry(T.w, T.h, T.d) : pillowGeometry(T.w, T.h, T.d, { p: 0.28, seg: 14 });
+      tk.translate(T.at.x, T.at.y, T.at.z); mesh(tk, M.tank, parent, 'fuel-tank');
+      add({ kind: 'box', name: 'fuel-tank', c: T.at.clone(), half: V(T.w / 2, T.h / 2, T.d / 2) });
+      if (!D.simple) {
+        const lh = (T.h - 0.02) * T.level, fu = pillowGeometry(T.w - 0.02, lh, T.d - 0.02, { p: 0.28, seg: 12 }); fu.translate(T.at.x, T.at.y - T.h / 2 + 0.01 + lh / 2, T.at.z);
+        const fm = mesh(fu, M.fuel || M.tank, parent, 'fuel-level'); fm.renderOrder = 1;
+        const cap = new THREE.CylinderGeometry(0.03, 0.032, 0.03, 14); cap.translate(T.cap.x, T.cap.y, T.cap.z); mesh(cap, M.accentDark || M.engine, parent, 'fuel-cap');
+        add({ kind: 'segment', name: 'fuel-cap', a: T.cap.clone().add(V(0, -0.015, 0)), b: T.cap.clone().add(V(0, 0.015, 0)), r: 0.032 });
+        const vent = new THREE.CylinderGeometry(0.004, 0.004, 0.025, 6); vent.translate(T.cap.x, T.cap.y + 0.026, T.cap.z); mesh(vent, M.metal, parent, 'fuel-vent');
+        tube(FUEL_LINE.map((p) => p.clone()), 0.004, M.fuelLine || M.metal, 'fuel-line', 16);
+      }
+    }
     rod(V(C.x, C.y, 0.56), V(C.x, C.y, C.z - 0.02), 0.045, M.metal, 'prop-hub', 12);
   }
 

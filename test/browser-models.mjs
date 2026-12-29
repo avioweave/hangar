@@ -239,7 +239,7 @@ if (models.includes('bobbin') && (!only || only === 'bobbin')) {
   // demo mode: color-coded lines, the propeller arc, bigger bank
   await key('m', 1);
   const dm = await page.evaluate(() => { const H = demo.plane.levels.high, c = H.parts.lines.geometry.attributes.color, kinds = H.parts.lineKinds(), seen = {}; kinds.forEach((k, i) => { seen[k] = [c.getX(i * 2), c.getY(i * 2), c.getZ(i * 2)].map((x) => +x.toFixed(2)).join(); }); return { groups: new Set(Object.values(seen)).size, arc: H.parts.propRing.visible, mode: demo.plane.mode }; });
-  check('M: Demo colors the A, B, C, D and brake lines apart and rings the propeller arc', dm.groups === 5 && dm.arc && dm.mode === 'demo', JSON.stringify(dm));
+  check('M: Demo colors the A, B, C, D, brake and speed-bar lines apart and rings the propeller arc', dm.groups === 6 && dm.arc && dm.mode === 'demo', JSON.stringify(dm));
   await page.keyboard.down('ArrowRight'); v = await frames(6);
   await page.evaluate(() => { demo.setView('quarter'); demo.render(0.0); });
   await shot(`${out}/bobbin-demo-lines.png`);

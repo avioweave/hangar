@@ -14,6 +14,7 @@ import { normModelLivery, hexCss, presetLivery } from '../../common/paint.js';
 import { makeLod, paintParts } from '../../common/lod-model.js';
 import { BOBBIN_PAINT, CELLS, canopyPaintAt } from './paint.js';
 import { buildBobbinLevel, BOBBIN_DETAIL } from './build.js';
+import { sharedDetail } from '../../common/surface-detail.js';
 import { MOUTH, ARC, HANG } from './shape.js';
 import { normBobbinState, restBobbin, stepBobbin, attitude, brakeDrop, propBlur, flashOn, normMode } from './state.js';
 import { stepLaunch, launchPose, gaitRate } from '../../common/ultralight/launch.js';
@@ -47,8 +48,9 @@ export function drawCanopy(g, { pattern, second, colors }) {
 }
 
 // (Bobbin's dot stays the two-tone blob: a box outline of the arc wing measured further from the low level's look)
-export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = true, pilot = true, mode = 'sim', level = 'auto', levels, lodDistances = {} } = {}) {
-  const lodm = makeLod('bobbin', (lv) => buildBobbinLevel(BOBBIN_DETAIL[lv]), { levels, distances: { ...BOBBIN_LOD_DISTANCES, ...lodDistances }, far: { cell: 0.36 } });   // (0.6.8: the paramotor's parts; 36 cm is still about a pixel at 260 m)
+export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = true, pilot = true, mode = 'sim', level = 'auto', levels, lodDistances = {}, surfaceDetail = true } = {}) {
+  const detailShared = sharedDetail();   // surface detail on / off for every level (0.8.4)
+  const lodm = makeLod('bobbin', (lv) => buildBobbinLevel(BOBBIN_DETAIL[lv], { detailShared }), { levels, distances: { ...BOBBIN_LOD_DISTANCES, ...lodDistances }, far: { cell: 0.36 } });   // (0.6.8: the paramotor's parts; 36 cm is still about a pixel at 260 m)
   const { lod, L, built } = lodm;
   const main = L[built[0]];
 
@@ -111,13 +113,23 @@ export function buildBobbin({ pattern, second, wingPattern, colors, paramotor = 
    * rest places, and seatMount / handleLeft / handleRight / footBar say where to put your own character. */
   function setPilot(on) { showPilot = on !== false; update({ ...last, instant: false }, 0); return showPilot; }
 
+  // ---- surface detail (0.8.4): rip-stop canopy, cloth sheen, fabric harness, metal and carbon finishes
+  let detailOn = false;
+  function setSurfaceDetail(on = true) {
+    detailOn = !!on; detailShared.detailOn.value = detailOn ? 1 : 0;
+    for (const k of built) L[k].surfaceDetail?.set(detailOn);
+    view.surfaceDetail = detailOn;
+    return detailOn;
+  }
   setLivery({ pattern, second: second ?? wingPattern, colors });
+  setSurfaceDetail(surfaceDetail);
   lodm.setLevel(level);
   update({ instant: true }, 0);
   return {
     ...noLiveryApi('Bobbin', 'paraglider'),   // Fleet paraglider designs need UV islands on Bobbin first
     model: 'bobbin', group: lod, lod, levels: L, builtLevels: built.slice(), anchors: main.anchors, lamps: main.lamps, groundY: main.groundY, floorY: 0,
     update, setLivery, view, setLevel: lodm.setLevel, lodStats: lodm.stats, setMode, setParamotor, setPilot, setJacks() {},
+    setSurfaceDetail, get surfaceDetail() { return detailOn; },
     get pilot() { return showPilot; },
     /** Where a character goes (0.6.8): the seat's hip point (seatMount: origin between the hips, +y up the reclined
      * back, -z forward), the brake handles and the speed bar's middle. Object3Ds that move with the glider; read their
