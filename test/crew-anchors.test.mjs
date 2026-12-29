@@ -46,8 +46,8 @@ for (const lv of ['high', 'medium', 'low']) {
   });
 }
 
-test('Needle and Whorl: a seatMount at the pilot seat, on the cushion and inside the cabin; pilot is false', () => {
-  for (const id of ['needle', 'whorl']) {
+test('Needle, Spindle and Whorl: a seatMount at the pilot seat, on the cushion and inside the cabin; pilot is false', () => {
+  for (const id of ['needle', 'spindle', 'whorl']) {
     const m = MODELS[id].build({ pilot: false }); m.update({ instant: true }, 0);
     const s = wp(m.seatMount);
     assert.equal(m.pilot, false); assert.equal(m.anchors.seatMount, m.seatMount); assert.equal(m.crewAnchors.seatMount, m.seatMount);
