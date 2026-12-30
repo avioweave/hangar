@@ -2,6 +2,9 @@
 
 # AvioWeave Hangar
 
+<img src="icon.svg" width="72" height="72" alt="icon" align="right">
+
+
 ![AvioWeave Hangar](docs/social-preview-640.jpg)
 
 AvioWeave Hangar. Part of the AvioWeave family of browser-based flight simulator projects. AvioWeave is a collection
